@@ -1,0 +1,6 @@
+import type {Flight} from './model';
+// Development-only fictional records; never sent to D1.
+const source:[string,string,string,string,string,string,number|null][]=[
+ ['DQ101','2025-01-05','Example Air','TPE','NRT','landed',35],['DQ102','2025-01-12','Example Air','NRT','TPE','landed',0],['DQ103','2025-02-02','Demo Wings','TPE','SFO','landed',110],['DQ104','2025-02-20','Demo Wings','SFO','TPE','landed',45],['DQ105','2025-03-03','Cloud Airlines','DFW','LAX','landed',0],['DQ106','2025-03-14','Cloud Airlines','LAX','DFW','cancelled',null],['DQ107','2025-04-08','Example Air','TPE','SIN','landed',320],['DQ108','2025-04-13','Example Air','SIN','TPE','landed',80],['DQ109','2025-05-01','Demo Wings','TPE','HKG','landed',25],['DQ110','2025-06-10','Demo Wings','HKG','TPE','landed',30],['DQ111','2025-07-01','Example Air','TPE','ICN','landed',55],['DQ112','2025-07-08','Example Air','ICN','TPE','landed',40],['DQ113','2025-08-11','Cloud Airlines','DFW','ORD','landed',20],['DQ114','2030-01-11','Demo Wings','TPE','SFO','scheduled',null]
+];
+export const sampleFlights:Flight[]=source.map(([number,date,airline,origin,destination,operational,departure_delay],i)=>({id:'sample-'+i,number,date,airline,origin,destination,operational,departure_delay,arrival_delay:null,notes:'Fictional sample'}));

@@ -1,0 +1,120 @@
+import type {Env, User} from './auth';
+import {json} from './auth';
+import {sharedAllowed} from './tracking';
+
+type Profile = {user_id: string; display_name: string; avatar: string; leaderboard: number; share_history: number};
+type Entry = {owner_id: string; number: string; date: string; airline: string; origin: string; destination: string; operational: string; departure_delay: number | null};
+type LeaderboardFlight = {owner_id: string; departure_delay: number | null};
+
+export function isLocalDevelopmentRequest(request: Request, env: Env) {
+  const url = new URL(request.url);
+  return url.protocol === 'http:'
+    && ['localhost', '127.0.0.1'].includes(url.hostname)
+    && !['flightaware', 'aerodatabox'].includes(env.FLIGHT_PROVIDER ?? 'mock')
+    && env.FLIGHTAWARE_ENABLED !== 'true'
+    && env.AERODATABOX_ENABLED !== 'true';
+}
+
+export async function social(request: Request, env: Env, user: User): Promise<Response | null> {
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  if (path === '/api/profile' && request.method === 'GET') {
+    const row = await env.DB.prepare('SELECT user_id,display_name,avatar,leaderboard,share_history FROM user_profiles WHERE user_id=?')
+      .bind(user.id).first<Profile>();
+    const pending = await env.DB.prepare('SELECT user_id FROM privacy_review_pending WHERE user_id=?').bind(user.id).first();
+    return json({
+      ...row ?? {display_name: user.name, avatar: '', leaderboard: 0, share_history: 0},
+      requires_confirmation: !!pending,
+    });
+  }
+
+  if (path === '/api/profile' && request.method === 'PATCH') {
+    const body = await request.json() as Record<string, unknown>;
+    const display = typeof body.display_name === 'string' ? body.display_name.trim() : '';
+    const avatar = typeof body.avatar === 'string' ? body.avatar.trim() : '';
+    if (!display || display.length > 40 || avatar.length > 16 || /[<>\n\r]/.test(display + avatar)
+      || typeof body.leaderboard !== 'boolean' || typeof body.share_history !== 'boolean') {
+      return json({error: 'Enter a display name and valid privacy settings.'}, 400);
+    }
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO user_profiles (user_id,display_name,avatar,leaderboard,share_history,share_map,share_achievements,share_wrapped) VALUES (?,?,?,?,?,0,0,0) ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name,avatar=excluded.avatar,leaderboard=excluded.leaderboard,share_history=excluded.share_history,share_map=0,share_achievements=0,share_wrapped=0')
+        .bind(user.id, display, avatar, body.leaderboard ? 1 : 0, body.share_history ? 1 : 0),
+      env.DB.prepare('DELETE FROM privacy_review_pending WHERE user_id=?').bind(user.id),
+    ]);
+    return json({ok: true});
+  }
+
+  if (path === '/api/leaderboard' && request.method === 'GET') {
+    const category = url.searchParams.get('category') || 'waiting';
+    const year = url.searchParams.get('year') || 'all';
+    if (!['waiting', 'delayed'].includes(category) || (year !== 'all' && !/^\d{4}$/.test(year))) {
+      return json({error: 'Invalid leaderboard filter.'}, 400);
+    }
+    const profiles = await env.DB.prepare("SELECT p.user_id,p.display_name,p.avatar,p.leaderboard,p.share_history FROM user_profiles p JOIN users u ON u.id=p.user_id WHERE p.leaderboard=1 AND u.revoked=0 AND u.role IN ('admin','owner','viewer')")
+      .all<Profile>();
+    const rows = await env.DB.prepare("SELECT f.owner_id,f.departure_delay FROM flights f JOIN user_profiles p ON p.user_id=f.owner_id LEFT JOIN flight_provenance fp ON fp.flight_id=f.id WHERE p.leaderboard=1 AND f.development_seed IS NULL AND f.date<=date('now') AND f.operational='landed' AND (fp.source IS NULL OR (fp.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?)")
+      .bind(sharedAllowed(env) ? 1 : 0, year, year).all<LeaderboardFlight>();
+    const previewOwnerId = isLocalDevelopmentRequest(request, env) ? user.id : '';
+    const previewFlight = previewOwnerId
+      ? await env.DB.prepare("SELECT 1 FROM flights WHERE owner_id=? AND development_seed IS NOT NULL AND operational='landed' AND date<=date('now') LIMIT 1").bind(previewOwnerId).first()
+      : null;
+    const entries = profiles.results.map(profile => {
+      const flights = rows.results.filter(flight => flight.owner_id === profile.user_id);
+      const completed = flights.length;
+      const waiting = flights.reduce((sum, flight) => sum + (flight.departure_delay ?? 0), 0);
+      const delayed = flights.filter(flight => flight.departure_delay !== null && flight.departure_delay >= 15).length;
+      return {
+        id: profile.user_id,
+        name: profile.display_name || 'Traveler',
+        avatar: profile.avatar,
+        share_history: !!profile.share_history,
+        completed,
+        waiting,
+        delayed,
+        can_preview_development: profile.user_id === user.id && !!previewFlight,
+        value: category === 'waiting' ? waiting : delayed,
+      };
+    }).sort((a, b) => b.value - a.value || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    let rank = 0;
+    let previous: number | undefined;
+    return json({
+      category,
+      year,
+      entries: entries.map((entry, index) => {
+        if (entry.value !== previous) rank = index + 1;
+        previous = entry.value;
+        return {...entry, rank};
+      }),
+    });
+  }
+
+  const match = path.match(/^\/api\/friends\/([0-9a-f-]+)\/history$/);
+  if (match && request.method === 'GET') {
+    const id = match[1];
+    const year = url.searchParams.get('year') || 'all';
+    if (year !== 'all' && !/^\d{4}$/.test(year)) return json({error: 'Invalid history year.'}, 400);
+    const row = await env.DB.prepare('SELECT p.user_id,p.display_name,p.avatar,p.leaderboard,p.share_history FROM user_profiles p JOIN users u ON u.id=p.user_id WHERE p.user_id=? AND u.revoked=0 AND u.role IS NOT NULL')
+      .bind(id).first<Profile>();
+    const ownHistory = id === user.id;
+    if (!row || (!ownHistory && !row.share_history)) return json({error: 'This information is private.'}, 404);
+    const canPreviewDevelopment = ownHistory && isLocalDevelopmentRequest(request, env);
+    const hasDevelopmentFlights = canPreviewDevelopment
+      ? !!(await env.DB.prepare("SELECT 1 FROM flights WHERE owner_id=? AND development_seed IS NOT NULL AND operational='landed' AND date<=date('now') LIMIT 1").bind(id).first())
+      : false;
+    const developmentPreview = hasDevelopmentFlights && url.searchParams.get('preview') === 'development';
+    const developmentColumn = developmentPreview ? ',f.development_seed' : '';
+    const developmentFilter = developmentPreview ? '' : 'AND f.development_seed IS NULL';
+    const flights = await env.DB.prepare(`SELECT f.number,f.date,f.airline,f.origin,f.destination,f.operational,f.departure_delay${developmentColumn} FROM flights f LEFT JOIN flight_provenance p ON p.flight_id=f.id WHERE f.owner_id=? ${developmentFilter} AND f.date<=date('now') AND f.operational='landed' AND (p.source IS NULL OR (p.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?) ORDER BY f.date DESC,f.id DESC`)
+      .bind(id, sharedAllowed(env) ? 1 : 0, year, year).all<Omit<Entry, 'owner_id'> & {development_seed?: string | null}>();
+    return json({
+      name: row.display_name,
+      year,
+      development_preview: developmentPreview,
+      can_preview_development: hasDevelopmentFlights,
+      flights: flights.results,
+    });
+  }
+
+  return null;
+}

@@ -1,0 +1,44 @@
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=http://localhost:8787/api/auth/google/callback
+ADMIN_GOOGLE_EMAIL=
+FLIGHTAWARE_API_KEY=
+FLIGHT_PROVIDER=mock
+AUTOMATIC_MONITORING_ENABLED=false
+FLIGHTAWARE_ENABLED=false
+FLIGHTAWARE_MONTHLY_REQUEST_LIMIT=800
+# Optional separate limit for billable flight lookups within the period.
+FLIGHTAWARE_FLIGHT_REQUEST_LIMIT=800
+FLIGHTAWARE_MONTHLY_COST_LIMIT_CENTS=400
+FLIGHTAWARE_LICENSEE_EMAIL=
+FLIGHTAWARE_LICENSE_CONFIRMED=false
+FLIGHTAWARE_SHARED_APPROVED=false
+FLIGHTAWARE_HISTORY_APPROVED=false
+AERODATABOX_API_KEY=
+AERODATABOX_API_HOST=aerodatabox.p.rapidapi.com
+AERODATABOX_ENABLED=false
+AERODATABOX_MONTHLY_REQUEST_LIMIT=190
+AERODATABOX_MONTHLY_UNIT_LIMIT=
+AERODATABOX_BACKFILL_APPROVED=false
+AERODATABOX_HISTORY_DAYS=365
+
+# Set verified current provider period boundaries with timezone (ISO 8601); update each period.
+FLIGHTAWARE_PERIOD_START=
+FLIGHTAWARE_PERIOD_END=
+# Confirm current /flights/{ident} single-page price before enabling live FlightAware.
+# Optional conservative extra usage-query/local-reservation lookback, in hours (maximum 48).
+FLIGHTAWARE_USAGE_LOOKBACK_HOURS=0
+FLIGHTAWARE_PRICE_VERIFIED=false
+# Usage outside this D1 database in the current period; update conservatively.
+FLIGHTAWARE_EXTERNAL_REQUESTS=0
+FLIGHTAWARE_EXTERNAL_MICROUSD=0
+AERODATABOX_EXTERNAL_REQUESTS=0
+AERODATABOX_EXTERNAL_UNITS=0
+
+# Disabled until a separately approved live usage check; UTC requires account-specific verification.
+FLIGHTAWARE_RECONCILIATION_ENABLED=false
+FLIGHTAWARE_SCHEDULED_RECONCILIATION_ENABLED=false
+FLIGHTAWARE_BILLING_TIMEZONE=
+FLIGHTAWARE_AUTO_PERIOD_VERIFIED=false
+# Allows an administrator to explicitly approve one historical bootstrap request.
+AERODATABOX_BOOTSTRAP_ALLOWED=false

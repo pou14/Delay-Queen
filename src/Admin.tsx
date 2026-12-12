@@ -1,0 +1,130 @@
+import {useEffect, useState} from 'react';
+import {ApiUsage} from './ApiUsage';
+import {localizeServiceMessage} from './localization';
+
+type Invitation = {id: string; role: string; uses: number; max_uses: number; expires_at: number; revoked: number};
+type Unassigned = {id: string; number: string; date: string; origin: string; destination: string};
+type Member = {id: string; email: string; name: string; role: string; revoked: number};
+
+async function request(path: string, options: RequestInit = {}) {
+  const response = await fetch('/api/admin/' + path, {
+    ...options,
+    headers: {'Content-Type': 'application/json', ...options.headers},
+  });
+  const value = await response.json();
+  if (!response.ok) throw Error(localizeServiceMessage(value.error || '管理要求失敗。'));
+  return value;
+}
+
+export function Admin() {
+  const [invites, setInvites] = useState<Invitation[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [unassigned, setUnassigned] = useState<Unassigned[]>([]);
+  const [assignments, setAssignments] = useState<Record<string, string>>({});
+  const [role, setRole] = useState('member');
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+
+  const load = () => {
+    request('invitations').then(setInvites).catch(value => setError(value.message));
+    request('members').then(setMembers).catch(value => setError(value.message));
+    request('unassigned').then(setUnassigned).catch(value => setError(value.message));
+  };
+  useEffect(load, []);
+
+  async function run(action: () => Promise<void>) {
+    try {
+      await action();
+      setError('');
+    } catch (value) {
+      setError(value instanceof Error ? value.message : '管理要求失敗。');
+    }
+  }
+
+  return (
+    <>
+      <div className="kicker">私人航班日記</div>
+      <h1>管理存取權限</h1>
+      <div className="columns">
+        <section className="card">
+          <h2>邀請</h2>
+          <p>邀請碼七天後到期，且僅能使用一次。</p>
+          <label>
+            邀請角色
+            <select aria-label="邀請角色" value={role} onChange={event => setRole(event.target.value)}>
+              <option value="member">一般成員</option>
+              <option value="viewer">檢視者（唯讀）</option>
+            </select>
+          </label>
+          <button onClick={() => void run(async () => {
+            const value = await request('invitations', {method: 'POST', body: JSON.stringify({role, max_uses: 1, days: 7})});
+            setCode(value.code);
+            load();
+          })}>建立邀請</button>
+          {code && <p>請立即複製邀請碼；此碼不會再次顯示：<strong>{code}</strong></p>}
+          {invites.map(invite => (
+            <p key={invite.id}>
+              {invite.role === 'viewer' ? '檢視者' : '一般成員'} · {invite.uses}/{invite.max_uses} ·
+              {' '}{invite.revoked ? '已撤銷' : new Date(invite.expires_at).toLocaleDateString('zh-TW')}
+              {!invite.revoked && (
+                <button onClick={() => void run(async () => {
+                  await request('invitations/' + invite.id, {method: 'DELETE'});
+                  load();
+                })}>撤銷</button>
+              )}
+            </p>
+          ))}
+        </section>
+        <section className="card">
+          <h2>成員</h2>
+          {members.map(member => (
+            <p key={member.id}>
+              {member.name} · {member.email} · {member.role === 'viewer' ? '檢視者' : member.role === 'admin' ? '管理員' : '一般成員'}
+              {' '}{member.revoked ? '（已撤銷）' : member.role === 'viewer' && (
+                <button onClick={() => void run(async () => {
+                  await request('members/' + member.id, {method: 'PATCH', body: JSON.stringify({role: 'member'})});
+                  load();
+                })}>設為一般成員</button>
+              )}
+              {!member.revoked && member.role !== 'admin' && (
+                <button onClick={() => {
+                  if (confirm('確定要撤銷此成員的存取權限嗎？')) {
+                    void run(async () => {
+                      await request('members/' + member.id, {method: 'DELETE'});
+                      load();
+                    });
+                  }
+                }}>撤銷存取權限</button>
+              )}
+            </p>
+          ))}
+        </section>
+      </div>
+      <section className="card">
+        <h2>指派既有共用航班</h2>
+        <p>這些舊紀錄尚未確認擁有者。請確認所屬日記後再指派。</p>
+        {unassigned.length ? unassigned.map(flight => (
+          <p key={flight.id}>
+            {flight.date} · {flight.number} · {flight.origin || '?'} → {flight.destination || '?'}
+            {' '}<select
+              aria-label={`${flight.number} ${flight.date} 的擁有者`}
+              value={assignments[flight.id] || ''}
+              onChange={event => setAssignments({...assignments, [flight.id]: event.target.value})}
+            >
+              <option value="">選擇成員</option>
+              {members.filter(member => !member.revoked && member.role).map(member => (
+                <option value={member.id} key={member.id}>{member.name}</option>
+              ))}
+            </select>
+            {' '}<button disabled={!assignments[flight.id]} onClick={() => void run(async () => {
+              await request('unassigned/' + flight.id, {method: 'POST', body: JSON.stringify({owner_id: assignments[flight.id]})});
+              load();
+            })}>指派</button>
+          </p>
+        )) : <p className="empty">沒有待指派的航班。</p>}
+      </section>
+      <ApiUsage />
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
