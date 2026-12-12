@@ -42,28 +42,28 @@ export function Admin() {
   }
 
   return (
-    <>
+    <div className="admin-page">
       <div className="kicker">私人航班日記</div>
       <h1>管理存取權限</h1>
-      <div className="columns">
-        <section className="card">
+      <div className="admin-columns">
+        <section className="card admin-card">
           <h2>邀請</h2>
           <p>邀請碼七天後到期，且僅能使用一次。</p>
-          <label>
+          <label className="admin-invite-role">
             邀請角色
             <select aria-label="邀請角色" value={role} onChange={event => setRole(event.target.value)}>
               <option value="member">一般成員</option>
               <option value="viewer">檢視者（唯讀）</option>
             </select>
           </label>
-          <button onClick={() => void run(async () => {
+          <button className="primary admin-create" onClick={() => void run(async () => {
             const value = await request('invitations', {method: 'POST', body: JSON.stringify({role, max_uses: 1, days: 7})});
             setCode(value.code);
             load();
           })}>建立邀請</button>
-          {code && <p>請立即複製邀請碼；此碼不會再次顯示：<strong>{code}</strong></p>}
+          {code && <p className="admin-invite-code">請立即複製邀請碼；此碼不會再次顯示：<strong>{code}</strong></p>}
           {invites.map(invite => (
-            <p key={invite.id}>
+            <p className="admin-list-row" key={invite.id}>
               {invite.role === 'viewer' ? '檢視者' : '一般成員'} · {invite.uses}/{invite.max_uses} ·
               {' '}{invite.revoked ? '已撤銷' : new Date(invite.expires_at).toLocaleDateString('zh-TW')}
               {!invite.revoked && (
@@ -75,12 +75,13 @@ export function Admin() {
             </p>
           ))}
         </section>
-        <section className="card">
+        <section className="card admin-card">
           <h2>成員</h2>
           {members.map(member => (
-            <p key={member.id}>
-              {member.name} · {member.email} · {member.role === 'viewer' ? '檢視者' : member.role === 'admin' ? '管理員' : '一般成員'}
-              {' '}{member.revoked ? '（已撤銷）' : member.role === 'viewer' && (
+            <p className="admin-list-row" key={member.id}>
+              <span className="admin-member-info"><strong>{member.name}</strong><small>{member.email}</small><span>{member.role === 'viewer' ? '檢視者' : member.role === 'admin' ? '管理員' : '一般成員'}{member.revoked ? ' · 已撤銷' : ''}</span></span>
+              <span className="admin-member-actions">
+              {!member.revoked && member.role === 'viewer' && (
                 <button onClick={() => void run(async () => {
                   await request('members/' + member.id, {method: 'PATCH', body: JSON.stringify({role: 'member'})});
                   load();
@@ -96,15 +97,16 @@ export function Admin() {
                   }
                 }}>撤銷存取權限</button>
               )}
+              </span>
             </p>
           ))}
         </section>
       </div>
-      <section className="card">
+      <section className="card admin-card">
         <h2>指派既有共用航班</h2>
         <p>這些舊紀錄尚未確認擁有者。請確認所屬日記後再指派。</p>
         {unassigned.length ? unassigned.map(flight => (
-          <p key={flight.id}>
+          <p className="admin-list-row" key={flight.id}>
             {flight.date} · {flight.number} · {flight.origin || '?'} → {flight.destination || '?'}
             {' '}<select
               aria-label={`${flight.number} ${flight.date} 的擁有者`}
@@ -125,6 +127,6 @@ export function Admin() {
       </section>
       <ApiUsage />
       {error && <p role="alert">{error}</p>}
-    </>
+    </div>
   );
 }

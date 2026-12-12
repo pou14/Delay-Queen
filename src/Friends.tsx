@@ -284,13 +284,15 @@ export function ProfileSettings({onSaved}: {onSaved?: () => void}) {
   }
 
   return (
-    <section className="card">
-      <h1>個人設定</h1>
-      <p>即將出發的航班與私人備註不會分享給好友。</p>
+    <section className="card profile-settings">
+      <div className="settings-header">
+        <h1>個人設定</h1>
+        <p>即將出發的航班與私人備註不會分享給好友。</p>
+      </div>
       {profile ? (
         <form onSubmit={save}>
           {profile.requires_confirmation && (
-            <p role="status">請重新檢視並確認分享設定；目前選擇已保留。</p>
+            <p className="settings-review" role="status">請重新檢視並確認分享設定；目前選擇已保留。</p>
           )}
           <section className="settings-section">
             <h2>個人資料</h2>
@@ -320,7 +322,7 @@ export function ProfileSettings({onSaved}: {onSaved?: () => void}) {
               ))}
             </div>
           </section>
-          <button className="primary">儲存設定</button>
+          <div className="settings-footer"><button className="primary">儲存設定</button></div>
         </form>
       ) : <p role="status">正在載入個人設定…</p>}
       {message && <p role="status">{message}</p>}

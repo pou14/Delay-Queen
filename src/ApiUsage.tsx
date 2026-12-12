@@ -143,15 +143,17 @@ export function ApiUsage() {
     }
   }
 
-  if (error) return <section className="card"><h2>航班 API 用量</h2><p role="alert">無法載入 API 用量資料。</p></section>;
-  if (!usage) return <section className="card"><h2>航班 API 用量</h2><p role="status">正在載入…</p></section>;
+  if (error) return <section className="card admin-card"><h2>航班 API 用量</h2><p role="alert">無法載入 API 用量資料。</p></section>;
+  if (!usage) return <section className="card admin-card"><h2>航班 API 用量</h2><p role="status">正在載入…</p></section>;
 
   const historical = usage.aerodatabox;
   const flightAwareWarning = warning(usage.reserved_dollars, usage.cost_ceiling_dollars) || warning(usage.requests, usage.request_limit);
   const aeroDataBoxWarning = warning(historical.units, historical.unit_limit) || warning(historical.requests, historical.request_limit);
   return (
-    <section className="card">
+    <section className="card admin-card admin-usage">
       <h2>航班 API 用量</h2>
+      <div className="admin-usage-grid">
+      <div className="admin-provider">
       <h3>FlightAware</h3>
       <p>{usage.requests} 次要求已保留 · 本期剩餘 {usage.remaining}/{usage.request_limit} 次</p>
       <p>預估保留費用：${usage.reserved_dollars.toFixed(3)} / ${usage.cost_ceiling_dollars.toFixed(2)} 美元 · 全域上限 800 次與 $4 美元</p>
@@ -167,6 +169,8 @@ export function ApiUsage() {
       <BreakdownList users={usage.users} />
       <button disabled={usage.kill_switch} onClick={() => void disable('flightaware')}>停用 FlightAware 要求</button>
 
+      </div>
+      <div className="admin-provider">
       <h3>AeroDataBox</h3>
       <p>{historical.requests} 次要求 · 剩餘 {historical.remaining}/{historical.request_limit} 次 · 已保留 {historical.units}/{historical.unit_limit} units</p>
       <p>額度標頭：{status(historical.reconciliation_status)} · {historical.reconciliation_at ? `檢查時間 ${new Date(historical.reconciliation_at).toLocaleString('zh-TW')}` : '尚未檢查'}</p>
@@ -198,7 +202,9 @@ export function ApiUsage() {
           <button>核准一次要求</button>
         </form>
       </details>
-      {notice && <p role="status">{notice}</p>}
+      </div>
+      </div>
+      {notice && <p className="admin-usage-notice" role="status">{notice}</p>}
       <p><small>緊急開關會停止新的要求，但不會取消已開始的要求。請分別向服務供應商核對帳戶及外部用量。</small></p>
     </section>
   );
