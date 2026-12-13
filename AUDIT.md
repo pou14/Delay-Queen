@@ -40,6 +40,12 @@ Cloudflare D1 Free Time Travel is always on and can recover the previous seven d
 
 The [production runbook](docs/production-readiness.md) records the actual Worker bindings, flags and caps, monthly maintenance, conservative local-to-production accounting, Free-plan assumptions and unmeasured CPU/D1 metrics, seed cleanup, private source backup, staged deployment and rollback. No deployment, live provider lookup, credential modification, remote repository change or data cleanup was performed. The source checkpoint excludes private configuration and local state; it does not certify historical Git contents or third-party account settings.
 
+## Acceptance-test guardrails
+
+The login card is centered. Manual provider reservations now share an atomic per-user limit across FlightAware and AeroDataBox: three per minute and ten per ten minutes, excluding monitoring and cache hits. The API responds to the per-user limit with 429 and Retry-After. Search submissions are disabled while pending. The member-facing search dialog reports 80% and 90% warning levels derived from the most restrictive configured provider budget; provider errors are sanitized and manual entry remains available. The disposable UAT helper creates local-only test sessions in a temporary D1 database and does not modify production authentication.
+
+See [UAT.md](UAT.md) for acceptance cases and the distinction between browser testing, mocked guardrails, real Google sign-in and physical-device testing. The user reports that the AeroDataBox developer accepted six-day temporary retention with D1 Free's seven-day Time Travel history; that specific confirmation does not authorize permanent storage or added sharing, and the correspondence was not independently reviewed.
+
 ## Historical audit findings and remaining risks
 
 The earlier findings below record the state before the hardening above; resolved items are labeled accordingly.

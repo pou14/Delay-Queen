@@ -41,4 +41,15 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')('provider routes on isolated D1',(
 
  });
 
+ it('returns 429 with Retry-After while permitting cached results and reports budget thresholds',async()=>{
+  await db.prepare('DELETE FROM api_reservations').run();const at=Date.now();let calls=0;vi.stubGlobal('fetch',vi.fn(async()=>{calls++;throw Error('unexpected outbound request')}));
+  const rows=Array.from({length:640},(_,i)=>db.prepare("INSERT INTO api_reservations VALUES (?,?,?,?,?,?,?)").bind('warning-'+i,'seed-'+i,'test',5000,1,at-120000,'search'));await db.batch(rows);
+  let w=await (await request('/api/provider-warnings',member)).json() as {flightaware:number};expect(w.flightaware).toBe(80);
+  await db.batch(Array.from({length:80},(_,i)=>db.prepare("INSERT INTO api_reservations VALUES (?,?,?,?,?,?,?)").bind('warning-more-'+i,'more-'+i,'test',5000,1,at-120000,'search')));w=await (await request('/api/provider-warnings',member)).json() as {flightaware:number};expect(w.flightaware).toBe(90);
+  await db.batch(Array.from({length:3},(_,i)=>db.prepare("INSERT INTO api_reservations VALUES (?,?,?,?,?,?,?)").bind('rate-'+i,'admin','test',5000,1,at,'search')));
+  const cachedKey=`admin:BR91:${day}`;await db.prepare('INSERT INTO provider_cache VALUES (?,?,?,?,?)').bind(cachedKey,'admin','[]',at,at+3600000).run();
+  expect((await request('/api/flights/search',admin,{number:'BR91',date:day})).status).toBe(200);
+  const denied=await request('/api/flights/search',admin,{number:'BR92',date:day});expect(denied.status).toBe(429);expect(Number(denied.headers.get('Retry-After'))).toBeGreaterThan(0);expect((await denied.json() as {error:string}).error).toBe('航班查詢太頻繁，請稍後再試；您也可以手動輸入。');expect(calls).toBe(0);vi.unstubAllGlobals();
+ });
+
 });

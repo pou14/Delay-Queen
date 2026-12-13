@@ -41,7 +41,7 @@ export function StatisticsDetails({
           </div>
         </section>
         <section className="card statistics-travel">
-          <h2>旅行足跡</h2>
+          <h2>到處抵累的證據</h2><small>旅行足跡</small>
           <div className="statistics-number-grid travel-number-grid">
             <div><strong>{travel.distanceKm.toLocaleString()}</strong><span>航程公里</span></div>
             <div><strong>{travel.airports}</strong><span>座機場</span></div>

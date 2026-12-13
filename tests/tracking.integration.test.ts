@@ -8,6 +8,7 @@ describe.skipIf(!enabled)('tracking against isolated D1',()=>{
  let mf:MiniflareType,db:D1Database;const now=Date.now(),u={id:'admin-test',email:'licensee@example.test',role:'admin'} as const;
  beforeAll(async()=>{const {Miniflare,convertV4MiniflareOptions}=await import('miniflare');mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'export default {fetch(){return new Response("ok")}}',d1Databases:['DB']}));db=await mf.getD1Database('DB') as unknown as D1Database;const sql=[
  "CREATE TABLE api_reservations (id TEXT PRIMARY KEY,owner_id TEXT,month TEXT,reserved_microusd INTEGER,reserved_result_sets INTEGER,attempted_at INTEGER,request_kind TEXT DEFAULT 'search')",
+ 'CREATE TABLE aerodatabox_reservations (id TEXT PRIMARY KEY,owner_id TEXT,month TEXT,reserved_units INTEGER,attempted_at INTEGER)',
  'CREATE TABLE provider_instance_claims (owner_id TEXT,instance_id TEXT,flight_id TEXT UNIQUE)' ,
  'CREATE TABLE historical_instance_claims (owner_id TEXT,instance_key TEXT,flight_id TEXT UNIQUE)',
  'CREATE TABLE provider_controls (provider TEXT PRIMARY KEY,disabled INTEGER)',

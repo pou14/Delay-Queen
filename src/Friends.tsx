@@ -1,5 +1,6 @@
 import {Fragment, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {FlightCard} from './FlightCard';
+import {showWinnerJoke} from './leaderboard-copy';
 import {PaginationControls, paginateItems} from './Pagination';
 import type {AirportInfo, Flight} from './model';
 
@@ -143,11 +144,11 @@ export function Friends({compact = false, airports = {}}: {compact?: boolean; ai
   return (
     <section className="card leaderboard" aria-busy={leaderboardLoading}>
       <div className="kicker">好友俱樂部</div>
-      <h2>好友排行榜</h2>
-      <p>看看大家累積了多少延誤時間與延誤航班。</p>
+      <h2>猜猜誰最倒楣 👑</h2>
+      <p>比的不是飛行里程，是誰被浪費最多生命。</p>
       <div className="leaderboard-controls">
         <div className="leaderboard-segments" role="group" aria-label="排行榜分類">
-          <button aria-pressed={category === 'waiting'} onClick={() => setCategory('waiting')}>累積延誤</button>
+          <button aria-pressed={category === 'waiting'} onClick={() => setCategory('waiting')}>浪費生命（出發延誤）</button>
           <button aria-pressed={category === 'delayed'} onClick={() => setCategory('delayed')}>延誤次數</button>
         </div>
         <label>
@@ -183,7 +184,7 @@ export function Friends({compact = false, airports = {}}: {compact?: boolean; ai
                   disabled={!canOpenHistory}
                   onClick={() => openFriend(row)}
                   aria-expanded={selected}
-                  aria-label={`${row.name}，${row.delayed} 次延誤，${row.completed} 班已完成${canOpenHistory ? '，開啟已完成航班紀錄' : '，紀錄為私人'}`}
+                  aria-label={`${row.name}，已知出發延誤累計 ${row.waiting} 分鐘（未知未計），${row.delayed} 次延誤，${row.completed} 班已完成${canOpenHistory ? '，開啟已完成航班紀錄' : '，紀錄為私人'}`}
                 >
                   <span className="rank-medal">{medal}</span>
                   <span className="rank-avatar" aria-hidden="true">{row.avatar || '✈️'}</span>
@@ -235,7 +236,7 @@ export function Friends({compact = false, airports = {}}: {compact?: boolean; ai
           })}
         </div>
       )}
-      <small>排行榜僅使用已完成航班；好友只能分享已完成的航班紀錄。</small>
+      <small>排行榜僅使用已完成航班的已知出發延誤；未知延誤不計入。好友只能分享已完成的航班紀錄。</small>{showWinnerJoke(rows)&&<p>第一名請客，反正你也很會等。</p>}
     </section>
   );
 }

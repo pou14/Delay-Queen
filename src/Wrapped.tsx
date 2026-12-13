@@ -44,6 +44,7 @@ export function annualReport(flights: Flight[], year: string) {
     completed: completed.length,
     delayed: delayed.length,
     totalDelay,
+    knownDeparture: completed.some(flight => flight.departure_delay !== null),
     topAirline: topAirline ? {name: topAirline[0], delayed: topAirline[1]} : null,
     chartOutcomes: outcomes.map(name => ({name, value: totals.get(name) ?? 0})).filter(item => item.value > 0),
     monthlyDelay: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)),
@@ -83,12 +84,12 @@ export function Wrapped({flights}: {flights: Flight[]}) {
     context.fillText('抵累Queen', 92, 112);
     context.fillStyle = '#44344d';
     context.font = '700 62px system-ui, sans-serif';
-    context.fillText(`${year} 年度飛行報告`, 92, 194);
+    context.fillText(`${year} 年度倒楣報告`, 92, 194);
 
     const metrics = [
       ['已完成航班', `${report.completed} 班`],
       ['延誤航班', `${report.delayed} 班`],
-      ['出發延誤總時間', `${report.totalDelay.toLocaleString()} 分鐘`],
+      ['已確認出發延誤', report.knownDeparture ? `${report.totalDelay.toLocaleString()} 分鐘` : '尚無資料'],
     ];
     metrics.forEach(([label, value], index) => {
       const x = 92 + index * 300;
@@ -189,7 +190,7 @@ export function Wrapped({flights}: {flights: Flight[]}) {
     <section className="card wrapped">
       <div className="kicker">Delay Wrapped</div>
       <div className="wrapped-heading">
-        <h2>年度飛行報告</h2>
+        <h2>年度倒楣報告</h2>
         <label>年度
           <select value={year} onChange={event => setYear(event.target.value)}>
             {(years.length ? years : [year]).map(value => <option key={value}>{value}</option>)}
@@ -197,11 +198,11 @@ export function Wrapped({flights}: {flights: Flight[]}) {
         </label>
       </div>
       <div className="wrapped-preview">
-        <h3>{year} 年度飛行報告</h3>
+        <h3>{year} 年度倒楣報告</h3><p>來看看你今年浪費了多少生命（已確認出發延誤）。</p>
         <div className="wrapped-metrics">
           <div><strong>{report.completed}</strong><span>已完成航班</span></div>
           <div><strong>{report.delayed}</strong><span>延誤航班</span></div>
-          <div><strong>{report.totalDelay.toLocaleString()}</strong><span>出發延誤分鐘</span></div>
+          <div><strong>{report.knownDeparture ? report.totalDelay.toLocaleString() : '—'}</strong><span>浪費生命（已確認出發延誤分鐘）</span></div>
         </div>
         <section className="wrapped-airline">
           <span>延誤最多的航空公司</span>
@@ -209,6 +210,8 @@ export function Wrapped({flights}: {flights: Flight[]}) {
           {report.topAirline && <small>{report.topAirline.delayed} 班延誤航班</small>}
         </section>
       </div>
+      {report.knownDeparture&&report.totalDelay>0&&<p>這些時間你本來可以拿來睡覺、追劇、吃飯，結果你在機場。</p>}
+      <p>明年加油，但不是叫你繼續延誤。</p>
       <div className="columns wrapped-charts">
         <section className="card">
           <h3>航班結果</h3>

@@ -3,6 +3,7 @@ import {localizeServiceMessage} from './localization';
 
 type Breakdown = {owner_id: string; label: string; requests: number}[];
 type Historic = {
+  warning_level?: number;
   reconciliation_status: string;
   reconciliation_at: number | null;
   quota?: {request_limit: number | null; request_remaining: number | null; unit_limit: number | null; unit_remaining: number | null; hard_limit: number | null; hard_remaining: number | null; reset_at: number | null; details: string} | null;
@@ -23,6 +24,7 @@ type Historic = {
   users: Breakdown;
 };
 type Usage = {
+  warning_level?: number;
   reconciliation_status: string;
   reconciliation_at: number | null;
   usage_checks: number;
@@ -45,11 +47,6 @@ type Usage = {
   aerodatabox: Historic;
 };
 
-function warning(used: number, limit: number) {
-  if (!limit) return '';
-  const percentage = used / limit;
-  return percentage >= 0.95 ? '95%' : percentage >= 0.9 ? '90%' : percentage >= 0.75 ? '75%' : '';
-}
 
 function reset(end: number | null) {
   return end ? new Date(end).toLocaleString('zh-TW') : '尚未設定';
@@ -193,8 +190,8 @@ export function ApiUsage() {
   if (!usage) return <section className="card admin-card"><h2>航班 API 用量</h2><p role="status">正在載入…</p></section>;
 
   const historical = usage.aerodatabox;
-  const flightAwareWarning = warning(usage.reserved_dollars, usage.cost_ceiling_dollars) || warning(usage.requests, usage.request_limit);
-  const aeroDataBoxWarning = warning(historical.units, historical.unit_limit) || warning(historical.requests, historical.request_limit);
+  const flightAwareWarning = usage.warning_level ? `${usage.warning_level}%` : '';
+  const aeroDataBoxWarning = historical.warning_level ? `${historical.warning_level}%` : '';
   return (
     <section className="card admin-card admin-usage">
       <h2>航班 API 用量</h2>

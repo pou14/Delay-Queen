@@ -45,6 +45,10 @@ Flight search cards and expanded flight details use each provider-supplied valid
 
 Historical AeroDataBox data is a shared temporary overlay and expires six days after receipt; it is not copied into permanent flight records, exports or Wrapped. Search results and owner-scoped historical snapshots display linked AeroDataBox attribution without suppressing referral-source data. The configured maximum lookback cannot exceed 365 days, but the subscription may provide less coverage. Search uses the provider's local departure-date filter and rejects returned records whose scheduled local departure date differs. Revised times are presented as estimates and estimated delays are calculated in minutes; confirmed actual times and delays remain unset unless the endpoint supplies an explicit confirmed field. An unavailable result falls back to manual entry. Snapshots and identifiers require reliable scheduled cleanup, including any backups.
 
+## User acceptance testing
+
+Use [UAT.md](UAT.md) for the disposable local acceptance environment and test cases, and the [implementation report](docs/implementation-report.md) for the current source review. It creates temporary test sessions outside production code and does not call live flight providers.
+
 ## Production preparation
 
 See the [production readiness and operating runbook](docs/production-readiness.md) for the deployment gates, configuration inventory, usage cutover, provider retention, maintenance, rollback and backup procedures. The user reports that the AeroDataBox developer approved the described six-day temporary retention with D1 Free’s seven-day Time Travel history; this does not authorize permanent storage or additional sharing. Providers remain disabled pending separately authorized production activation.

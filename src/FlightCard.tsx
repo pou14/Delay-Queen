@@ -3,6 +3,7 @@ import type {AirportInfo} from './model';
 import {flightStatus, flightStatusClass, localizeCity, localizeCountry} from './localization';
 import {Reaction} from './Reaction';
 import {operationalStatus} from './FlightTimes';
+import {delayReaction} from './flight-reactions';
 
 type FlightCardRecord = {
   number: string;
@@ -14,7 +15,7 @@ type FlightCardRecord = {
   departure_delay: number | null;
   development_seed?: string | null;
   provenance?: string;
-  tracking?: {snapshot?: {actual_arrival?:string|null}|null};
+  tracking?: {snapshot?: {actual_arrival?:string|null;scheduled_arrival?:string|null}|null};
 };
 
 export function AeroDataBoxAttribution() {
@@ -31,6 +32,7 @@ export function FlightCard({
   children?: ReactNode;
 }) {
   const status = flightStatus(flight);
+  const caption = delayReaction(flight);
   const reaction = status === '延誤' ? 'cry' : status === '準時' ? 'cheer' : 'awkward';
 
   return (
@@ -62,6 +64,7 @@ export function FlightCard({
       <div className="flight-card-status">
         <span className="badge">{operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival)}</span> <span className={`badge ${flightStatusClass(flight)}`}>{status}</span>
         <p>{flight.departure_delay === null ? '延誤時間待確認' : `出發延誤 ${flight.departure_delay} 分鐘`}</p>
+        {caption && <p className="flight-reaction-caption">{caption}</p>}
         <Reaction kind={reaction} />
       </div>
       {children && <div className="flight-card-extra">{children}</div>}
