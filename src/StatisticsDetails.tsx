@@ -33,12 +33,9 @@ export function StatisticsDetails({
     <>
       {part === 'footprint' && <>
         <section className="card statistics-streak">
-          <h2>連續紀錄</h2>
-          <div className="statistics-number-grid">
-            <div><strong>{streak.currentDelay}</strong><span>目前連續延誤</span></div>
-            <div><strong>{streak.longestDelayed}</strong><span>最長連續延誤</span></div>
-            <div><strong>{streak.longestOnTime}</strong><span>最長連續準時</span></div>
-          </div>
+          <h2>連續倒楣紀錄</h2>
+          {flights.some(f=>f.operational==='landed'&&f.departure_delay!==null)?<div className="streak-grid"><div className="streak-current"><span>目前連續延誤</span><strong>{streak.currentDelay} <small>班</small></strong><p>{streak.currentDelay===0?'最近人品不錯喔！':streak.currentDelay===1?'你的倒楣傳奇才剛開始。':streak.currentDelay===2?'怎麼又是你？':streak.currentDelay<5?'航空公司是不是認識你？':streak.currentDelay<10?'這一定是某種天賦。':'建議航空公司直接聘請你。'}</p></div><div><span>最長倒楣紀錄</span><strong>{streak.longestDelayed} <small>班</small></strong></div><div><span>最長人品爆發紀錄</span><strong>{streak.longestOnTime} <small>班</small></strong></div></div>:<p>尚無足夠的已完成航班資料。</p>}
+          <small>這種紀錄其實不用努力打破。</small>
         </section>
         <section className="card statistics-travel">
           <h2>到處抵累的證據</h2><small>旅行足跡</small>

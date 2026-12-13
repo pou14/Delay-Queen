@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 state_dir=$(mktemp -d "${TMPDIR:-/tmp}/dq-local-d1.XXXXXX")
 worker_pid=''
+port=${DQ_TEST_PORT:-8791}
 cleanup() { if [ -n "$worker_pid" ]; then kill "$worker_pid" 2>/dev/null || true; wait "$worker_pid" 2>/dev/null || true; fi; rm -rf "$state_dir"; }
 trap cleanup EXIT INT TERM
 export XDG_CONFIG_HOME="$state_dir/config"
@@ -55,10 +56,10 @@ assert c.execute("SELECT COUNT(*) FROM flights WHERE development_seed='poyi-v5-f
 assert c.execute("SELECT COUNT(*) FROM flights WHERE id='genuine-poyi' AND development_seed IS NULL").fetchone()[0]==1
 PY
 unset DQ_LOCAL_D1_PERSIST_TO
-if curl -s -o /dev/null http://localhost:8791/; then echo "Port 8791 is already in use; stop its server before running this test." >&2; exit 1; fi
-npx wrangler dev --ip localhost --port 8791 --persist-to "$state_dir/state" --var GOOGLE_CLIENT_ID:integration-client --var GOOGLE_CLIENT_SECRET:integration-secret --var GOOGLE_REDIRECT_URI:http://localhost:8791/api/auth/google/callback --var ADMIN_GOOGLE_EMAIL:admin@example.test --var AERODATABOX_ENABLED:false --var AERODATABOX_BACKFILL_APPROVED:false --var AERODATABOX_API_KEY:disabled-for-test --var AUTOMATIC_MONITORING_ENABLED:false --var FLIGHTAWARE_RECONCILIATION_ENABLED:false --var FLIGHTAWARE_SCHEDULED_RECONCILIATION_ENABLED:false --var AERODATABOX_BOOTSTRAP_ALLOWED:false --var FLIGHT_PROVIDER:mock --var FLIGHTAWARE_MONTHLY_REQUEST_LIMIT:800 --var FLIGHTAWARE_MONTHLY_COST_LIMIT_CENTS:400 --var FLIGHTAWARE_EXTERNAL_REQUESTS:0 --var FLIGHTAWARE_EXTERNAL_MICROUSD:0 --var AERODATABOX_EXTERNAL_REQUESTS:0 --var AERODATABOX_EXTERNAL_UNITS:0 --var FLIGHTAWARE_ENABLED:false --var FLIGHTAWARE_LICENSE_CONFIRMED:false --var FLIGHTAWARE_API_KEY:disabled-for-test > "$state_dir/worker.log" 2>&1 &
+if curl -s -o /dev/null http://localhost:$port/; then echo "Port $port is already in use; stop its server before running this test." >&2; exit 1; fi
+npx wrangler dev --ip localhost --port "$port" --persist-to "$state_dir/state" --var GOOGLE_CLIENT_ID:integration-client --var GOOGLE_CLIENT_SECRET:integration-secret --var GOOGLE_REDIRECT_URI:http://localhost:$port/api/auth/google/callback --var ADMIN_GOOGLE_EMAIL:admin@example.test --var AERODATABOX_ENABLED:false --var AERODATABOX_BACKFILL_APPROVED:false --var AERODATABOX_API_KEY:disabled-for-test --var AUTOMATIC_MONITORING_ENABLED:false --var FLIGHTAWARE_RECONCILIATION_ENABLED:false --var FLIGHTAWARE_SCHEDULED_RECONCILIATION_ENABLED:false --var AERODATABOX_BOOTSTRAP_ALLOWED:false --var FLIGHT_PROVIDER:mock --var FLIGHTAWARE_MONTHLY_REQUEST_LIMIT:800 --var FLIGHTAWARE_MONTHLY_COST_LIMIT_CENTS:400 --var FLIGHTAWARE_EXTERNAL_REQUESTS:0 --var FLIGHTAWARE_EXTERNAL_MICROUSD:0 --var AERODATABOX_EXTERNAL_REQUESTS:0 --var AERODATABOX_EXTERNAL_UNITS:0 --var FLIGHTAWARE_ENABLED:false --var FLIGHTAWARE_LICENSE_CONFIRMED:false --var FLIGHTAWARE_API_KEY:disabled-for-test > "$state_dir/worker.log" 2>&1 &
 worker_pid=$!
-for i in $(seq 1 60); do if curl -s -o /dev/null http://localhost:8791/api/auth/me; then break; fi; if ! kill -0 "$worker_pid" 2>/dev/null; then cat "$state_dir/worker.log"; exit 1; fi; sleep 1; done
-if [ "${DQ_TEST_GREP:-}" != "" ]; then DQ_LOCAL_D1_TEST=1 DQ_BASE_URL=http://localhost:8791 npx playwright test e2e/local-d1.spec.ts --project=desktop --workers=1 --grep "$DQ_TEST_GREP"; exit; fi
-DQ_BASE_URL=http://localhost:8791 npx playwright test e2e/diary.spec.ts e2e/public.spec.ts
-DQ_LOCAL_D1_TEST=1 DQ_BASE_URL=http://localhost:8791 npx playwright test e2e/local-d1.spec.ts --project=desktop --workers=1
+for i in $(seq 1 60); do if curl -s -o /dev/null http://localhost:$port/api/auth/me; then break; fi; if ! kill -0 "$worker_pid" 2>/dev/null; then cat "$state_dir/worker.log"; exit 1; fi; sleep 1; done
+if [ "${DQ_TEST_GREP:-}" != "" ]; then DQ_LOCAL_D1_TEST=1 DQ_BASE_URL=http://localhost:$port npx playwright test e2e/local-d1.spec.ts --project=desktop --workers=1 --grep "$DQ_TEST_GREP"; exit; fi
+DQ_BASE_URL=http://localhost:$port npx playwright test e2e/diary.spec.ts e2e/public.spec.ts
+DQ_LOCAL_D1_TEST=1 DQ_BASE_URL=http://localhost:$port npx playwright test e2e/local-d1.spec.ts --project=desktop --workers=1

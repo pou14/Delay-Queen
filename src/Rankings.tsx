@@ -1,3 +1,5 @@
+import {ChevronRight} from 'lucide-react';
+import {duration} from './duration';
 import {useEffect, useState, type ReactNode} from 'react';
 import type {Flight} from './model';
 import {punctuality} from './model';
@@ -32,7 +34,7 @@ function metricValue(item: Rank, metric: RankingMetric) {
 }
 
 function formatMetric(value: number, metric: RankingMetric) {
-  if (metric === 'minutes') return `${value.toLocaleString()} 分鐘`;
+  if (metric === 'minutes') return duration(value);
   if (metric === 'count') return `${value} 次`;
   return `${Math.round(value * 100)}%`;
 }
@@ -64,9 +66,9 @@ function RankingModule({
   useEffect(() => setPage(current => Math.min(current, slice.totalPages)), [slice.totalPages]);
   useEffect(() => setPage(1), [kind]);
   const labels: Record<RankingMetric, string> = {
-    minutes: '累積延誤',
-    count: '延誤次數',
-    rate: '延誤比例',
+    minutes: '浪費生命',
+    count: '被雷次數',
+    rate: '被雷機率',
   };
 
   return (
@@ -98,7 +100,7 @@ function RankingModule({
                     <span style={{width: `${max ? value / max * 100 : 0}%`}} />
                   </span>
                 </span>
-                <b className="ranking-value">{formatMetric(value, metric)}</b>
+                <b className="ranking-value">{formatMetric(value, metric)} <ChevronRight size={15} aria-hidden="true"/></b>
               </button>
             );
           })}
@@ -128,14 +130,14 @@ export function Rankings({
   return (
     <>
       <RankingModule
-        title="航空公司排行"
+        title="浪費我生命的元兇"
         flights={flights}
         kind="airline"
         getKey={flight => flight.airline}
         onSelect={onSelect}
       />
       <RankingModule
-        title="出發地排行"
+        title="惡夢開始的地方"
         flights={flights}
         kind={grouping}
         getKey={grouping === 'city' ? city : flight => flight.origin}

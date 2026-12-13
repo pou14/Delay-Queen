@@ -148,7 +148,7 @@ export function Friends({compact = false, airports = {}}: {compact?: boolean; ai
       <p>比的不是飛行里程，是誰被浪費最多生命。</p>
       <div className="leaderboard-controls">
         <div className="leaderboard-segments" role="group" aria-label="排行榜分類">
-          <button aria-pressed={category === 'waiting'} onClick={() => setCategory('waiting')}>浪費生命（出發延誤）</button>
+          <button aria-pressed={category === 'waiting'} onClick={() => setCategory('waiting')}>浪費生命</button>
           <button aria-pressed={category === 'delayed'} onClick={() => setCategory('delayed')}>延誤次數</button>
         </div>
         <label>

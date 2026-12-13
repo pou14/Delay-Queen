@@ -9,10 +9,10 @@ describe('outcome chart data', () => {
       {name: 'Cancelled', value: 1},
       {name: 'Unknown', value: 0},
     ])).toMatchObject([
-      {label: '延誤', value: 2, percentage: 50, color: '#e9a5c4'},
-      {label: '準時', value: 1, percentage: 25, color: '#a8d7c0'},
-      {label: '取消', value: 1, percentage: 25, color: '#b49add'},
-      {label: '待確認', value: 0, percentage: 0, color: '#d9d4e5'},
+      {label: '延誤', value: 2, percentage: 50, color: '#d783a6'},
+      {label: '準時', value: 1, percentage: 25, color: '#80b99a'},
+      {label: '取消', value: 1, percentage: 25, color: '#d78a91'},
+      {label: '待確認', value: 0, percentage: 0, color: '#b3a7bb'},
     ]);
   });
 

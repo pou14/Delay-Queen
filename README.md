@@ -128,3 +128,8 @@ PY
 ```
 
 Keep backups encrypted or in access-controlled storage, expire or sanitize copies containing temporary provider data within their permitted retention window, periodically restore-test them, and use Cloudflare's documented D1 backup procedures for remote databases. The earlier temporary workspace archive contains credentials and local data; protect it as sensitive and do not commit it.
+
+
+### Isolated acceptance preview
+
+See [UAT.md](UAT.md). `DQ_UAT_WORKER_PORT=9191 DQ_UAT_LOGIN_PORT=9192 ./scripts/uat.sh` starts a disposable local preview with mock providers and fictional accounts. It does not read the private `.dev.vars`. Migration 0015 stores only independently entered actual times; enter UTC offsets explicitly. Historical provider snapshots and their approximate delays continue to expire and are excluded from permanent shared history and Wrapped.

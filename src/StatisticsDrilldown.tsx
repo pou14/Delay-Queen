@@ -84,7 +84,7 @@ export function StatisticsDrilldown({
       <div className="statistics-number-grid drilldown-summary">
         <div><strong>{periodFlights.length}</strong><span>符合條件航班</span></div>
         <div><strong>{delayed}</strong><span>延誤航班</span></div>
-        <div><strong>{delayMinutes.toLocaleString()}</strong><span>出發延誤分鐘</span></div>
+        <div><strong>{delayMinutes.toLocaleString()}</strong><span>浪費生命 · 分鐘</span></div>
       </div>
       <div className="drilldown-controls">
         {['airline', 'city', 'airport'].includes(selection.kind) && (

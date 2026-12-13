@@ -102,3 +102,10 @@ The AeroDataBox external-usage offsets are explicitly configured as zero based o
 - Line-based diff from the recovery checkpoint: application code +5/−5; tests +5/−2; `.gitignore` +6/−0. This new report is documentation, not application or test code.
 
 Recommended order: establish a reviewed private Git history and durable backup; resolve response headers and monitoring defaults; clarify the leaderboard sharing scope; rehearse migrations and security testing on isolated production-like infrastructure; then separately investigate provider reconciliation with sanitized evidence and explicit approval for live testing.
+
+
+## UAT refinement: historical snapshots and manual times
+
+Migration 0015 adds independently supplied manual actual timestamps in a separate flight-owned table. The application does not copy provider timestamps or approximate delays into those fields. Temporary AeroDataBox normalized snapshots retain selected movement values and expire under the existing six-day policy; private views may use approximate completed-flight delay values while valid. Wrapped and exports use permanent diary fields, and friends' routes use permanent allowed fields rather than snapshots. Achievement notification persistence uses permanent records. Independent time and delay values are checked against a valid available schedule when both are supplied. No additional provider calls or changes to budgets, sharing permissions, or provider enablement were required.
+
+The reported AeroDataBox developer approval remains limited to six-day application retention plus the existing automatic seven-day D1 Time Travel window; it does not authorize unrestricted permanent retention or extra sharing. Production activation remains separately gated.

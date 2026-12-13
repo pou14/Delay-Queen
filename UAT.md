@@ -87,3 +87,22 @@ Record the actual test output; a mocked test is not evidence of a live-provider 
 ## Separate real-device and Google checks
 
 Only when separately approved, start the normal local application on its configured origin and sign in using the configured Google OAuth account. Verify state/nonce sign-in, invitation-only access, revocation and expiry using real accounts; do not share credentials. A localhost URL on a computer is not localhost on an iPhone. Physical iPhone/PWA and HTTPS testing should use an authorized, correctly secured reachable test environment with the appropriate OAuth origin; do not expose the disposable UAT helper to the network. Live providers and automatic monitoring must remain disabled unless separately approved.
+
+## Refinement and flight history
+
+The next fresh disposable environment seeds fictional AeroDataBox-style snapshots DQ109 and DQ110 with approximate delays and separate runway times. These fixtures have not been added to an already running UAT database; restarting the helper deletes that database and its current work. Do not restart it until you are ready to discard that work.
+
+Historical snapshot values are temporary and are excluded from the permanent export and Wrapped. Approximate completed-flight delays are shown as reference information and may contribute to personal statistics while the snapshot remains available. Entered delay minutes remain independent diary data. Use 編輯 to enter independent actual times with an explicit UTC offset. Test conflict handling with the scheduled time and entered delay; leaving the delay blank is allowed. DQ112 is a fictional FlightAware-shaped mock; DQ113 retains an independent manual time after an expired fictional snapshot.
+
+For this refinement session only, a second isolated instance was started on ports 8891/8892, leaving the original 8791/8792 instance intact. Use `http://localhost:8892/admin`, `/member`, `/viewer`, or `/pending` on that helper to examine the new snapshots. These instances have separate disposable databases; browser profiles share cookies across ports, so use separate browser profiles to avoid switching sessions unexpectedly.
+
+
+To start a separate preview without changing a running UAT instance:
+
+```sh
+DQ_UAT_WORKER_PORT=9191 DQ_UAT_LOGIN_PORT=9192 ./scripts/uat.sh
+```
+
+This creates a new disposable database. Stopping it deletes that new instance only; it does not change instances on other ports. Use separate browser profiles because localhost cookies are shared across ports.
+
+In the updated 9192 preview, DQ109 and DQ110 show temporary historical reference times, DQ112 is a fictional FlightAware-shaped gate-time example, and DQ113 demonstrates independently entered information after a historical snapshot has expired. Test the all-years search under 航班紀錄 → 全部航班. Existing UAT instances on 8792 and 8892 have not been reset and retain their prior data.

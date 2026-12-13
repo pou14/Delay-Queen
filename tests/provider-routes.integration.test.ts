@@ -49,7 +49,7 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')('provider routes on isolated D1',(
   await db.batch(Array.from({length:3},(_,i)=>db.prepare("INSERT INTO api_reservations VALUES (?,?,?,?,?,?,?)").bind('rate-'+i,'admin','test',5000,1,at,'search')));
   const cachedKey=`admin:BR91:${day}`;await db.prepare('INSERT INTO provider_cache VALUES (?,?,?,?,?)').bind(cachedKey,'admin','[]',at,at+3600000).run();
   expect((await request('/api/flights/search',admin,{number:'BR91',date:day})).status).toBe(200);
-  const denied=await request('/api/flights/search',admin,{number:'BR92',date:day});expect(denied.status).toBe(429);expect(Number(denied.headers.get('Retry-After'))).toBeGreaterThan(0);expect((await denied.json() as {error:string}).error).toBe('航班查詢太頻繁，請稍後再試；您也可以手動輸入。');expect(calls).toBe(0);vi.unstubAllGlobals();
+  const denied=await request('/api/flights/search',admin,{number:'BR92',date:day});expect(denied.status).toBe(429);expect(Number(denied.headers.get('Retry-After'))).toBeGreaterThan(0);expect((await denied.json() as {error:string}).error).toBe('不要催啦，催了也不會比較快飛！航班查詢太頻繁，請稍後再試；您也可以手動輸入。');expect(calls).toBe(0);vi.unstubAllGlobals();
  });
 
 });

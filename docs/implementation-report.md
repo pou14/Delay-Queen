@@ -16,14 +16,24 @@ The user reports that the AeroDataBox developer confirmed that six-day temporary
 
 The search dialog does not expose provider response bodies or the upstream HTTP status. It retains the flight number and date after a failure. The following are the current Traditional Chinese messages; both 80% and 90% notices are informational, while the server still enforces allowance atomically and permits eligible cache hits.
 
-- 80%: 「航班查詢額度已使用達八成；您仍可手動輸入。」
-- 90%: 「航班查詢額度已使用達九成，可能即將無法查詢；您仍可手動輸入。」
-- Per-user limit: 「航班查詢太頻繁，請稍後再試；您也可以手動輸入。」 HTTP 429 includes `Retry-After` in seconds.
-- FlightAware insufficient allowance or provider-side rate limit: 「FlightAware 額度或要求頻率已達上限，您仍可手動輸入。」 AeroDataBox: 「AeroDataBox 額度或要求頻率已達上限，您仍可手動輸入。」
-- Expired historical quota evidence: 「AeroDataBox 額度標頭目前無法使用或已過期，您仍可手動輸入。」 FlightAware missing period/price: 「FlightAware 預算週期或價格尚未驗證，您仍可手動輸入。」
+- 80%: 「欸，額度快被飛光了！航班查詢額度已使用達八成；您仍可手動輸入。」
+- 90%: 「省著點用，快沒了啦！航班查詢額度已使用達九成，可能即將無法查詢；您仍可手動輸入。」
+- Per-user limit: 「不要催啦，催了也不會比較快飛！航班查詢太頻繁，請稍後再試；您也可以手動輸入。」 HTTP 429 includes `Retry-After` in seconds.
+- FlightAware insufficient allowance or provider-side rate limit: 「飛機還沒飛，額度先飛了。FlightAware 額度或要求頻率已達上限，請稍後再試或手動輸入。」 AeroDataBox: 「飛機還沒飛，額度先飛了。AeroDataBox 額度或要求頻率已達上限，請稍後再試或手動輸入。」
+- Expired historical quota evidence: 「連額度都要等確認喔？歷史航班查詢額度尚未確認或已過期，請稍後再試或手動輸入。」 FlightAware missing period/price: 「FlightAware 預算週期或價格尚未驗證，您仍可手動輸入。」
 - Disabled FlightAware: 「即時航班查詢目前未啟用或僅限授權使用者使用。」 Disabled historical provider: 「歷史航班查詢服務目前未啟用或尚未設定，請改為手動輸入。」
-- Provider rate limit: 「航班資料服務要求頻率已達上限，請稍後再試或手動輸入。」 The historical version identifies 歷史航班資料服務.
+- Provider rate limit: 「不要催啦，催了也不會比較快飛！航班資料服務要求頻率已達上限，請稍後再試或手動輸入。」 The historical version identifies 歷史航班資料服務.
 - Authentication failure: 「航班資料服務驗證失敗，請稍後再試。」 The historical version also offers manual entry.
 - Browser connection failure: 「目前無法連線，請稍後再試或手動輸入。」 Other provider/network failures include a factual unavailable message and a next step.
 - Invalid response: 「航班資料服務回應格式無效。」 Invalid JSON or parsing failures use their own similarly general messages.
 - No match: 「目前查無符合的航班，您可以手動輸入。」 or 「找不到符合的歷史航班，您可以手動輸入。」
+
+### UAT refinement and flight history
+
+Completed AeroDataBox movements may carry approximate delay minutes derived from revised and scheduled timestamps. Their normalized snapshots identify this provenance, retain validated local and runway values and movement quality, and expire with the existing historical snapshot. Ambiguous revised and runway values are not marked confirmed actual. Personal views may use an active snapshot; Wrapped and exports continue to use permanent diary records. The achievement notification history is calculated from permanent records rather than temporary snapshot-derived progress. A timer hides expired historical snapshots in an open client session. Notes and independent delay edits preserve a snapshot when flight identity is unchanged; identity changes invalidate it.
+
+Independently entered actual timestamps are stored separately in migration 0015 and require an explicit UTC offset. They are never populated from provider data. If a delay and actual time are both entered, a valid scheduled timestamp is required to check agreement. The all-years diary search runs entirely on authorized loaded records. Historical snapshot data remains excluded from shared histories, leaderboards, and Wrapped/export source records.
+
+Verification for this refinement: production build and Worker type check passed; 78 unit tests, 59 isolated D1/runtime integration tests, and 64 browser tests passed (one optional historical visual preview skipped). The latest statistics/history/timestamp checks were rerun after the final percentage-label adjustment. A synthetic historical detail was checked in Chromium at 320, 390, 768 and 1440 CSS pixels with no document overflow. Tested card body contrast is at least 5.57:1 for the ten specified backgrounds; the tested operational and delay badge pairs are at least 5.38:1. These are automated local checks, not physical-device UAT or live-provider verification.
+
+Current limitations: independently entered timestamps are private and persist in D1 but are not included in the existing diary JSON export. Historical revised and runway timestamps remain ambiguous between actual and estimated; the reference-time label and expiry continue to apply. Older disposable UAT databases do not receive migration 0015 automatically; the separate 9192 preview has it. The running previews use isolated fictional data and disabled live providers.

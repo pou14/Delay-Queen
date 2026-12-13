@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {Download} from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -153,7 +154,7 @@ export function Wrapped({flights}: {flights: Flight[]}) {
 
     context.fillStyle = '#44344d';
     context.font = '700 27px system-ui, sans-serif';
-    context.fillText('每月出發延誤時間', 92, 918);
+    context.fillText('每月浪費生命', 92, 918);
     const maxMinutes = Math.max(0, ...report.monthlyDelay.map(item => item.minutes));
     const barTop = 970;
     const barHeight = 210;
@@ -198,11 +199,11 @@ export function Wrapped({flights}: {flights: Flight[]}) {
         </label>
       </div>
       <div className="wrapped-preview">
-        <h3>{year} 年度倒楣報告</h3><p>來看看你今年浪費了多少生命（已確認出發延誤）。</p>
+        <h3>{year} 年度倒楣報告</h3><p>來看看你今年浪費了多少生命。</p>
         <div className="wrapped-metrics">
           <div><strong>{report.completed}</strong><span>已完成航班</span></div>
           <div><strong>{report.delayed}</strong><span>延誤航班</span></div>
-          <div><strong>{report.knownDeparture ? report.totalDelay.toLocaleString() : '—'}</strong><span>浪費生命（已確認出發延誤分鐘）</span></div>
+          <div><strong>{report.knownDeparture ? report.totalDelay.toLocaleString() : '—'} <small>分鐘</small></strong><span>累積浪費生命</span></div>
         </div>
         <section className="wrapped-airline">
           <span>延誤最多的航空公司</span>
@@ -279,7 +280,7 @@ export function Wrapped({flights}: {flights: Flight[]}) {
           ) : <p className="empty">這個年度尚無航班紀錄。</p>}
         </section>
         <section className="card">
-          <h3>每月出發延誤時間</h3>
+          <h3>每月浪費生命</h3><small>單位：分鐘</small>
           {report.monthlyDelay.length ? (
             <ResponsiveContainer width="100%" height={270}>
               <BarChart data={report.monthlyDelay}>
@@ -293,7 +294,7 @@ export function Wrapped({flights}: {flights: Flight[]}) {
           ) : <p className="empty">尚無已知的出發延誤資料。</p>}
         </section>
       </div>
-      <button onClick={save}>匯出年度報告圖片</button>
+      <div className="wrapped-export"><p>這麼倒楣，當然要分享一下。</p><button onClick={save}><Download size={16} aria-hidden="true"/> 匯出年度報告圖片</button><small>保存你這一年浪費生命的證據</small></div>
       {message && <p role="status">{message}</p>}
     </section>
   );

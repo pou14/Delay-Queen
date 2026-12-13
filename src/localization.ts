@@ -154,20 +154,26 @@ export function localizeServiceMessage(message: string): string {
     'A member is already assigned.': '此成員已完成指派。',
     'AeroDataBox requests are disabled by the emergency switch.': 'AeroDataBox 要求已由緊急開關停用。',
     'A lookup for this flight is already in progress. Try again shortly.': '此航班正在查詢中，請稍後再試。',
-    'AeroDataBox quota headers are unavailable or expired. Manual entry is available.': 'AeroDataBox 額度標頭目前無法使用或已過期，您仍可手動輸入。',
+    'AeroDataBox quota headers are unavailable or expired. Manual entry is available.': '連額度都要等確認喔？歷史航班查詢額度尚未確認或已過期，請稍後再試或手動輸入。',
     'Already a member.': '此帳戶已是成員。',
     'Administrator access required.': '需要管理員權限。',
     'Choose a member.': '請選擇一位成員。',
     'Delay must be a non-negative number of minutes.': '延誤時間必須為大於或等於零的分鐘數。',
+    'Enter valid actual times with a UTC offset.': '請輸入含 UTC 時差的有效實際時間，例如 2026-01-01T12:30+08:00。',
+    'Enter actual arrival after departure.': '實際抵達時間必須晚於出發時間。',
+    'Enter either an actual time or delay when no scheduled time is available.': '沒有預定時間時，請擇一輸入實際時間或延誤分鐘。',
+    'Enter actual times and delay minutes that agree.': '實際時間與延誤分鐘不一致，請檢查後再試。',
+    'Enter actual times again after changing flight identity.': '變更航班身分後，請先清除自行輸入的實際時間，再重新輸入。',
+    'Enter actual times after the local database is updated.': '本機資料庫尚未更新，暫時無法儲存實際時間。',
     'Enter a valid flight number, date, and status.': '請輸入有效的航班編號、日期與狀態。',
     'Enter different valid airport codes.': '請輸入不同且有效的機場代號。',
     'Flight information is temporarily unavailable.': '好喔，現在連 API 都抵累。目前無法取得航班資料，請稍後再試或手動輸入。',
     'Flight provider authorization failed.': '航班資料服務驗證失敗，請稍後再試。',
-    'Flight provider rate limit reached.': '航班資料服務要求頻率已達上限，請稍後再試或手動輸入。',
-    'Historical flight information is temporarily unavailable.': '目前無法取得歷史航班資料，請稍後再試。',
-    'Historical flight information is unavailable.': '目前無法取得歷史航班資料。',
+    'Flight provider rate limit reached.': '不要催啦，催了也不會比較快飛！航班資料服務要求頻率已達上限，請稍後再試或手動輸入。',
+    'Historical flight information is temporarily unavailable.': '好喔，現在連 API 都抵累。目前無法取得歷史航班資料，請稍後再試或手動輸入。',
+    'Historical flight information is unavailable.': '好喔，現在連 API 都抵累。目前無法取得歷史航班資料，請稍後再試或手動輸入。',
     'Historical provider authorization failed.': '歷史航班資料服務驗證失敗，請稍後再試或手動輸入。',
-    'Historical provider rate limit reached.': '歷史航班資料服務要求頻率已達上限，請稍後再試或手動輸入。',
+    'Historical provider rate limit reached.': '不要催啦，催了也不會比較快飛！歷史航班查詢頻率已達上限，請稍後再試或手動輸入。',
     'Unexpected provider response.': '航班資料服務回應格式無效。',
     'Flight provider returned invalid JSON.': '航班資料服務回應無法讀取。',
     'Flight provider response could not be parsed.': '無法解析航班資料服務的回應。',
@@ -239,10 +245,10 @@ export function localizeServiceMessage(message: string): string {
     return '此日期不在即時航班查詢的支援範圍內，請改用歷史航班查詢或手動輸入。';
   }
   if (message.startsWith('AeroDataBox allowance or rate limit reached')) {
-    return 'AeroDataBox 額度或要求頻率已達上限，您仍可手動輸入。';
+    return '飛機還沒飛，額度先飛了。AeroDataBox 額度或要求頻率已達上限，請稍後再試或手動輸入。';
   }
   if (message.startsWith('FlightAware allowance or rate limit reached')) {
-    return 'FlightAware 額度或要求頻率已達上限，您仍可手動輸入。';
+    return '飛機還沒飛，額度先飛了。FlightAware 額度或要求頻率已達上限，請稍後再試或手動輸入。';
   }
   if (message.startsWith('FlightAware requests are disabled')) return 'FlightAware 要求目前已停用。';
   if (message.startsWith('Historical provider requests are disabled')) return '歷史航班查詢目前已停用。';

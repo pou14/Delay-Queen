@@ -1,3 +1,4 @@
+import {statusColors as palette} from './status-colors';
 export type OutcomeDatum = {name: string; value: number};
 
 const labels: Record<string, string> = {
@@ -7,19 +8,10 @@ const labels: Record<string, string> = {
   Unknown: '待確認',
 };
 
-const colors: Record<string, string> = {
-  Delayed: '#e9a5c4',
-  延誤: '#e9a5c4',
-  'On time': '#a8d7c0',
-  準時: '#a8d7c0',
-  Cancelled: '#b49add',
-  取消: '#b49add',
-  Unknown: '#d9d4e5',
-  待確認: '#d9d4e5',
-  待出發: '#f2cf88',
-  已起飛: '#8db7d0',
-  飛行中: '#8db7d0',
-  轉降: '#c4b5d5',
+const colors: Record<string,string> = {
+ Delayed:palette.delayed,延誤:palette.delayed,'On time':palette.onTime,準時:palette.onTime,
+ Cancelled:palette.cancelled,取消:palette.cancelled,Unknown:palette.unknown,待確認:palette.unknown,
+ 待出發:palette.upcoming,已起飛:palette.inFlight,飛行中:palette.inFlight,轉降:palette.diverted,
 };
 
 export function outcomeColor(name: string) {

@@ -4,6 +4,9 @@ set -eu
 cd "$(dirname "$0")/.."
 state_dir=$(mktemp -d "${TMPDIR:-/tmp}/dq-uat.XXXXXX")
 worker_pid=''; login_pid=''
+worker_port=${DQ_UAT_WORKER_PORT:-8791}
+login_port=${DQ_UAT_LOGIN_PORT:-8792}
+export DQ_UAT_WORKER_PORT="$worker_port" DQ_UAT_LOGIN_PORT="$login_port"
 cleanup() {
   [ -z "$login_pid" ] || kill "$login_pid" 2>/dev/null || true
   [ -z "$worker_pid" ] || kill "$worker_pid" 2>/dev/null || true
@@ -13,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 umask 077
-if curl -s -o /dev/null http://localhost:8791/ || curl -s -o /dev/null http://localhost:8792/; then echo 'Port 8791 or 8792 is already in use.' >&2; exit 1; fi
+if curl -s -o /dev/null http://localhost:$worker_port/ || curl -s -o /dev/null http://localhost:$login_port/; then echo 'A requested UAT port is already in use.' >&2; exit 1; fi
 export XDG_CONFIG_HOME="$state_dir/config"
 # A separate config directory prevents Wrangler from loading the project's .dev.vars.
 DQ_UAT_ROOT="$PWD" DQ_UAT_CONFIG="$state_dir/wrangler.json" python3 - <<'CONFIG'
@@ -56,24 +59,44 @@ for role,number,days,airline,origin,dest,status,delay,arrival,note in records:
  if number in ('DQ102','DQ104','DQ107','DQ108'):
   base=datetime.datetime.combine(today+datetime.timedelta(days=days),datetime.time(15),datetime.timezone.utc)
   iso=lambda d:d.isoformat().replace('+00:00','Z')
-  snap={'number':number,'airline':airline,'origin':origin,'destination':dest,'operational':status,'scheduled_departure':iso(base),'scheduled_arrival':iso(base+datetime.timedelta(hours=12)),'estimated_departure':iso(base+datetime.timedelta(minutes=45)) if number=='DQ107' else None,'estimated_arrival':iso(base+datetime.timedelta(hours=12,minutes=30)) if number=='DQ107' else None,'actual_departure':iso(base) if number=='DQ102' else None,'actual_arrival':iso(base+datetime.timedelta(hours=11,minutes=45)) if number=='DQ102' else None,'departure_delay':delay,'arrival_delay':arrival}
+  snap={'number':number,'airline':airline,'origin':origin,'destination':dest,'operational':status,'scheduled_departure':iso(base),'scheduled_arrival':iso(base+datetime.timedelta(hours=12)),'estimated_departure':iso(base+datetime.timedelta(minutes=45)) if number=='DQ107' else None,'estimated_arrival':iso(base+datetime.timedelta(hours=12,minutes=30)) if number=='DQ107' else None,'estimated_departure_delay':45 if number=='DQ107' else None,'estimated_arrival_delay':30 if number=='DQ107' else None,'actual_departure':iso(base) if number=='DQ102' else None,'actual_arrival':iso(base+datetime.timedelta(hours=11,minutes=45)) if number=='DQ102' else None,'departure_delay':delay,'arrival_delay':arrival}
   c.execute("INSERT INTO tracking_jobs (flight_id,owner_id,provider,monitoring_state,snapshot,snapshot_expires_at) VALUES (?,?,'mock','finalized',?,?)",(fid,users[role],json.dumps(snap),now+12*3600000))
+# Fictional FlightAware-shaped gate times use the mock job provider: no live credentials or requests.
+fid=str(uuid.uuid4());date=(today-datetime.timedelta(days=21)).isoformat();stamp=datetime.datetime.now(datetime.timezone.utc).isoformat();base=datetime.datetime.combine(today-datetime.timedelta(days=21),datetime.time(10),datetime.timezone.utc);iso=lambda d:d.isoformat().replace('+00:00','Z')
+c.execute('INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id,development_seed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(fid,'DQ112',date,'虛構航空','TPE','SFO','landed',30,10,'虛構 FlightAware 格式測試資料',stamp,stamp,users['admin'],'disposable-uat'))
+snap={'number':'DQ112','airline':'虛構航空','origin':'TPE','destination':'SFO','operational':'landed','departure_delay':30,'arrival_delay':10,'scheduled_departure':iso(base),'scheduled_arrival':iso(base+datetime.timedelta(hours=12)),'actual_departure':iso(base+datetime.timedelta(minutes=30)),'actual_arrival':iso(base+datetime.timedelta(hours=12,minutes=10)),'origin_timezone':'Asia/Taipei','destination_timezone':'America/Los_Angeles'}
+c.execute("INSERT INTO tracking_jobs (flight_id,owner_id,provider,monitoring_state,snapshot,snapshot_expires_at) VALUES (?,?,'mock','finalized',?,?)",(fid,users['admin'],json.dumps(snap),now+12*3600000))
+# Expired synthetic historical data cannot replace independent manual information.
+fid=str(uuid.uuid4());date=(today-datetime.timedelta(days=70)).isoformat()
+c.execute('INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id,development_seed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(fid,'DQ113',date,'獨立手動紀錄','TPE','NRT','landed',20,None,'虛構資料：歷史快照已過期',stamp,stamp,users['admin'],'disposable-uat'))
+c.execute('INSERT INTO flight_manual_times VALUES (?,?,?)',(fid,date+'T12:20:00.000Z',None))
+c.execute('INSERT INTO historical_provider_snapshots VALUES (?,?,?,?)',(fid,json.dumps({'number':'DQ113','airline':'過期虛構資料','departure_delay':500}),now-7*86400000,now-86400000))
+# Synthetic historical results remain separate from permanent diary fields.
+for number,minutes in [('DQ109',27),('DQ110',240)]:
+ fid=str(uuid.uuid4());date=(today-datetime.timedelta(days=18)).isoformat();stamp=datetime.datetime.now(datetime.timezone.utc).isoformat()
+ c.execute('INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id,development_seed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(fid,number,date,'','','','unknown',None,None,'虛構 UAT 歷史資料',stamp,stamp,users['admin'],'disposable-uat'))
+ base=datetime.datetime.combine(today-datetime.timedelta(days=18),datetime.time(15),datetime.timezone.utc);iso=lambda d:d.isoformat().replace('+00:00','Z');revised=base+datetime.timedelta(minutes=minutes)
+ snap={'number':number,'date':date,'airline':'虛構航空','origin':'TPE','destination':'LAX','operational':'landed','departure_delay':minutes,'arrival_delay':10,'scheduled_departure':iso(base),'scheduled_arrival':iso(base+datetime.timedelta(hours=12)),'estimated_departure':iso(revised),'estimated_arrival':iso(base+datetime.timedelta(hours=12,minutes=10)),'actual_departure':None,'actual_arrival':None,'time_provenance':'approximate_historical','departure_movement':{'scheduled_local':base.astimezone(datetime.timezone(datetime.timedelta(hours=8))).isoformat(),'revised_local':revised.astimezone(datetime.timezone(datetime.timedelta(hours=8))).isoformat(),'runway_utc':iso(revised+datetime.timedelta(minutes=15)),'runway_local':None,'predicted_utc':None,'predicted_local':None,'quality':['Live'],'revised_event':'gate'}}
+ c.execute('INSERT INTO historical_provider_snapshots VALUES (?,?,?,?)',(fid,json.dumps(snap),now,now+6*86400000))
 c.commit()
 PY
 cat > "$state_dir/login.py" <<'PY'
 from http.server import HTTPServer,BaseHTTPRequestHandler
+import os
+worker_port=os.environ['DQ_UAT_WORKER_PORT']
+login_port=int(os.environ['DQ_UAT_LOGIN_PORT'])
 class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   role=self.path.strip('/')
   if role not in ('admin','member','viewer','pending'):
    self.send_response(404);self.end_headers();return
-  self.send_response(303);self.send_header('Location','http://localhost:8791/');self.send_header('Set-Cookie','dq_session=disposable-uat-'+role+'; HttpOnly; SameSite=Lax; Path=/');self.send_header('Cache-Control','no-store');self.end_headers()
+  self.send_response(303);self.send_header('Location',f'http://localhost:{worker_port}/');self.send_header('Set-Cookie','dq_session=disposable-uat-'+role+'; HttpOnly; SameSite=Lax; Path=/');self.send_header('Cache-Control','no-store');self.end_headers()
  def log_message(self,*args): pass
-HTTPServer(('127.0.0.1',8792),Handler).serve_forever()
+HTTPServer(('127.0.0.1',login_port),Handler).serve_forever()
 PY
-npx wrangler dev --config "$state_dir/wrangler.json" --ip localhost --port 8791 --persist-to "$state_dir/state" --var GOOGLE_CLIENT_ID:uat-client --var GOOGLE_CLIENT_SECRET:uat-secret --var GOOGLE_REDIRECT_URI:http://localhost:8791/api/auth/google/callback --var ADMIN_GOOGLE_EMAIL:admin@example.test --var FLIGHT_PROVIDER:mock --var FLIGHTAWARE_ENABLED:false --var FLIGHTAWARE_API_KEY:disabled-for-uat --var FLIGHTAWARE_RECONCILIATION_ENABLED:false --var FLIGHTAWARE_SCHEDULED_RECONCILIATION_ENABLED:false --var AERODATABOX_ENABLED:false --var AERODATABOX_API_KEY:disabled-for-uat --var AERODATABOX_BOOTSTRAP_ALLOWED:false --var AERODATABOX_BACKFILL_APPROVED:false --var AUTOMATIC_MONITORING_ENABLED:false > "$state_dir/worker.log" 2>&1 &
+npx wrangler dev --config "$state_dir/wrangler.json" --ip localhost --port "$worker_port" --persist-to "$state_dir/state" --var GOOGLE_CLIENT_ID:uat-client --var GOOGLE_CLIENT_SECRET:uat-secret --var GOOGLE_REDIRECT_URI:http://localhost:$worker_port/api/auth/google/callback --var ADMIN_GOOGLE_EMAIL:admin@example.test --var FLIGHT_PROVIDER:mock --var FLIGHTAWARE_ENABLED:false --var FLIGHTAWARE_API_KEY:disabled-for-uat --var FLIGHTAWARE_RECONCILIATION_ENABLED:false --var FLIGHTAWARE_SCHEDULED_RECONCILIATION_ENABLED:false --var AERODATABOX_ENABLED:false --var AERODATABOX_API_KEY:disabled-for-uat --var AERODATABOX_BOOTSTRAP_ALLOWED:false --var AERODATABOX_BACKFILL_APPROVED:false --var AUTOMATIC_MONITORING_ENABLED:false > "$state_dir/worker.log" 2>&1 &
 worker_pid=$!
-for i in $(seq 1 60); do if curl -s -o /dev/null http://localhost:8791/api/auth/me; then break; fi; if ! kill -0 "$worker_pid" 2>/dev/null; then echo 'Local Worker could not start.' >&2; exit 1; fi; sleep 1; done
+for i in $(seq 1 60); do if curl -s -o /dev/null http://localhost:$worker_port/api/auth/me; then break; fi; if ! kill -0 "$worker_pid" 2>/dev/null; then echo 'Local Worker could not start.' >&2; exit 1; fi; sleep 1; done
 python3 "$state_dir/login.py" & login_pid=$!
-printf '\nDisposable UAT ready (same computer only):\n  Admin:   http://localhost:8792/admin\n  Member:  http://localhost:8792/member\n  Viewer:  http://localhost:8792/viewer\n  Pending: http://localhost:8792/pending\nUse separate browser profiles for simultaneous accounts. Press Ctrl-C to stop and erase all UAT data.\n'
+printf '\nDisposable UAT ready (same computer only):\n  Admin:   http://localhost:%s/admin\n  Member:  http://localhost:%s/member\n  Viewer:  http://localhost:%s/viewer\n  Pending: http://localhost:%s/pending\nUse separate browser profiles for simultaneous accounts. Press Ctrl-C to stop and erase all UAT data.\n' "$login_port" "$login_port" "$login_port" "$login_port"
 wait "$worker_pid"
