@@ -270,3 +270,9 @@ test('provider result cards format airport times on mobile and desktop',async({b
   const card=page.locator('.provider-result');await expect(card).toContainText('18:00');await expect(card).toContainText('06:00');await expect(card).not.toContainText('T10:00:00Z');await expect(page.getByRole('button',{name:'選取此航班'})).toBeVisible();if(provider==='aerodatabox')await expect(page.getByRole('link',{name:'AeroDataBox'})).toBeVisible();else await expect(page.getByText(/版權所有 © FlightAware/)).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await context.close();
  }
 });
+
+test('opening and refreshing the diary do not initiate flight lookups',async({browser})=>{
+ const context=await browser.newContext();await context.addCookies([{name:'dq_session',value:'isolated-test-owner',url:origin}]);const page=await context.newPage();let calls=0;
+ page.on('request',request=>{const path=new URL(request.url()).pathname;if(path==='/api/flights/search'||/\/api\/flights\/[^/]+\/refresh$/.test(path))calls++});
+ await page.goto(origin);await expect(page.getByRole('button',{name:'新增航班'})).toBeVisible();await page.reload();await expect(page.getByRole('button',{name:'新增航班'})).toBeVisible();expect(calls).toBe(0);await context.close();
+});

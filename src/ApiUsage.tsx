@@ -34,6 +34,7 @@ type Usage = {
   cache_hits: number;
   last_request: number | null;
   monitoring: string;
+  monitoring_reason?: string;
   cost_ceiling_dollars: number;
   active_jobs: number;
   automatic: number;
@@ -67,6 +68,13 @@ function status(value: string) {
     configured: '已設定',
     verified: '已驗證',
     'usage check required': '需要檢查使用量',
+    automatic_disabled: '自動監控已關閉',
+    provider_not_live: '自動監控僅支援 FlightAware',
+    kill_switch: '緊急開關已停用服務',
+    provider_unavailable: '服務或授權設定未就緒',
+    budget_unverified: '額度設定或近期用量尚未驗證',
+    budget_exhausted: '可用額度已用完',
+    ready: '監控已就緒',
   };
   return labels[value] ?? value;
 }
@@ -198,7 +206,7 @@ export function ApiUsage() {
       <p>帳戶用量：{status(usage.reconciliation_status)} · {usage.reconciliation_at ? `檢查時間 ${new Date(usage.reconciliation_at).toLocaleString('zh-TW')}` : '尚未檢查'} · 免費用量檢查：{usage.usage_checks} 次</p>
       <button onClick={reconcile}>對帳 FlightAware 用量</button>
       <p>自動檢查：{usage.automatic} 次 · 監控航班：{usage.active_jobs} 班 · 快取命中：{usage.cache_hits} 次</p>
-      <p>狀態：{status(usage.monitoring)} · 重設時間：{reset(usage.period_end)} · 緊急開關：{usage.kill_switch ? '已停用' : '可用'}</p>
+      <p>狀態：{status(usage.monitoring)}{usage.monitoring_reason ? `（${status(usage.monitoring_reason)}）` : ''} · 重設時間：{reset(usage.period_end)} · 緊急開關：{usage.kill_switch ? '已停用' : '可用'}</p>
       {!usage.period_configured ? (
         <p role="alert">執行要求前，必須先驗證帳單週期、價格與近期的全帳戶用量。</p>
       ) : usage.remaining === 0 ? (
