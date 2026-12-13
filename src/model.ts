@@ -1,10 +1,20 @@
 import {airlineKey} from './airlines';
+import {resolveFlightField,type FieldOverride} from './flight-field-overrides';
 export type Movement={scheduled_local:string|null;revised_local:string|null;runway_utc:string|null;runway_local:string|null;predicted_utc:string|null;predicted_local:string|null;quality:string[];revised_event:string};
 export type FlightSnapshot={time_provenance?:string;departure_movement?:Movement;arrival_movement?:Movement;airline:string;origin:string;destination:string;operational:string;departure_delay:number|null;arrival_delay:number|null;scheduled_departure?:string|null;scheduled_arrival?:string|null;estimated_departure?:string|null;estimated_arrival?:string|null;actual_departure?:string|null;actual_arrival?:string|null;estimated_departure_delay?:number|null;estimated_arrival_delay?:number|null;origin_timezone?:string|null;destination_timezone?:string|null};
-export type Flight={manual_actual_departure?:string|null;manual_actual_arrival?:string|null;departure_source?:'manual'|'approximate_historical';id:string;number:string;date:string;airline:string;origin:string;destination:string;operational:string;departure_delay:number|null;arrival_delay:number|null;notes:string;development_seed?:string|null;provenance?:string;tracking?:{source:string;state:string;last_checked_at:number|null;expires_at?:number|null;snapshot?:FlightSnapshot|null}};
+export type FlightField='airline'|'origin'|'destination'|'operational'|'departure_delay'|'arrival_delay'|'actual_departure'|'actual_arrival';
+export type FlightOverrides=Partial<Record<FlightField,FieldOverride<string|number>>>;
+export type Flight={field_overrides?:FlightOverrides;manual_actual_departure?:string|null;manual_actual_arrival?:string|null;departure_source?:'manual'|'approximate_historical';id:string;number:string;date:string;airline:string;origin:string;destination:string;operational:string;departure_delay:number|null;arrival_delay:number|null;notes:string;development_seed?:string|null;provenance?:string;tracking?:{source:string;state:string;last_checked_at:number|null;expires_at?:number|null;snapshot?:FlightSnapshot|null}};
 /** Materialize temporary provider data only while its snapshot remains valid. */
 export function withLiveSnapshot(f:Flight,now:number):Flight {
  const expired=f.tracking?.source==='aerodatabox'&&!!f.tracking.expires_at&&f.tracking.expires_at<=now,p=expired?null:f.tracking?.snapshot;
+ if(f.field_overrides){
+  const o=f.field_overrides;
+  const text=(field:'airline'|'origin'|'destination'|'operational',fallback:string)=>{const result=resolveFlightField(p?.[field]??fallback,o[field]);return typeof result.value==='string'?result.value:field==='operational'?'unknown':''};
+  const delay=(field:'departure_delay'|'arrival_delay')=>{const result=resolveFlightField(p?.[field]??f[field],o[field]);return typeof result.value==='number'?result.value:null};
+  const source=resolveFlightField(p?.departure_delay??f.departure_delay,o.departure_delay).source;
+  return {...f,airline:text('airline',f.airline),origin:text('origin',f.origin),destination:text('destination',f.destination),operational:text('operational',f.operational),departure_delay:delay('departure_delay'),arrival_delay:delay('arrival_delay'),departure_source:source==='manual'?'manual':source==='provider'&&p?.time_provenance==='approximate_historical'?'approximate_historical':undefined,...(expired?{tracking:undefined,provenance:'manual'}:{})};
+ }
  return p?{...f,airline:f.airline||p.airline,origin:f.origin||p.origin,destination:f.destination||p.destination,operational:p.operational,departure_delay:f.departure_delay??p.departure_delay,arrival_delay:f.arrival_delay??p.arrival_delay,departure_source:f.departure_delay!==null?'manual':p.time_provenance==='approximate_historical'?'approximate_historical':undefined}:expired?{...f,tracking:undefined,provenance:'manual'}:f;
 }
 export const completed=(f:Flight)=>f.operational==='landed';
