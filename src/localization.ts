@@ -164,6 +164,8 @@ export function localizeServiceMessage(message: string): string {
     'Historical flight information is unavailable.': '目前無法取得歷史航班資料。',
     'Historical provider rate limit reached.': '歷史航班資料服務要求頻率已達上限。',
     'Unexpected provider response.': '航班資料服務回應格式無效。',
+    'Flight provider returned invalid JSON.': '航班資料服務回應無法讀取。',
+    'Flight provider response could not be parsed.': '無法解析航班資料服務的回應。',
     'Unexpected historical provider response.': '歷史航班資料服務回應格式無效。',
     'Invalid identity token': '身分驗證資料無效。',
     'Invalid signature algorithm': '身分驗證簽章格式無效。',
@@ -239,6 +241,8 @@ export function localizeServiceMessage(message: string): string {
   }
   if (message.startsWith('FlightAware requests are disabled')) return 'FlightAware 要求目前已停用。';
   if (message.startsWith('Historical provider requests are disabled')) return '歷史航班查詢目前已停用。';
+  const flightHttp = message.match(/^Flight information is temporarily unavailable \(HTTP (\d{3})\)\.$/);
+  if (flightHttp) return `目前無法取得航班資料（HTTP ${flightHttp[1]}），請稍後再試。`;
   if (message.startsWith('FlightAware usage service unavailable (HTTP')) return '目前無法取得 FlightAware 用量資料。';
   if (message.startsWith('Bootstrap completed;')) return '初始查詢已完成，請確認航班資料。';
   if (message.startsWith('Bootstrap completed, but quota headers could not be verified')) {

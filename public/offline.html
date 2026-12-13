@@ -1,1 +1,44 @@
-<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fff7f9"><title>抵累Queen · 離線</title><style>body{font:16px -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans CJK TC",sans-serif;background:#fff9f8;color:#45364e;margin:0;min-height:100vh;display:grid;place-items:center;text-align:center}main{padding:28px;max-width:360px}img{width:100px}button{background:#eac3e3;color:#67415f;border:0;border-radius:16px;padding:12px 20px;font:inherit}</style><main><img src="/branding/icon-192.png" alt=""><h1>連線延誤中。</h1><p>請重新連線以開啟私人航班日記並查看最新航班資訊。</p><button onclick="location.reload()">重新連線</button></main></html>
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff7f9">
+  <title>抵累Queen · 離線</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+      display: grid;
+      place-items: center;
+      background: #fff9f8;
+      color: #45364e;
+      font: 16px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans CJK TC", sans-serif;
+      text-align: center;
+    }
+    main { width: 100%; max-width: 360px; }
+    .logo { display: block; width: 96px; height: 96px; object-fit: contain; margin: 0 auto 18px; }
+    h1 { margin: 0 0 12px; font-size: clamp(24px, 6vw, 30px); line-height: 1.3; }
+    p { margin: 0; color: #817188; line-height: 1.75; overflow-wrap: anywhere; }
+    form { margin: 22px 0 0; }
+    button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 14px; padding: 11px 18px; background: #eac3e3; color: #67415f; font: inherit; font-weight: 700; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #986d97; outline-offset: 3px; }
+    button svg { width: 17px; height: 17px; }
+    footer { margin-top: 28px; color: #a798a7; font-size: 13px; letter-spacing: .02em; }
+  </style>
+</head>
+<body>
+  <main>
+    <img class="logo" src="/branding/logo-mark.png" alt="">
+    <h1>連線也抵累了！</h1>
+    <p>目前無法連線至航班日記。<br>請確認網路連線後再試一次。</p>
+    <form action="/" method="get">
+      <button type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 1M4 17l2 1a7 7 0 0 0 12.4-3"/></svg>重新連線</button>
+    </form>
+    <footer>抵累Queen · 倒楣航空俱樂部</footer>
+  </main>
+</body>
+</html>

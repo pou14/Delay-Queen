@@ -1,4 +1,4 @@
-const CACHE='delay-queen-static-v3';
+const CACHE='delay-queen-static-v4';
 const BRANDING=['/branding/favicon.ico','/branding/logo-mark.png','/branding/logo-detailed.png','/branding/icon-192.png','/branding/icon-512.png','/branding/icon-maskable-512.png','/branding/apple-touch-icon.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(['/offline',...BRANDING])).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',event=>{event.waitUntil(Promise.all([self.clients.claim(),caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('delay-queen-static-')&&k!==CACHE).map(k=>caches.delete(k))))]))});

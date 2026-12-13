@@ -40,6 +40,8 @@
 .flight-card-main .route{overflow-wrap:anywhere}
 .flight-cities,.flight-airline{margin:4px 0 0;font-size:13px;overflow-wrap:anywhere}
 .flight-cities{color:#82768b}
+.provider-attribution{display:inline-block;color:#82768b;font-size:12px}
+.provider-attribution a{color:#8f4e85;text-decoration:underline;text-underline-offset:2px}
 .flight-airline{font-weight:650;color:#65536b}
 .flight-card-status{display:flex;flex-direction:column;align-items:flex-end;justify-self:end;text-align:right;min-width:0;max-width:100%;gap:3px}
 .flight-card-status p{margin:3px 0 0;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
@@ -391,3 +393,15 @@ input,select,textarea{font-size:16px;min-height:44px}
  .admin-provider{padding:15px}
 }
 @media(max-width:390px){.admin-provider form{grid-template-columns:minmax(0,1fr)}}
+
+/* Compact provider results and flight-time details. */
+.provider-result { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.provider-result p { margin:5px 0; }
+.provider-result button { flex-shrink:0; }
+.flight-times { margin:12px 0; }
+.flight-times-caption { color:var(--muted); font-size:13px; }
+.flight-times table { width:100%; border-collapse:collapse; font-size:13px; }
+.flight-times th,.flight-times td { padding:8px; text-align:left; border-bottom:1px solid #f0e6ed; overflow-wrap:anywhere; }
+.flight-delay-details { color:var(--muted); font-size:13px; }
+.flight-delay-details p { margin:8px 0; }
+@media (max-width:480px) { .provider-result { align-items:flex-start; flex-direction:column; } .flight-times th,.flight-times td { padding:6px 4px; } }

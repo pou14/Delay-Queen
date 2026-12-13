@@ -2,6 +2,7 @@ import type {ReactNode} from 'react';
 import type {AirportInfo} from './model';
 import {flightStatus, flightStatusClass, localizeCity, localizeCountry} from './localization';
 import {Reaction} from './Reaction';
+import {operationalStatus} from './FlightTimes';
 
 type FlightCardRecord = {
   number: string;
@@ -12,7 +13,13 @@ type FlightCardRecord = {
   operational?: string;
   departure_delay: number | null;
   development_seed?: string | null;
+  provenance?: string;
+  tracking?: {snapshot?: {actual_arrival?:string|null}|null};
 };
+
+export function AeroDataBoxAttribution() {
+  return <small className="provider-attribution">航班資料來源：<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a></small>;
+}
 
 export function FlightCard({
   flight,
@@ -50,9 +57,10 @@ export function FlightCard({
             </small>
           )}
         </p>
+        {flight.provenance === 'aerodatabox' && <AeroDataBoxAttribution />}
       </div>
       <div className="flight-card-status">
-        <span className={`badge ${flightStatusClass(flight)}`}>{status}</span>
+        <span className="badge">{operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival)}</span> <span className={`badge ${flightStatusClass(flight)}`}>{status}</span>
         <p>{flight.departure_delay === null ? '延誤時間待確認' : `出發延誤 ${flight.departure_delay} 分鐘`}</p>
         <Reaction kind={reaction} />
       </div>

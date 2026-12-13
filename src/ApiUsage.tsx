@@ -5,7 +5,7 @@ type Breakdown = {owner_id: string; label: string; requests: number}[];
 type Historic = {
   reconciliation_status: string;
   reconciliation_at: number | null;
-  quota?: {request_limit: number | null; request_remaining: number | null; unit_limit: number | null; unit_remaining: number | null; hard_limit: number | null; hard_remaining: number | null; reset_at: number | null} | null;
+  quota?: {request_limit: number | null; request_remaining: number | null; unit_limit: number | null; unit_remaining: number | null; hard_limit: number | null; hard_remaining: number | null; reset_at: number | null; details: string} | null;
   requests: number;
   remaining: number;
   request_limit: number;
@@ -16,6 +16,9 @@ type Historic = {
   status: string;
   kill_switch: boolean;
   period_configured: boolean;
+  bootstrap_allowed: boolean;
+  reserved_requests: number;
+  reserved_units: number;
   period_end: number | null;
   users: Breakdown;
 };
@@ -60,6 +63,8 @@ function status(value: string) {
     paused: '已暫停',
     'quota headers required': '需要已驗證的額度標頭',
     'verified headers': '標頭已驗證',
+    'verified quota headers required': '需要已驗證的額度標頭',
+    configured: '已設定',
     verified: '已驗證',
     'usage check required': '需要檢查使用量',
   };
@@ -83,6 +88,8 @@ export function ApiUsage() {
   const [date, setDate] = useState('');
   const [externalRequests, setExternalRequests] = useState('0');
   const [externalUnits, setExternalUnits] = useState('0');
+  const [revalidating, setRevalidating] = useState(false);
+  const [approvableQuota, setApprovableQuota] = useState<string | null>(null);
 
   function load() {
     fetch('/api/admin/usage')
@@ -118,6 +125,37 @@ export function ApiUsage() {
     }
   }
 
+  async function revalidateQuota() {
+    if (revalidating) return;
+    setRevalidating(true);
+    try {
+      const response = await fetch('/api/admin/providers/aerodatabox/revalidate', {method: 'POST'});
+      const value = await response.json() as {observation?: {observation_id: string; original_valid: boolean; revalidation_valid: boolean; reasons: string[]}};
+      if (!response.ok || !value.observation) throw Error();
+      setApprovableQuota(value.observation.revalidation_valid && !value.observation.original_valid ? value.observation.observation_id : null);
+      const reasons = value.observation.reasons.join(', ');
+      setNotice(value.observation.revalidation_valid
+        ? '儲存的 AeroDataBox 標頭格式通過重新檢查；此操作未變更額度授權。'
+        : `儲存的 AeroDataBox 額度回應仍無法驗證，要求維持封鎖。原因：${reasons || 'quota headers unavailable'}`);
+    } catch {
+      setNotice('無法重新驗證儲存的 AeroDataBox 額度回應。');
+    } finally {
+      setRevalidating(false);
+    }
+  }
+
+  async function approveStoredQuota() {
+    if (!approvableQuota || !window.confirm('確認採用這筆已儲存的額度資料？原始時間與用量紀錄將保留，提供者仍須另行啟用。')) return;
+    setRevalidating(true);
+    try {
+      const response = await fetch('/api/admin/providers/aerodatabox/approve-revalidation', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({observation_id: approvableQuota, confirm: 'APPROVE STORED QUOTA'})});
+      if (!response.ok) throw Error();
+      setApprovableQuota(null);
+      setNotice('已記錄管理員核准；原始觀察與額度到期時間維持不變。');
+    } catch { setNotice('無法核准額度資料；請重新驗證。'); }
+    finally { setRevalidating(false); }
+  }
+
   async function bootstrap(event: React.FormEvent) {
     event.preventDefault();
     if (!confirm('確定要核准一次 AeroDataBox 歷史航班要求嗎？這會使用額度，且無法復原。')) return;
@@ -135,7 +173,7 @@ export function ApiUsage() {
       });
       const value = await response.json();
       if (!response.ok) throw Error(localizeServiceMessage(value.error || '歷史航班查詢失敗。'));
-      setNotice(`${value.message} 請在新增航班介面搜尋相同航班編號與日期，以使用快取結果。`);
+      setNotice(`${value.message} 上游 HTTP ${value.provider_http_status ?? '—'} · ${value.request_duration_ms ?? '—'} ms · Date ${value.response_date ?? '未提供'}。請在新增航班介面搜尋相同航班編號與日期，以使用快取結果。`);
       load();
     } catch (value) {
       setNotice(value instanceof Error ? localizeServiceMessage(value.message) : '歷史航班查詢失敗。');
@@ -172,26 +210,33 @@ export function ApiUsage() {
       </div>
       <div className="admin-provider">
       <h3>AeroDataBox</h3>
-      <p>{historical.requests} 次要求 · 剩餘 {historical.remaining}/{historical.request_limit} 次 · 已保留 {historical.units}/{historical.unit_limit} units</p>
+      <p>本地已保留 {historical.reserved_requests} 次要求、{historical.reserved_units} 單位；保守計入 {historical.requests} 次要求、{historical.units} 單位（可能重複計算）。可用 {historical.remaining}/{historical.request_limit} 次。</p>
       <p>額度標頭：{status(historical.reconciliation_status)} · {historical.reconciliation_at ? `檢查時間 ${new Date(historical.reconciliation_at).toLocaleString('zh-TW')}` : '尚未檢查'}</p>
       {historical.quota && (
-        <p>
-          要求額度 {historical.quota.request_remaining ?? '—'}/{historical.quota.request_limit ?? '—'} ·
-          {' '}API units {historical.quota.unit_remaining ?? '—'}/{historical.quota.unit_limit ?? '—'} ·
-          {' '}免費方案要求 {historical.quota.hard_remaining ?? '—'}/{historical.quota.hard_limit ?? '—'} ·
-          {' '}重設時間 {reset(historical.quota.reset_at)}
-        </p>
+        <>
+          <p>
+            要求額度 {historical.quota.request_remaining ?? '—'}/{historical.quota.request_limit ?? '—'} ·
+            {' '}API units {historical.quota.unit_remaining ?? '—'}/{historical.quota.unit_limit ?? '—'} ·
+            {' '}免費方案要求 {historical.quota.hard_remaining ?? '—'}/{historical.quota.hard_limit ?? '—'} ·
+            {' '}額度驗證到期時間（最早重設）{reset(historical.quota.reset_at)}
+          </p>
+          {historical.quota.details && <details><summary>檢視上游額度回應標頭與時間</summary><pre>{historical.quota.details}</pre></details>}
+          <button disabled={revalidating} onClick={() => void revalidateQuota()}>{revalidating ? '重新驗證中…' : '重新驗證已儲存的額度回應'}</button>
+          {approvableQuota && <button disabled={revalidating} onClick={() => void approveStoredQuota()}>核准已驗證的額度資料</button>}
+          <p>只會重新檢查資料庫中的原始觀察，不會呼叫 AeroDataBox，也不會修改額度或用量記錄。</p>
+        </>
       )}
-      <p>全域上限 190 次要求與 380 units · 快取命中：{historical.cache_hits} 次</p>
+      <p>全域上限 {historical.request_limit} 次要求與 {historical.unit_limit} units · 快取命中：{historical.cache_hits} 次</p>
       <p>狀態：{status(historical.status)} · 重設時間：{reset(historical.period_end)} · 緊急開關：{historical.kill_switch ? '已停用' : '可用'}</p>
       {!historical.period_configured ? (
-        <p role="alert">執行要求前，必須先取得已驗證的目前額度標頭。管理員可在下方核准一次初始查詢。</p>
+        <p role="alert">執行要求前，必須先取得已驗證的目前額度標頭。請先重新驗證已儲存的額度，或在允許時進行初始化。</p>
       ) : historical.remaining === 0 ? (
         <p role="alert">AeroDataBox 額度已用完，需等候並設定下一個已驗證週期；仍可手動新增航班。</p>
       ) : aeroDataBoxWarning ? <p role="status">AeroDataBox 已達有效額度的 {aeroDataBoxWarning}。</p> : null}
       <BreakdownList users={historical.users} />
       <button disabled={historical.kill_switch} onClick={() => void disable('aerodatabox')}>停用 AeroDataBox 要求</button>
-      <details>
+      <p>一般歷史航班查詢請使用「新增航班 → 歷史航班」。重新驗證只檢查既有資料；核准會保留原始到期時間。</p>
+      {!historical.period_configured && historical.bootstrap_allowed ? <details>
         <summary>核准一次歷史航班額度初始化</summary>
         <p>僅用於實際需要的歷史航班，請勿用於檢查額度更新。這會在明確的伺服器設定允許且自動航班監控暫停時，送出一次真實要求。</p>
         <form onSubmit={bootstrap}>
@@ -201,7 +246,7 @@ export function ApiUsage() {
           <label>已使用的外部 units<input required type="number" min="0" value={externalUnits} onChange={event => setExternalUnits(event.target.value)} /></label>
           <button>核准一次要求</button>
         </form>
-      </details>
+      </details> : <p>{historical.period_configured?'額度已設定，無需初始化。':'初始化目前未開放；不會送出要求。'}</p>}
       </div>
       </div>
       {notice && <p className="admin-usage-notice" role="status">{notice}</p>}

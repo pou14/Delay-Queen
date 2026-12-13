@@ -62,4 +62,18 @@ describe('shared flight card layout', () => {
     );
     expect(markup).toContain('虛構開發資料');
   });
+
+  it('shows linked AeroDataBox attribution on historical flight cards', () => {
+    const markup = renderToStaticMarkup(
+      <FlightCard
+        flight={{number: 'BA117', date: '2026-09-12', airline: 'British Airways', origin: 'LHR', destination: 'JFK', operational: 'landed', departure_delay: null, provenance: 'aerodatabox'}}
+        airports={{}}
+      />,
+    );
+    expect(markup).toContain('航班資料來源：');
+    expect(markup).toContain('href="https://aerodatabox.com/"');
+    expect(markup).toContain('rel="noopener"');
+    expect(markup).not.toContain('noreferrer');
+    expect(markup).toContain('AeroDataBox');
+  });
 });
