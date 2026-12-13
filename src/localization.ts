@@ -145,6 +145,7 @@ export function localizeServiceMessage(message: string): string {
   const known: Record<string, string> = {
     'This future flight is not yet available for lookup.': '太早了啦！這班還沒開放查詢。可以先儲存，等出發日期接近再確認航班資訊。',
     'Override unavailable or provider data expired. Refresh before resetting.': '手動設定不存在，或航班服務資料已過期；請更新航班狀態後再試。',
+    'Historical flight data expired. Reopen the flight before editing.': '歷史航班暫存資料已過期，請重新開啟航班後再編輯。',
     'Provider data is unavailable or expired. Refresh before resetting.': '航班服務資料不存在或已過期，請先更新航班狀態再試。',
     'Override unavailable.': '目前沒有可恢復的手動修正。',
     'Lookup unavailable.': '目前無法查詢航班，請稍後再試或手動輸入。',

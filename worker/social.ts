@@ -1,6 +1,7 @@
 import type {Env, User} from './auth';
 import {json} from './auth';
 import {sharedAllowed} from './tracking';
+import {overrideTableExists} from './field-overrides';
 
 type Profile = {user_id: string; display_name: string; avatar: string; leaderboard: number; share_history: number};
 type Entry = {owner_id: string; number: string; date: string; airline: string; origin: string; destination: string; operational: string; departure_delay: number | null};
@@ -53,7 +54,9 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
     }
     const profiles = await env.DB.prepare("SELECT p.user_id,p.display_name,p.avatar,p.leaderboard,p.share_history FROM user_profiles p JOIN users u ON u.id=p.user_id WHERE p.leaderboard=1 AND u.revoked=0 AND u.role IN ('admin','owner','viewer')")
       .all<Profile>();
-    const rows = await env.DB.prepare("SELECT f.owner_id,f.departure_delay FROM flights f JOIN user_profiles p ON p.user_id=f.owner_id LEFT JOIN flight_provenance fp ON fp.flight_id=f.id WHERE p.leaderboard=1 AND f.development_seed IS NULL AND f.date<=date('now') AND f.operational='landed' AND (fp.source IS NULL OR (fp.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?)")
+    const hasOverrides = await overrideTableExists(env.DB);
+    const effective = (field: string) => hasOverrides ? `CASE WHEN EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='${field}') THEN (SELECT json_extract(o.value_json,'$') FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='${field}') ELSE f.${field} END` : `f.${field}`;
+    const rows = await env.DB.prepare(`SELECT f.owner_id,${effective('departure_delay')} AS departure_delay FROM flights f JOIN user_profiles p ON p.user_id=f.owner_id LEFT JOIN flight_provenance fp ON fp.flight_id=f.id WHERE p.leaderboard=1 AND f.development_seed IS NULL AND f.date<=date('now') AND ${effective('operational')}='landed' AND (fp.source IS NULL OR (fp.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?)`)
       .bind(sharedAllowed(env) ? 1 : 0, year, year).all<LeaderboardFlight>();
     const previewOwnerId = isLocalDevelopmentRequest(request, env) ? user.id : '';
     const previewFlight = previewOwnerId
@@ -105,7 +108,9 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
     const developmentPreview = hasDevelopmentFlights && url.searchParams.get('preview') === 'development';
     const developmentColumn = developmentPreview ? ',f.development_seed' : '';
     const developmentFilter = developmentPreview ? '' : 'AND f.development_seed IS NULL';
-    const flights = await env.DB.prepare(`SELECT f.number,f.date,f.airline,f.origin,f.destination,f.operational,f.departure_delay${developmentColumn} FROM flights f LEFT JOIN flight_provenance p ON p.flight_id=f.id WHERE f.owner_id=? ${developmentFilter} AND f.date<=date('now') AND f.operational='landed' AND (p.source IS NULL OR (p.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?) ORDER BY f.date DESC,f.id DESC`)
+    const hasOverrides = await overrideTableExists(env.DB);
+    const effective = (field: string) => hasOverrides ? `CASE WHEN EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='${field}') THEN (SELECT json_extract(o.value_json,'$') FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='${field}') ELSE f.${field} END` : `f.${field}`;
+    const flights = await env.DB.prepare(`SELECT f.number,f.date,${effective('airline')} AS airline,${effective('origin')} AS origin,${effective('destination')} AS destination,${effective('operational')} AS operational,${effective('departure_delay')} AS departure_delay${developmentColumn} FROM flights f LEFT JOIN flight_provenance p ON p.flight_id=f.id WHERE f.owner_id=? ${developmentFilter} AND f.date<=date('now') AND ${effective('operational')}='landed' AND (p.source IS NULL OR (p.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?) ORDER BY f.date DESC,f.id DESC`)
       .bind(id, sharedAllowed(env) ? 1 : 0, year, year).all<Omit<Entry, 'owner_id'> & {development_seed?: string | null}>();
     return json({
       name: row.display_name,
