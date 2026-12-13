@@ -133,3 +133,5 @@ Keep backups encrypted or in access-controlled storage, expire or sanitize copie
 ### Isolated acceptance preview
 
 See [UAT.md](UAT.md). `DQ_UAT_WORKER_PORT=9191 DQ_UAT_LOGIN_PORT=9192 ./scripts/uat.sh` starts a disposable local preview with mock providers and fictional accounts. It does not read the private `.dev.vars`. Migration 0015 stores only independently entered actual times; enter UTC offsets explicitly. Historical provider snapshots and their approximate delays continue to expire and are excluded from permanent shared history and Wrapped.
+
+The local airline identity mapping and its source, licensing and historical-code limitations are documented in [docs/airline-data.md](docs/airline-data.md). Airline values remain unchanged in stored flight records.

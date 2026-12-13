@@ -1,4 +1,4 @@
-import {airlineIdentity} from './airlines';
+import {airlineKey,airlineLabel} from './airlines';
 import {useState} from 'react';
 import {Download} from 'lucide-react';
 import {
@@ -26,7 +26,7 @@ export function annualReport(flights: Flight[], year: string) {
   const totalDelay = completed.reduce((sum, flight) => sum + (flight.departure_delay ?? 0), 0);
   const airlines = new Map<string, number>();
   delayed.forEach(flight => {
-    if (flight.airline) {const airline=airlineIdentity(flight.airline);airlines.set(airline, (airlines.get(airline) ?? 0) + 1);}
+    if (flight.airline) {const airline=airlineKey(flight.airline,flight.date);airlines.set(airline, (airlines.get(airline) ?? 0) + 1);}
   });
   const topAirline = [...airlines].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
   const totals = new Map<string, number>(outcomes.map(outcome => [outcome, 0]));
@@ -47,7 +47,7 @@ export function annualReport(flights: Flight[], year: string) {
     delayed: delayed.length,
     totalDelay,
     knownDeparture: completed.some(flight => flight.departure_delay !== null),
-    topAirline: topAirline ? {name: topAirline[0], delayed: topAirline[1]} : null,
+    topAirline: topAirline ? {name: airlineLabel(topAirline[0]), delayed: topAirline[1]} : null,
     chartOutcomes: outcomes.map(name => ({name, value: totals.get(name) ?? 0})).filter(item => item.value > 0),
     monthlyDelay: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)),
   };

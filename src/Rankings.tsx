@@ -1,6 +1,6 @@
 import {ChevronRight} from 'lucide-react';
 import {duration} from './duration';
-import {airlineIdentity} from './airlines';
+import {airlineKey,airlineLabel} from './airlines';
 import {useEffect, useState, type ReactNode} from 'react';
 import type {Flight} from './model';
 import {punctuality} from './model';
@@ -137,7 +137,8 @@ export function Rankings({
         title="浪費我生命的元兇"
         flights={flights}
         kind="airline"
-        getKey={flight => airlineIdentity(flight.airline)}
+        getKey={flight => airlineKey(flight.airline,flight.date)}
+        getLabel={airlineLabel}
         onSelect={onSelect}
       />
       <RankingModule

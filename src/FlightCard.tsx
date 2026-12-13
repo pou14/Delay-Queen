@@ -60,7 +60,7 @@ export function FlightCard({
           {localizeCity(airports[flight.destination]?.city) || flight.destination || '尚無資料'}
         </p>
         <p className="flight-airline">
-          {airlineIdentity(flight.airline) || '航空公司待確認'}
+          {airlineIdentity(flight.airline,flight.date) || '航空公司待確認'}
           {(airports[flight.origin]?.country || airports[flight.destination]?.country) && (
             <small>
               {' · '}
