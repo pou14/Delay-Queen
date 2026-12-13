@@ -144,6 +144,8 @@ export function localizeTrackingState(state: string): string {
 export function localizeServiceMessage(message: string): string {
   const known: Record<string, string> = {
     'This future flight is not yet available for lookup.': '太早了啦！這班還沒開放查詢。可以先儲存，等出發日期接近再確認航班資訊。',
+    'Provider data is unavailable or expired. Refresh before resetting.': '航班服務資料不存在或已過期，請先更新航班狀態再試。',
+    'Override unavailable.': '目前沒有可恢復的手動修正。',
     'Lookup unavailable.': '目前無法查詢航班，請稍後再試或手動輸入。',
     'Bootstrap unavailable.': '目前無法初始化查詢，請稍後再試。',
     'Failed to fetch': '目前無法連線，請稍後再試或手動輸入。',
