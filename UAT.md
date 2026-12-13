@@ -108,3 +108,15 @@ This creates a new disposable database. Stopping it deletes that new instance on
 In the updated 9192 preview, DQ109 and DQ110 show temporary historical reference times, DQ112 is a fictional FlightAware-shaped gate-time example, and DQ113 demonstrates independently entered information after a historical snapshot has expired. Test the all-years search under 航班紀錄 → 全部航班. Existing UAT instances on 8792 and 8892 have not been reset and retain their prior data.
 
 The administrator API cards show verified usable allowance separately from configured ceilings and locally recorded reservations. The progress state follows the backend's most restrictive budget ratio; unavailable or unverified providers are shown neutrally. The FlightAware reconciliation action may contact FlightAware when server safeguards permit it, so leave the UAT mock configuration in place. AeroDataBox revalidation only checks stored observations. The member table separates FlightAware manual and monitoring reservations; AeroDataBox's existing reservation records cannot distinguish initialization from ordinary searches.
+
+## Production refinement preview
+
+A separate fictional-data preview can be started without changing the older UAT instances:
+
+```sh
+DQ_UAT_WORKER_PORT=9391 DQ_UAT_LOGIN_PORT=9392 ./scripts/uat.sh
+```
+
+Use `http://localhost:9392/admin`, `/member`, `/viewer`, or `/pending` on the same computer; links switch the current browser profile's disposable account. This environment uses mock data, fake credentials, a temporary D1 database and disabled live providers. Stopping the process deletes only this preview's temporary data. Its mock provider does not simulate the full FlightAware pending-confirmation workflow; that workflow's cache authorization and expiration are covered by isolated D1 tests.
+
+**Known limitation:** older permanent flight values have no per-field source marker. To avoid overwriting independent corrections, provider updates currently preserve existing non-null delays and nonempty airline/airport fields. This also preserves older provider-sourced values when a new provider response differs; independently cleared null values cannot be distinguished from missing data. Do not deploy this behavior as a complete provenance-aware correction system without resolving and testing those cases. Refresh feedback is based on provider snapshot comparison, and individual outcome and pending-confirmation lifecycle scenarios still require additional browser acceptance testing.

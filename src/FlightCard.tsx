@@ -1,3 +1,4 @@
+import {airlineIdentity} from './airlines';
 import type {ReactNode} from 'react';
 import type {AirportInfo} from './model';
 import {flightStatus, localizeCity, localizeCountry} from './localization';
@@ -37,7 +38,7 @@ export function FlightCard({
   const caption = delayReaction(flight);
   const snapshot=flight.tracking?.snapshot;
   const early=flight.operational==='landed'&&snapshot?.actual_arrival&&snapshot.scheduled_arrival&&Date.parse(snapshot.actual_arrival)<Date.parse(snapshot.scheduled_arrival);
-  const cardTone=flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(early?'early':flight.departure_delay===null?'landed':flight.departure_delay>=180?'severe':flight.departure_delay>=15?'delayed':'ontime'):flight.operational==='scheduled'?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
+  const cardTone=flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(flight.departure_delay!==null&&flight.departure_delay>=180?'severe':flight.departure_delay!==null&&flight.departure_delay>=15?'delayed':early?'early':flight.departure_delay===null?'landed':'ontime'):flight.operational==='scheduled'?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
   const minutes=flight.departure_delay;
   const estimated=flight.operational==='scheduled'?snapshot?.estimated_departure_delay:null;
   const earlyMinutes=early?Math.round((Date.parse(snapshot!.scheduled_arrival!)-Date.parse(snapshot!.actual_arrival!))/60000):0;
@@ -59,7 +60,7 @@ export function FlightCard({
           {localizeCity(airports[flight.destination]?.city) || flight.destination || '尚無資料'}
         </p>
         <p className="flight-airline">
-          {flight.airline || '航空公司待確認'}
+          {airlineIdentity(flight.airline) || '航空公司待確認'}
           {(airports[flight.origin]?.country || airports[flight.destination]?.country) && (
             <small>
               {' · '}

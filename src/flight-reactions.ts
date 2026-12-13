@@ -6,7 +6,7 @@ export function delayReaction(flight:{operational?:string;departure_delay:number
  if(status==='unknown'||!status)return '航空公司還在跟我玩猜猜樂';
  if(status==='landed'){
   const scheduled=s?.scheduled_arrival?Date.parse(s.scheduled_arrival):NaN,actual=s?.actual_arrival?Date.parse(s.actual_arrival):NaN;
-  if(Number.isFinite(scheduled)&&Number.isFinite(actual)&&actual<scheduled)return '蛤？航空公司今天有良心？';
+  if((flight.departure_delay===null||flight.departure_delay<15)&&Number.isFinite(scheduled)&&Number.isFinite(actual)&&actual<scheduled)return '蛤？航空公司今天有良心？';
   if(flight.departure_delay===null)return '飛機已降落，抵達時間待確認';
  }
  const waiting=status==='scheduled';

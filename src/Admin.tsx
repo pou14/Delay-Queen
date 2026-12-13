@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {paginateItems} from './Pagination';
 import {ApiUsage} from './ApiUsage';
 import {localizeServiceMessage} from './localization';
 
@@ -21,6 +22,9 @@ export function Admin() {
   const [members, setMembers] = useState<Member[]>([]);
   const [unassigned, setUnassigned] = useState<Unassigned[]>([]);
   const [assignments, setAssignments] = useState<Record<string, string>>({});
+  const [memberPage, setMemberPage] = useState(1);
+  const memberSlice = paginateItems(members, memberPage, 2);
+  useEffect(() => setMemberPage(current => Math.min(current, Math.max(1, memberSlice.totalPages))), [memberSlice.totalPages]);
   const [role, setRole] = useState('member');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -75,9 +79,9 @@ export function Admin() {
             </p>
           ))}
         </section>
-        <section className="card admin-card">
-          <h2>成員</h2>
-          {members.map(member => (
+        <section className="card admin-card admin-members">
+          <h2>成員 <small>共 {members.length} 位</small></h2>
+          {memberSlice.items.map(member => (
             <p className="admin-list-row" key={member.id}>
               <span className="admin-member-info"><strong>{member.name}</strong><small>{member.email}</small><span>{member.role === 'viewer' ? '檢視者' : member.role === 'admin' ? '管理員' : '一般成員'}{member.revoked ? ' · 已撤銷' : ''}</span></span>
               <span className="admin-member-actions">
@@ -100,6 +104,7 @@ export function Admin() {
               </span>
             </p>
           ))}
+          {memberSlice.totalPages > 1 && <div className="admin-member-pages"><button type="button" aria-label="成員上一頁" disabled={memberSlice.page <= 1} onClick={() => setMemberPage(page => page - 1)}>‹</button><span>{memberSlice.page} / {memberSlice.totalPages}</span><button type="button" aria-label="成員下一頁" disabled={memberSlice.page >= memberSlice.totalPages} onClick={() => setMemberPage(page => page + 1)}>›</button></div>}
         </section>
       </div>
       <section className="card admin-card">

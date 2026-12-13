@@ -1,3 +1,4 @@
+import {airlineIdentity} from './airlines';
 import {useState} from 'react';
 import {Download} from 'lucide-react';
 import {
@@ -25,7 +26,7 @@ export function annualReport(flights: Flight[], year: string) {
   const totalDelay = completed.reduce((sum, flight) => sum + (flight.departure_delay ?? 0), 0);
   const airlines = new Map<string, number>();
   delayed.forEach(flight => {
-    if (flight.airline) airlines.set(flight.airline, (airlines.get(flight.airline) ?? 0) + 1);
+    if (flight.airline) {const airline=airlineIdentity(flight.airline);airlines.set(airline, (airlines.get(airline) ?? 0) + 1);}
   });
   const topAirline = [...airlines].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
   const totals = new Map<string, number>(outcomes.map(outcome => [outcome, 0]));

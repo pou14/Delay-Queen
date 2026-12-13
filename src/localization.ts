@@ -143,6 +143,7 @@ export function localizeTrackingState(state: string): string {
 
 export function localizeServiceMessage(message: string): string {
   const known: Record<string, string> = {
+    'This future flight is not yet available for lookup.': '太早了啦！這班還沒開放查詢。可以先儲存，等出發日期接近再確認航班資訊。',
     'Lookup unavailable.': '目前無法查詢航班，請稍後再試或手動輸入。',
     'Bootstrap unavailable.': '目前無法初始化查詢，請稍後再試。',
     'Failed to fetch': '目前無法連線，請稍後再試或手動輸入。',
@@ -242,7 +243,7 @@ export function localizeServiceMessage(message: string): string {
     return '此日期超出歷史航班查詢支援範圍，請改為手動輸入。';
   }
   if (message.startsWith('This date is outside the ordinary lookup window')) {
-    return '此日期不在即時航班查詢的支援範圍內，請改用歷史航班查詢或手動輸入。';
+    return '此日期不在即時航班查詢範圍內，請改為手動輸入。';
   }
   if (message.startsWith('AeroDataBox allowance or rate limit reached')) {
     return '飛機還沒飛，額度先飛了。AeroDataBox 額度或要求頻率已達上限，請稍後再試或手動輸入。';

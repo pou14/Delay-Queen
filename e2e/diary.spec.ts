@@ -39,7 +39,7 @@ test('manual flight entry, monthly history, and card layout work at each viewpor
   await expect(saveLater).toHaveClass(/secondary-action/);
   await expect(saveLater).not.toHaveClass(/primary/);
   await page.getByRole('button', {name: '歷史航班'}).click();
-  await expect(page.getByText(/AeroDataBox 歷史航班查詢/)).toBeVisible();
+  await expect(page.getByText(/近期歷史航班可能由 FlightAware 查詢/)).toBeVisible();
   await expect(page.getByRole('button', {name: '搜尋歷史航班'})).toHaveClass(/primary/);
   await page.getByRole('button', {name: '手動輸入'}).click();
   await expect(page.getByRole('button', {name: '儲存航班'})).toHaveClass(/primary/);

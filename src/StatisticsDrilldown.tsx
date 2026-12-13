@@ -1,3 +1,4 @@
+import {airlineIdentity} from './airlines';
 import {Fragment, useEffect, useState, type ReactNode} from 'react';
 import {ArrowLeft} from 'lucide-react';
 import {localizeCity, matchesHistoryFilter, type HistoryFilter} from './localization';
@@ -44,7 +45,7 @@ export function StatisticsDrilldown({
   }, [selection.kind, selection.value]);
 
   const matchesSelection = (flight: Flight) => {
-    if (selection.kind === 'airline') return flight.airline === selection.value;
+    if (selection.kind === 'airline') return airlineIdentity(flight.airline) === selection.value;
     if (selection.kind === 'city') {
       const airport = airports[flight.origin];
       return !!airport && localizeCity(airport.city) === selection.value;

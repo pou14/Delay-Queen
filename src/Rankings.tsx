@@ -1,5 +1,6 @@
 import {ChevronRight} from 'lucide-react';
 import {duration} from './duration';
+import {airlineIdentity} from './airlines';
 import {useEffect, useState, type ReactNode} from 'react';
 import type {Flight} from './model';
 import {punctuality} from './model';
@@ -8,34 +9,36 @@ import {localizeCity} from './localization';
 import type {StatisticsDrilldownSelection} from './StatisticsDrilldown';
 import {PaginationControls, paginateItems} from './Pagination';
 
-type Rank = {name: string; known: number; delayed: number; minutes: number};
-type RankingMetric = 'minutes' | 'count' | 'rate';
+type Rank = {name: string; known: number; delayed: number; minutes: number; completed: number};
+type RankingMetric = 'minutes' | 'count' | 'rate' | 'flights';
 
 export function ranks(flights: Flight[], key: (flight: Flight) => string) {
   const groups = new Map<string, Rank>();
   for (const flight of flights) {
     const name = key(flight);
-    if (!name || flight.operational !== 'landed' || flight.departure_delay === null) continue;
-    const item = groups.get(name) ?? {name, known: 0, delayed: 0, minutes: 0};
-    item.known++;
+    if (!name || flight.operational !== 'landed') continue;
+    const item = groups.get(name) ?? {name, known: 0, delayed: 0, minutes: 0, completed: 0};
+    item.completed++;
+    if (flight.departure_delay !== null) item.known++;
     if (punctuality(flight) === 'Delayed') item.delayed++;
-    item.minutes += flight.departure_delay;
+    item.minutes += flight.departure_delay ?? 0;
     groups.set(name, item);
   }
   return [...groups.values()]
-    .filter(item => item.delayed > 0)
     .sort((a, b) => b.delayed - a.delayed || a.name.localeCompare(b.name));
 }
 
 function metricValue(item: Rank, metric: RankingMetric) {
   if (metric === 'minutes') return item.minutes;
   if (metric === 'count') return item.delayed;
+  if (metric === 'flights') return item.completed;
   return item.known ? item.delayed / item.known : 0;
 }
 
 function formatMetric(value: number, metric: RankingMetric) {
   if (metric === 'minutes') return duration(value);
   if (metric === 'count') return `${value} 次`;
+  if (metric === 'flights') return `${value} 班`;
   return `${Math.round(value * 100)}%`;
 }
 
@@ -69,6 +72,7 @@ function RankingModule({
     minutes: '浪費生命',
     count: '被雷次數',
     rate: '被雷機率',
+    flights: '搭乘次數',
   };
 
   return (
@@ -95,12 +99,12 @@ function RankingModule({
               >
                 <span className="ranking-copy">
                   <strong>{getLabel?.(item.name) ?? item.name}</strong>
-                  <small>{item.delayed} 次延誤 · {item.known} 班可判定</small>
+                  <small>{item.delayed} 次延誤 · {item.known} 班可判定 · {item.completed} 班完成</small>
                   <span className="ranking-bar" aria-hidden="true">
                     <span style={{width: `${max ? value / max * 100 : 0}%`}} />
                   </span>
                 </span>
-                <b className="ranking-value">{formatMetric(value, metric)} <ChevronRight size={15} aria-hidden="true"/></b>
+                <b className="ranking-value">{metric === 'rate' && !item.known ? '—' : formatMetric(value, metric)} <ChevronRight size={15} aria-hidden="true"/></b>
               </button>
             );
           })}
@@ -133,7 +137,7 @@ export function Rankings({
         title="浪費我生命的元兇"
         flights={flights}
         kind="airline"
-        getKey={flight => flight.airline}
+        getKey={flight => airlineIdentity(flight.airline)}
         onSelect={onSelect}
       />
       <RankingModule
