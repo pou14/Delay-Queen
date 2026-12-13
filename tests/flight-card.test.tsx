@@ -28,7 +28,7 @@ describe('shared flight card layout', () => {
     expect(markup).toContain('休士頓');
     expect(markup).toContain('EVA Air');
     expect(markup).toContain('badge delayed');
-    expect(markup).toContain('出發延誤 95 分鐘');
+    expect(markup).toContain('延誤 1 小時 35 分鐘');
     expect(markup).toContain('延誤反應');
   });
 

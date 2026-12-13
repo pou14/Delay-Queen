@@ -1,6 +1,6 @@
 import type {ReactNode} from 'react';
 import type {AirportInfo} from './model';
-import {flightStatus, flightStatusClass, localizeCity, localizeCountry} from './localization';
+import {flightStatus, localizeCity, localizeCountry} from './localization';
 import {Reaction} from './Reaction';
 import {operationalStatus} from './FlightTimes';
 import {delayReaction} from './flight-reactions';
@@ -38,6 +38,12 @@ export function FlightCard({
   const snapshot=flight.tracking?.snapshot;
   const early=flight.operational==='landed'&&snapshot?.actual_arrival&&snapshot.scheduled_arrival&&Date.parse(snapshot.actual_arrival)<Date.parse(snapshot.scheduled_arrival);
   const cardTone=flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(early?'early':flight.departure_delay===null?'landed':flight.departure_delay>=180?'severe':flight.departure_delay>=15?'delayed':'ontime'):flight.operational==='scheduled'?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
+  const minutes=flight.departure_delay;
+  const estimated=flight.operational==='scheduled'?snapshot?.estimated_departure_delay:null;
+  const earlyMinutes=early?Math.round((Date.parse(snapshot!.scheduled_arrival!)-Date.parse(snapshot!.actual_arrival!))/60000):0;
+  const approximate=flight.departure_source==='approximate_historical';
+  const delayLabel=flight.operational==='cancelled'||flight.operational==='diverted'?null:flight.operational==='landed'&&earlyMinutes>0&&(minutes===null||minutes===0)?`提早抵達 ${duration(earlyMinutes)}`:flight.operational==='landed'&&minutes!==null?(minutes===0?'準時':`${minutes>=180?'嚴重延誤':'延誤'}${approximate?'約 ':' '}${duration(minutes)}`):estimated!==null&&estimated!==undefined&&estimated>0?`預估延誤 ${duration(estimated)}`:'延誤待確認';
+  const delayClass=earlyMinutes>0&&(minutes===null||minutes===0)?'early':flight.operational==='landed'&&minutes!==null?(minutes>=180?'severe':minutes>0?'delayed':'ontime'):estimated? 'delayed':'unknown';
   const reaction = status === '延誤' ? 'cry' : status === '準時' ? 'cheer' : 'awkward';
 
   return (
@@ -67,8 +73,8 @@ export function FlightCard({
         {flight.provenance === 'aerodatabox' && <AeroDataBoxAttribution />}
       </div>
       <div className="flight-card-status">
-        <span className={`badge operational-${flight.operational==='landed'&&flight.tracking?.snapshot?.actual_arrival?'arrived':flight.operational||'unknown'}`}>{operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival)}</span> {flight.operational==='landed'&&<span className={`badge ${status==='待確認'?'unknown':flight.departure_delay!==null&&flight.departure_delay>=180?'severe':flightStatusClass(flight)}`}>{status==='待確認'?'延誤待確認':flight.departure_delay!==null&&flight.departure_delay>=180?'嚴重延誤':status}</span>}
-        <p>{flight.departure_delay === null ? '延誤時間待確認' : flight.departure_source==='approximate_historical'?`本次浪費生命：約 ${duration(flight.departure_delay)}`:`出發延誤 ${duration(flight.departure_delay)}`}</p>
+        <span className={`badge operational-${flight.operational==='landed'&&flight.tracking?.snapshot?.actual_arrival?'arrived':flight.operational||'unknown'}`}>{operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival)}</span>
+        {delayLabel && <span className={`badge ${delayClass}`}>{delayLabel}</span>}
         {caption && <p className="flight-reaction-caption">{caption}</p>}
         <Reaction kind={reaction} />
       </div>
