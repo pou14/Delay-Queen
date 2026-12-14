@@ -232,6 +232,9 @@ input,select,textarea{font-size:16px;min-height:44px}
 .dialog form,.dialog .fields,.dialog .fields>*{min-width:0}
 .dialog input,.dialog select,.dialog textarea{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 .dialog input[type=date]{-webkit-appearance:none;appearance:none}
+.timestamp-field{display:grid;gap:8px;align-content:start}
+.dialog .timestamp-clear{display:flex;align-items:center;gap:8px;min-height:44px;line-height:1.4}
+.dialog .timestamp-clear input[type=checkbox]{width:18px;height:18px;min-width:18px;min-height:18px;flex:none;margin:0;padding:0;accent-color:#ad76a8}
 .dialog button{max-width:100%;overflow-wrap:anywhere}
 .entry-modes button{font-size:14px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
 .actions{min-width:0}
