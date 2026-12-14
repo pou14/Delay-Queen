@@ -85,12 +85,15 @@ export function Friends({compact = false, airports = {}, revision}: {compact?: b
       .then(value => {
         if (active && request === historyRequest.current) {
           setShared(value);
-          setSharedPage(1);
+          setSharedPage(current=>paginateItems(value.flights,current).page);
           setError('');
         }
       })
       .catch(() => {
-        if (active && request === historyRequest.current) setError('此好友的已完成航班紀錄為私人資料或目前無法使用。');
+        if (active && request === historyRequest.current) {
+          setShared(null);
+          setError('此好友的已完成航班紀錄為私人資料或目前無法使用。');
+        }
       })
       .finally(() => {
         if (active && request === historyRequest.current) setSharedLoading(false);
@@ -210,7 +213,7 @@ export function Friends({compact = false, airports = {}, revision}: {compact?: b
                     {previewDevelopment && shared?.can_preview_development && (
                       <small className="development-preview-note">僅本人本機預覽；虛構資料不計入排行榜，也不會分享給其他帳號。</small>
                     )}
-                    {sharedLoading && <p role="status">正在載入{year === 'all' ? '歷年' : `${year} 年`}航班紀錄…</p>}
+                    {sharedLoading && !activeShared && <p role="status">正在載入{year === 'all' ? '歷年' : `${year} 年`}航班紀錄…</p>}
                     {activeShared && (
                       <>
                         <p className="friend-history-count">共 {activeShared.flights.length} 班已完成航班{year !== 'all' && ` · ${year} 年`}</p>

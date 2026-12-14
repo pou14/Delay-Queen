@@ -59,8 +59,56 @@ function App(){
  const navigate=(requested:string,restoring=false)=>{const next=requested==='Admin'&&user?.role!=='admin'?'Home':requested,route=pageRoutes[next];if(!route)return;if(next!==pageRef.current){noticeVersion.current++;setNotice('')}pageRef.current=next;if(next!=='Statistics'){setStatisticsDrilldown(null);statisticsReturnScroll.current=null}else if(page===next&&statisticsDrilldown)setStatisticsDrilldown(null);if(window.location.hash!==route){if(restoring)window.history.replaceState(null,'',route);else window.history.pushState(null,'',route)}setPageState(next);if(page===next)window.scrollTo(0,0)};
  const setPage=(requested:string)=>navigate(requested);
  useEffect(()=>{fetch('/airports.json').then(r=>r.json()).then(setAirports).catch(()=>{}).finally(()=>setAirportsReady(true))},[]);
- const refresh=()=>api('/flights').then(data=>{setFlights(data);setFlightsReady(true)}).catch(e=>setError(e.message));useEffect(()=>{api('/auth/me').then(u=>{setUser(u);setAuth(true);if(u.role)refresh()}).catch(()=>setAuth(false))},[]);useEffect(()=>{let active=true;const version=++privacyFetchVersion.current;if(user?.role)api('/profile').then(p=>{if(active&&version===privacyFetchVersion.current)setPrivacyReview(!!p.requires_confirmation)}).catch(()=>{});else setPrivacyReview(false);return()=>{active=false}},[user?.id,user?.role]);
- useEffect(()=>{if(!user?.role)return;const resume=()=>{if(document.visibilityState==='visible')refresh()};document.addEventListener('visibilitychange',resume);return()=>document.removeEventListener('visibilitychange',resume)},[user?.role]);
+ const refreshVersion=useRef(0);
+ const refreshBusy=useRef(false);
+ const refresh=async(silent=false,signal?:AbortSignal)=>{
+   const version=++refreshVersion.current;
+   refreshBusy.current=true;
+   try{
+     const data=await api('/flights',{signal,cache:'no-store'});
+     if(signal?.aborted||version!==refreshVersion.current)return;
+     if(!Array.isArray(data))throw new Error('Invalid flight data');
+     setFlights(data);
+     setFlightsReady(true);
+   }catch(e){
+     if(!silent&&!signal?.aborted&&version===refreshVersion.current)
+       setError((e as Error).message);
+   }finally{
+     if(version===refreshVersion.current)refreshBusy.current=false;
+   }
+ };useEffect(()=>{api('/auth/me').then(u=>{setUser(u);setAuth(true);if(u.role)refresh()}).catch(()=>setAuth(false))},[]);useEffect(()=>{let active=true;const version=++privacyFetchVersion.current;if(user?.role)api('/profile').then(p=>{if(active&&version===privacyFetchVersion.current)setPrivacyReview(!!p.requires_confirmation)}).catch(()=>{});else setPrivacyReview(false);return()=>{active=false}},[user?.id,user?.role]);
+ useEffect(()=>{
+   if(auth!==true||!user?.role||editing)return;
+   let controller:AbortController|null=null;
+
+   const sync=async()=>{
+     if(document.visibilityState!=='visible'||
+        !navigator.onLine||refreshBusy.current||controller)return;
+     const request=new AbortController();
+     controller=request;
+     try{
+       await refresh(true,request.signal);
+     }finally{
+       if(controller===request)controller=null;
+     }
+   };
+
+   const resume=()=>{
+     if(document.visibilityState==='visible')void sync();
+     else controller?.abort();
+   };
+
+   const timer=window.setInterval(()=>void sync(),60000);
+   document.addEventListener('visibilitychange',resume);
+   window.addEventListener('online',resume);
+
+   return()=>{
+     window.clearInterval(timer);
+     controller?.abort();
+     document.removeEventListener('visibilitychange',resume);
+     window.removeEventListener('online',resume);
+   };
+ },[auth,user?.id,user?.role,!!editing]);
  useEffect(()=>{const restore=()=>{if(auth===null)return;navigate(pageFromHash(window.location.hash)??'Home',true)};if(auth!==null)restore();window.addEventListener('popstate',restore);window.addEventListener('hashchange',restore);return()=>{window.removeEventListener('popstate',restore);window.removeEventListener('hashchange',restore)}},[auth,user?.role]);
  useEffect(()=>{window.scrollTo(0,0)},[page]);
  useLayoutEffect(()=>{if(page!=='Statistics'){statisticsReturnScroll.current=null;return}if(statisticsDrilldown){window.scrollTo(0,0);return}if(statisticsReturnScroll.current!==null){window.scrollTo(0,statisticsReturnScroll.current);statisticsReturnScroll.current=null}},[page,statisticsDrilldown]);
@@ -81,7 +129,12 @@ function App(){
  const rows=visibleFlights.filter(f=>{if(historyMode==='month'&&f.date.slice(0,7)!==month)return false;if(historyMode==='all'&&historyYear!=='all'&&f.date.slice(0,4)!==historyYear)return false;if(!matchesHistoryFilter(f,filter))return false;const from=airports[f.origin],to=airports[f.destination],haystack=[f.number,f.number.match(/^[A-Z]+/)?.[0],f.airline,airlineSearchText(f.airline,f.date),f.origin,f.destination,from?.name,to?.name,from?.city,to?.city,localizeAirportCity(from?.city),localizeAirportCity(to?.city)].filter(Boolean).join(' ').toLocaleLowerCase('zh-TW');return terms.every(t=>haystack.includes(t))}).sort((a,b)=>sort==='oldest'?a.date.localeCompare(b.date):sort==='delay'?(b.departure_delay??-1)-(a.departure_delay??-1)||b.date.localeCompare(a.date):b.date.localeCompare(a.date));
  useEffect(()=>setHistoryPage(page=>Math.min(page,Math.max(1,Math.ceil(rows.length/FLIGHTS_PER_PAGE)))),[rows.length]);
  useEffect(()=>setRecentPage(page=>Math.min(page,Math.max(1,Math.ceil(visibleFlights.length/FLIGHTS_PER_PAGE)))),[visibleFlights.length]);
- const renderFlight=(f:Flight)=><FlightCard key={f.id} flight={f} airports={airports}><details><summary>航班詳細資訊</summary>{f.notes&&<p>私人備註：{f.notes}</p>}{(f.manual_actual_departure||f.manual_actual_arrival)&&<p>自行輸入的實際時間：出發 {displayTime(f.manual_actual_departure)} · 抵達 {displayTime(f.manual_actual_arrival)}</p>}{f.tracking&&<>{f.tracking.source!=='aerodatabox'&&<p>監控狀態：{localizeTrackingState(f.tracking.state)}</p>}<p>最後檢查：{f.tracking.last_checked_at?new Date(f.tracking.last_checked_at).toLocaleString('zh-TW'):'尚未檢查'}</p>{f.tracking.snapshot&&<FlightTimes snapshot={f.tracking.snapshot} recordedDepartureDelay={f.departure_delay} recordedArrivalDelay={f.arrival_delay} recordedDepartureSource={f.departure_source} departureCleared={f.field_overrides?.departure_delay?.kind==='cleared'}/>}</>}{(f.provenance==='flightaware'||f.tracking?.source==='flightaware')&&<small>包含 AeroAPI 資料，版權所有 © FlightAware LLC {new Date().getUTCFullYear()}。</small>}</details>{user?.role!=='viewer'&&!sample&&<div className="actions">{f.tracking&&f.tracking.source!=='aerodatabox'&&!['cancelled','diverted'].includes(f.operational)&&!(f.tracking.state==='complete'&&f.departure_delay!==null&&f.arrival_delay!==null)&&<button disabled={checking.includes(f.id)} onClick={()=>check(f.id)}>{checking.includes(f.id)?<><span className="refresh-spinner" aria-hidden="true"/> 更新中…</>:'更新航班狀態'}</button>}{f.tracking?.state==='needs_confirmation'&&<button onClick={()=>{void reviewPending(f)}}>尋找航班</button>}<button onClick={()=>{setEditing(flights.find(saved=>saved.id===f.id)||f);setManual(true);setEntryMode('manual');setMessage('')}}>編輯</button><button onClick={()=>remove(f.id)}>刪除</button></div>}</FlightCard>;
+ const renderFlight=(f:Flight)=><FlightCard key={f.id} flight={f} airports={airports}><details><summary>航班詳細資訊</summary>{f.notes&&<p>私人備註：{f.notes}</p>}{(f.manual_actual_departure||f.manual_actual_arrival)&&<p>自行輸入的實際時間：出發 {displayTime(f.manual_actual_departure)} · 抵達 {displayTime(f.manual_actual_arrival)}</p>}{f.tracking&&<>{f.tracking.source!=='aerodatabox'&&<p>監控狀態：{localizeTrackingState(f.tracking.state)}</p>}<p>最後檢查：{f.tracking.last_checked_at?new Date(f.tracking.last_checked_at).toLocaleString('zh-TW'):'尚未檢查'}</p>{f.tracking.source!=='aerodatabox'&&
+       f.tracking.next_check_at!=null&&
+       !['landed','cancelled','diverted'].includes(f.operational)&&
+       ['active','awaiting','unavailable'].includes(f.tracking.state)&&
+       <p>下次自動檢查：{new Date(f.tracking.next_check_at).toLocaleString('zh-TW')}（預定）</p>}
+       {f.tracking.snapshot&&<FlightTimes snapshot={f.tracking.snapshot} recordedDepartureDelay={f.departure_delay} recordedArrivalDelay={f.arrival_delay} recordedDepartureSource={f.departure_source} departureCleared={f.field_overrides?.departure_delay?.kind==='cleared'}/>}</>}{(f.provenance==='flightaware'||f.tracking?.source==='flightaware')&&<small>包含 AeroAPI 資料，版權所有 © FlightAware LLC {new Date().getUTCFullYear()}。</small>}</details>{user?.role!=='viewer'&&!sample&&<div className="actions">{f.tracking&&f.tracking.source!=='aerodatabox'&&!['cancelled','diverted'].includes(f.operational)&&!(f.tracking.state==='complete'&&f.departure_delay!==null&&f.arrival_delay!==null)&&<button disabled={checking.includes(f.id)} onClick={()=>check(f.id)}>{checking.includes(f.id)?<><span className="refresh-spinner" aria-hidden="true"/> 更新中…</>:'更新航班狀態'}</button>}{f.tracking?.state==='needs_confirmation'&&<button onClick={()=>{void reviewPending(f)}}>尋找航班</button>}<button onClick={()=>{setEditing(flights.find(saved=>saved.id===f.id)||f);setManual(true);setEntryMode('manual');setMessage('')}}>編輯</button><button onClick={()=>remove(f.id)}>刪除</button></div>}</FlightCard>;
  const history=(items:Flight[],list:'monthly'|'recent'=page==='Home'?'recent':'monthly')=>{
   const allItems=list==='recent'?[...visibleFlights].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)):items;
   const slice=paginateItems(allItems,list==='recent'?recentPage:historyPage);
