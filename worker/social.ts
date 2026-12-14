@@ -55,8 +55,24 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
     const profiles = await env.DB.prepare("SELECT p.user_id,p.display_name,p.avatar,p.leaderboard,p.share_history FROM user_profiles p JOIN users u ON u.id=p.user_id WHERE p.leaderboard=1 AND u.revoked=0 AND u.role IN ('admin','owner','viewer')")
       .all<Profile>();
     const hasOverrides = await overrideTableExists(env.DB);
-    const effective = (field: string) => hasOverrides ? `CASE WHEN EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='${field}') THEN (SELECT json_extract(o.value_json,'$') FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='${field}') ELSE f.${field} END` : `f.${field}`;
-    const rows = await env.DB.prepare(`SELECT f.owner_id,${effective('departure_delay')} AS departure_delay FROM flights f JOIN user_profiles p ON p.user_id=f.owner_id LEFT JOIN flight_provenance fp ON fp.flight_id=f.id WHERE p.leaderboard=1 AND f.development_seed IS NULL AND f.date<=date('now') AND ${effective('operational')}='landed' AND (fp.source IS NULL OR (fp.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?)`)
+    const historicalJoin = env.AERODATABOX_SHARED_APPROVED === 'true'
+      ? 'LEFT JOIN historical_provider_snapshots h ON h.flight_id=f.id'
+      : 'LEFT JOIN historical_provider_snapshots h ON h.flight_id=f.id AND 1=0';
+
+    const effective = (field: string) => {
+      const fallback = `COALESCE(json_extract(h.payload,'$.${field}'),f.${field})`;
+      return hasOverrides
+        ? `CASE WHEN EXISTS (
+            SELECT 1 FROM flight_field_overrides o
+            WHERE o.flight_id=f.id AND o.field='${field}'
+          ) THEN (
+            SELECT json_extract(o.value_json,'$')
+            FROM flight_field_overrides o
+            WHERE o.flight_id=f.id AND o.field='${field}'
+          ) ELSE ${fallback} END`
+        : fallback;
+    };
+    const rows = await env.DB.prepare(`SELECT f.owner_id,${effective('departure_delay')} AS departure_delay FROM flights f JOIN user_profiles p ON p.user_id=f.owner_id LEFT JOIN flight_provenance fp ON fp.flight_id=f.id ${historicalJoin} WHERE p.leaderboard=1 AND f.development_seed IS NULL AND f.date<=date('now') AND ${effective('operational')}='landed' AND (fp.source IS NULL OR (fp.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?)`)
       .bind(sharedAllowed(env) ? 1 : 0, year, year).all<LeaderboardFlight>();
     const previewOwnerId = isLocalDevelopmentRequest(request, env) ? user.id : '';
     const previewFlight = previewOwnerId
@@ -109,8 +125,31 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
     const developmentColumn = developmentPreview ? ',f.development_seed' : '';
     const developmentFilter = developmentPreview ? '' : 'AND f.development_seed IS NULL';
     const hasOverrides = await overrideTableExists(env.DB);
-    const effective = (field: string) => hasOverrides ? `CASE WHEN EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='${field}') THEN (SELECT json_extract(o.value_json,'$') FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='${field}') ELSE f.${field} END` : `f.${field}`;
-    const flights = await env.DB.prepare(`SELECT f.number,f.date,${effective('airline')} AS airline,${effective('origin')} AS origin,${effective('destination')} AS destination,${effective('operational')} AS operational,${effective('departure_delay')} AS departure_delay${developmentColumn} FROM flights f LEFT JOIN flight_provenance p ON p.flight_id=f.id WHERE f.owner_id=? ${developmentFilter} AND f.date<=date('now') AND ${effective('operational')}='landed' AND (p.source IS NULL OR (p.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?) ORDER BY f.date DESC,f.id DESC`)
+    const historicalJoin = env.AERODATABOX_SHARED_APPROVED === 'true'
+      ? 'LEFT JOIN historical_provider_snapshots h ON h.flight_id=f.id'
+      : 'LEFT JOIN historical_provider_snapshots h ON h.flight_id=f.id AND 1=0';
+
+    const effective = (field: string) => {
+      const fallback = `COALESCE(json_extract(h.payload,'$.${field}'),f.${field})`;
+      return hasOverrides
+        ? `CASE WHEN EXISTS (
+            SELECT 1 FROM flight_field_overrides o
+            WHERE o.flight_id=f.id AND o.field='${field}'
+          ) THEN (
+            SELECT json_extract(o.value_json,'$')
+            FROM flight_field_overrides o
+            WHERE o.flight_id=f.id AND o.field='${field}'
+          ) ELSE ${fallback} END`
+        : fallback;
+    };
+    const flights = await env.DB.prepare(`SELECT f.id,f.number,f.date,
+    CASE WHEN h.flight_id IS NOT NULL
+      THEN 'aerodatabox' ELSE p.source END AS provenance,
+    CASE WHEN h.flight_id IS NOT NULL
+      AND json_extract(h.payload,'$.departure_delay') IS NOT NULL
+      ${hasOverrides ? "AND NOT EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='departure_delay')" : ""}
+      THEN 'approximate_historical' ELSE NULL END AS departure_source,
+    ${effective('airline')} AS airline,${effective('origin')} AS origin,${effective('destination')} AS destination,${effective('operational')} AS operational,${effective('departure_delay')} AS departure_delay${developmentColumn} FROM flights f LEFT JOIN flight_provenance p ON p.flight_id=f.id ${historicalJoin} WHERE f.owner_id=? ${developmentFilter} AND f.date<=date('now') AND ${effective('operational')}='landed' AND (p.source IS NULL OR (p.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?) ORDER BY f.date DESC,f.id DESC`)
       .bind(id, sharedAllowed(env) ? 1 : 0, year, year).all<Omit<Entry, 'owner_id'> & {development_seed?: string | null}>();
     return json({
       name: row.display_name,
