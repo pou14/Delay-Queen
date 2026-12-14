@@ -28,6 +28,43 @@ export function Admin() {
   const memberSlice = paginateItems(activeMembers, memberPage, 2), revokedSlice = paginateItems(revokedMembers, revokedPage, 2);
   useEffect(() => setMemberPage(current => Math.min(current, Math.max(1, memberSlice.totalPages))), [memberSlice.totalPages]);
   useEffect(() => setRevokedPage(current => Math.min(current, Math.max(1, revokedSlice.totalPages))), [revokedSlice.totalPages]);
+
+  const [invitePage, setInvitePage] = useState(1);
+  const [inviteNow, setInviteNow] = useState(Date.now);
+
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setInviteNow(Date.now()), 30000
+    );
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const revokedInvites = invites.filter(i => !!i.revoked);
+
+  const usedInvites = invites.filter(i =>
+    !i.revoked && i.uses >= i.max_uses
+  );
+
+  const expiredInvites = invites.filter(i =>
+    !i.revoked && i.uses < i.max_uses &&
+    i.expires_at <= inviteNow
+  );
+
+  const activeInvites = invites.filter(i =>
+    !i.revoked && i.uses < i.max_uses &&
+    i.expires_at > inviteNow
+  );
+
+  const inviteSlice = paginateItems(
+    activeInvites, invitePage, 3
+  );
+
+  useEffect(() => {
+    setInvitePage(current =>
+      Math.min(current, Math.max(1, inviteSlice.totalPages))
+    );
+  }, [inviteSlice.totalPages]);
+
   const [role, setRole] = useState('member');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -68,19 +105,106 @@ export function Admin() {
             setCode(value.code);
             load();
           })}>建立邀請</button>
-          {code && <p className="admin-invite-code">請立即複製邀請碼；此碼不會再次顯示：<strong>{code}</strong></p>}
-          {invites.map(invite => (
-            <p className="admin-list-row" key={invite.id}>
-              {invite.role === 'viewer' ? '檢視者' : '一般成員'} · {invite.uses}/{invite.max_uses} ·
-              {' '}{invite.revoked ? '已撤銷' : new Date(invite.expires_at).toLocaleDateString('zh-TW')}
-              {!invite.revoked && (
-                <button onClick={() => void run(async () => {
-                  await request('invitations/' + invite.id, {method: 'DELETE'});
-                  load();
-                })}>撤銷</button>
-              )}
-            </p>
-          ))}
+          {code && <p className="admin-invite-code">請立即複製邀請碼；此碼不會再次顯示：<strong>{code}</strong>
+            <button type="button" onClick={() => void run(async () => {
+              await navigator.clipboard.writeText(code);
+            })}>複製邀請碼</button>
+          </p>}
+
+          <div className="admin-invite-section">
+            <h3>可用邀請 <small>共 {activeInvites.length} 組</small></h3>
+
+            {activeInvites.length === 0 &&
+              <p className="empty">目前沒有可用的邀請碼。</p>}
+
+            {inviteSlice.items.map(invite => (
+              <div className="admin-list-row" key={invite.id}>
+                <span className="admin-member-info">
+                  <strong>
+                    {invite.role === 'viewer' ? '檢視者' : '一般成員'}
+                  </strong>
+                  <small>
+                    未使用 · {invite.uses}/{invite.max_uses} ·
+                    {' '}{new Date(invite.expires_at)
+                      .toLocaleDateString('zh-TW')} 到期
+                  </small>
+                </span>
+
+                <button type="button" onClick={() => {
+                  if (confirm('確定要撤銷此邀請嗎？')) {
+                    void run(async () => {
+                      await request('invitations/' + invite.id, {
+                        method: 'DELETE'
+                      });
+                      setCode('');
+                      load();
+                    });
+                  }
+                }}>撤銷</button>
+              </div>
+            ))}
+
+            {inviteSlice.totalPages > 1 &&
+              <div className="admin-member-pages">
+                <button
+                  type="button"
+                  aria-label="邀請上一頁"
+                  disabled={inviteSlice.page <= 1}
+                  onClick={() => setInvitePage(page => page - 1)}
+                >‹</button>
+
+                <span>
+                  {inviteSlice.page} / {inviteSlice.totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  aria-label="邀請下一頁"
+                  disabled={inviteSlice.page >= inviteSlice.totalPages}
+                  onClick={() => setInvitePage(page => page + 1)}
+                >›</button>
+              </div>}
+          </div>
+
+          <div className="admin-invite-section">
+            <h3>邀請紀錄</h3>
+
+            {[
+              {label: '已使用邀請', items: usedInvites},
+              {label: '已過期邀請', items: expiredInvites},
+              {label: '已撤銷邀請', items: revokedInvites}
+            ].map(group => (
+              <details
+                className="admin-invite-history"
+                key={group.label}
+              >
+                <summary>
+                  {group.label}（{group.items.length}）
+                </summary>
+
+                <div className="admin-invite-history-list">
+                  {group.items.length === 0 &&
+                    <p className="empty">沒有相關邀請紀錄。</p>}
+
+                  {group.items.map(invite => (
+                    <div className="admin-list-row" key={invite.id}>
+                      <span className="admin-member-info">
+                        <strong>
+                          {invite.role === 'viewer'
+                            ? '檢視者' : '一般成員'}
+                        </strong>
+                        <small>
+                          {invite.uses}/{invite.max_uses} ·
+                          {' '}{new Date(invite.expires_at)
+                            .toLocaleDateString('zh-TW')} 到期
+                        </small>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ))}
+          </div>
         </section>
         <section className="card admin-card admin-members">
           <h2>成員 <small>共 {activeMembers.length} 位</small></h2>
