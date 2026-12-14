@@ -15,14 +15,15 @@ import {
 } from 'recharts';
 import type {Flight} from './model';
 import {flightStatus} from './localization';
+import {isDiaryDelayed} from './punctuality';
 import {outcomeColor, outcomeDetails} from './outcomeChartModel';
 
-const outcomes = ['延誤', '準時', '取消', '待出發', '飛行中', '轉降', '待確認'];
+const outcomes = ['延誤', '輕微延誤', '準時', '取消', '待出發', '飛行中', '轉降', '待確認'];
 
 export function annualReport(flights: Flight[], year: string) {
   const records = flights.filter(flight => flight.date.slice(0, 4) === year);
   const completed = records.filter(flight => flight.operational === 'landed');
-  const delayed = completed.filter(flight => flight.departure_delay !== null && flight.departure_delay > 30);
+  const delayed = completed.filter(flight => isDiaryDelayed(flight.departure_delay));
   const totalDelay = completed.reduce((sum, flight) => sum + (flight.departure_delay ?? 0), 0);
   const airlines = new Map<string, number>();
   delayed.forEach(flight => {

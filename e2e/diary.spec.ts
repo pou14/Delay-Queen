@@ -67,7 +67,7 @@ test('manual flight entry, monthly history, and card layout work at each viewpor
   await page.getByRole('button', {name: '航班', exact: true}).click();
   await expect(page.getByRole('heading', {name: /航班紀錄/})).toBeVisible();
   await expect(page.locator('.month-nav')).toContainText('1 班航班');
-  await expect(page.getByText('準時 · 晚出發 30 分鐘')).toBeVisible();
+  await expect(page.getByText('差不多啦 · 晚出發 30 分鐘')).toBeVisible();
   await page.getByRole('button', {name: '上個月'}).click();
   await expect(page.locator('.month-nav')).toContainText('0 班航班');
   await page.getByRole('button', {name: '下個月'}).click();

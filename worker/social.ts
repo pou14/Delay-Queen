@@ -4,6 +4,7 @@ import {sharedAllowed} from './tracking';
 import {overrideTableExists} from './field-overrides';
 import {diaryDeparture,historicalCompletion,type TimingInput,type DepartureSource} from '../src/smart-flight';
 import {estimateTableExists} from './retained-delay';
+import {isDiaryDelayed} from '../src/punctuality';
 
 type Profile = {user_id: string; display_name: string; avatar: string; leaderboard: number; share_history: number};
 type Entry = {owner_id: string; number: string; date: string; airline: string; origin: string; destination: string; operational: string; departure_delay: number | null};
@@ -106,7 +107,7 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
       const flights = rows.results.filter(flight => flight.owner_id === profile.user_id).map(resolveShared).filter(flight=>flight.operational==='landed');
       const completed = flights.length;
       const waiting = flights.reduce((sum, flight) => sum + (flight.departure_delay ?? 0), 0);
-      const delayed = flights.filter(flight => flight.departure_delay !== null && flight.departure_delay > 30).length;
+      const delayed = flights.filter(flight => isDiaryDelayed(flight.departure_delay)).length;
       return {
         id: profile.user_id,
         name: profile.display_name || 'Traveler',

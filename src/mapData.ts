@@ -1,9 +1,10 @@
 import {isPastUnconfirmed} from './localization';
 import {punctuality,type Flight} from './model';
+import {departureTier} from './punctuality';
 
 export type MapStatus='All'|'Completed'|'Delayed'|'On time'|'Upcoming'|'Cancelled';
 export type MapRoute={id:string;origin:string;destination:string;status:string;flights:Flight[];offset:number};
-export function mapFlightStatus(f:Flight){return f.operational==='cancelled'?'Cancelled':f.operational==='scheduled'&&!isPastUnconfirmed(f)?'Upcoming':punctuality(f)}
+export function mapFlightStatus(f:Flight){return f.operational==='cancelled'?'Cancelled':f.operational==='scheduled'&&!isPastUnconfirmed(f)?'Upcoming':f.operational==='landed'&&departureTier(f.departure_delay)==='minor-delay'?'Minor delay':punctuality(f)}
 export function selectMapFlights(flights:Flight[],hasRoute:(flight:Flight)=>boolean,status:MapStatus,year:string,limit:number|null){
  const matching=flights.filter(f=>hasRoute(f)&&(year==='all'||f.date.slice(0,4)===year)&&(status==='All'||(status==='Completed'?f.operational==='landed':status==='Upcoming'?f.operational==='scheduled'&&!isPastUnconfirmed(f):status==='Cancelled'?f.operational==='cancelled':f.operational==='landed'&&punctuality(f)===status))).sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
  return {matching:matching.length,displayed:limit===null?matching:matching.slice(0,limit)};

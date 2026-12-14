@@ -1,4 +1,5 @@
 import {isPastUnconfirmed} from './localization';
+import {departureTier} from './punctuality';
 export function delayReaction(flight:{date?:string;operational?:string;departure_delay:number|null;early_arrival_minutes?:number;tracking?:{snapshot?:{scheduled_arrival?:string|null;actual_arrival?:string|null;estimated_departure_delay?:number|null}|null}}):string|null {
  const s=flight.tracking?.snapshot, status=flight.operational;
  if(isPastUnconfirmed(flight))return '航班狀態待確認';
@@ -7,6 +8,7 @@ export function delayReaction(flight:{date?:string;operational?:string;departure
  if(status==='departed'||status==='in_flight')return '謝天謝地，終於飛了';
  if(status==='unknown'||!status)return '航空公司還在跟我玩猜猜樂';
  if(status==='landed'){
+  if(departureTier(flight.departure_delay)==='minor-delay')return '還好，只浪費了一點生命';
   const scheduled=s?.scheduled_arrival?Date.parse(s.scheduled_arrival):NaN,actual=s?.actual_arrival?Date.parse(s.actual_arrival):NaN;
   if((flight.departure_delay===null||flight.departure_delay<=30)&&(!!flight.early_arrival_minutes||(Number.isFinite(scheduled)&&Number.isFinite(actual)&&actual<scheduled)))return '蛤？航空公司今天有良心？';
   if(flight.departure_delay===null)return '謝天謝地，終於飛了';

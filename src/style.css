@@ -416,7 +416,7 @@ input,select,textarea{font-size:16px;min-height:44px}
 .wrapped-export{margin-top:24px;display:grid;justify-items:center;gap:8px;text-align:center}.wrapped-export p{margin:0}.wrapped-export button{display:flex;align-items:center;gap:6px}.wrapped-export small{color:#74697b}
 .badge.operational-scheduled{background:#fff0d6;color:#795315}.badge.operational-in_flight,.badge.operational-departed{background:#dfeeff;color:#315e8c}.badge.operational-landed{background:#eae2fa;color:#65458f}.badge.operational-cancelled{background:#fadddd;color:#97333d}.badge.operational-diverted{background:#fbe5cf;color:#874b1b}.badge.operational-unknown{background:#eeeaf0;color:#655b70}.badge.delayed{background:#ffe0eb;color:#97365f}.badge.ontime{background:#e0f2e5;color:#28663f}
 
-.ticket[class*="flight-tone-"]{border-left:4px solid var(--flight-accent);background:var(--flight-bg)}.flight-tone-ontime{--flight-bg:#f0f8f2;--flight-accent:#80b99a}.flight-tone-early{--flight-bg:#edf8f6;--flight-accent:#78b9b0}.flight-tone-delayed{--flight-bg:#fff1f5;--flight-accent:#d783a6}.flight-tone-severe{--flight-bg:#fbe6ed;--flight-accent:#ba628c}.flight-tone-upcoming{--flight-bg:#fffaee;--flight-accent:#dfc18a}.flight-tone-inflight{--flight-bg:#eff6ff;--flight-accent:#88aed9}.flight-tone-landed{--flight-bg:#f4effb;--flight-accent:#af98d1}.flight-tone-cancelled{--flight-bg:#fceeef;--flight-accent:#d78a91}.flight-tone-diverted{--flight-bg:#fff3e7;--flight-accent:#d5a070}.flight-tone-unknown{--flight-bg:#f5f2f6;--flight-accent:#b3a7bb}
+.ticket[class*="flight-tone-"]{border-left:4px solid var(--flight-accent);background:var(--flight-bg)}.flight-tone-ontime{--flight-bg:#f0f8f2;--flight-accent:#80b99a}.flight-tone-minor-delay{--flight-bg:#fff3e3;--flight-accent:#e2ad68}.flight-tone-early{--flight-bg:#edf8f6;--flight-accent:#78b9b0}.flight-tone-delayed{--flight-bg:#fff1f5;--flight-accent:#d783a6}.flight-tone-severe{--flight-bg:#fbe6ed;--flight-accent:#ba628c}.flight-tone-upcoming{--flight-bg:#fffaee;--flight-accent:#dfc18a}.flight-tone-inflight{--flight-bg:#eff6ff;--flight-accent:#88aed9}.flight-tone-landed{--flight-bg:#f4effb;--flight-accent:#af98d1}.flight-tone-cancelled{--flight-bg:#fceeef;--flight-accent:#d78a91}.flight-tone-diverted{--flight-bg:#fff3e7;--flight-accent:#d5a070}.flight-tone-unknown{--flight-bg:#f5f2f6;--flight-accent:#b3a7bb}
 
 .delay-summary{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.delay-summary>div{display:grid;gap:4px;padding:12px;border-radius:12px}.delay-summary span{font-size:13px}.delay-summary-delayed{background:#ffe0eb;color:#863254}.delay-summary-ontime{background:#e0f2e5;color:#28613c}.delay-summary-early{background:#ddf2ef;color:#216661}.delay-summary-unknown{background:#eeeaf0;color:#5e5368}.flight-times td{overflow-wrap:anywhere}.flight-times table{width:100%;table-layout:fixed}
 
@@ -484,3 +484,6 @@ input,select,textarea{font-size:16px;min-height:44px}
 .admin-invite-code button{
   margin-top:10px;
 }
+
+/* Minor departure delay: 15–30 minutes. */
+.badge.minor-delay,.delay-summary-minor-delay{background:#ffe9cc;color:#855418}

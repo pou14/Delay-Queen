@@ -7,7 +7,8 @@ import {Flight,stats,achievements,punctuality,withLiveSnapshot,independentFlight
 import './style.css';
 import {AeroDataBoxAttribution,FlightCard} from './FlightCard';
 import {FlightTimes,displayTime,operationalStatus,timeDifference} from './FlightTimes';
-import {calculateFlightTimes,completionHint} from './smart-flight';
+import {calculateFlightTimes,completionHint,diaryDeparture} from './smart-flight';
+import {departureTone} from './punctuality';
 import {flightStatus,isPastUnconfirmed,formatMonth,localizeCity as localizeAirportCity,localizeCountry as localizeAirportCountry,localizeServiceMessage,localizeTrackingState,matchesHistoryFilter,shiftMonth,type HistoryFilter} from './localization';
 import {Admin} from './Admin';
 import {DashboardModules} from './DashboardModules';
@@ -129,14 +130,14 @@ function App(){
    <div className="statistics-layout">
     <div className="statistics-row statistics-row-two">
      <section className="card statistics-module statistics-outcome">
-      <h2>航班結果</h2><p title="已完成且出發延誤不超過 30 分鐘的航班比例">人品爆發率：<strong>{s.rate===null?'—':`${Math.round(100*s.onTime/(s.onTime+s.delayed))}%`}</strong></p>
-      <Suspense fallback={<p>正在載入圖表…</p>}><OutcomeChart data={[{name:'Delayed',value:s.delayed},{name:'On time',value:s.onTime},{name:'Cancelled',value:s.cancelled},{name:'Unknown',value:s.done-s.delayed-s.onTime}]}/></Suspense>
+      <h2>航班結果</h2><p title="已完成且出發延誤未滿 15 分鐘的航班比例">人品爆發率：<strong>{s.rate===null?'—':`${Math.round(100*s.onTime/(s.onTime+s.delayed))}%`}</strong></p>
+      <Suspense fallback={<p>正在載入圖表…</p>}><OutcomeChart data={[{name:'Delayed',value:s.majorDelayed},{name:'Minor delay',value:s.minorDelayed},{name:'On time',value:s.onTime},{name:'Cancelled',value:s.cancelled},{name:'Unknown',value:s.done-s.delayed-s.onTime}]}/></Suspense>
      </section>
      <section className="card statistics-module statistics-data">
       <h2>航班數據</h2>
       <div className="statistics-number-grid">
        {[
-        {label:'被雷機率',description:'已完成且出發資訊完整的航班中，延誤超過 30 分鐘的比例',value:s.rate,unit:'%',icon:Percent},
+        {label:'被雷機率',description:'已完成且出發資訊完整的航班中，延誤達 15 分鐘的比例',value:s.rate,unit:'%',icon:Percent},
         {label:'累積浪費生命',description:'已完成航班的實際及預估出發延誤總分鐘數',value:visibleFlights.some(f=>f.operational==='landed'&&f.departure_delay!==null)?s.total:null,unit:'分鐘',icon:PlaneTakeoff},
         {label:'累積抵達延誤',value:visibleFlights.some(f=>f.operational==='landed'&&f.arrival_delay!==null)?s.arrival:null,unit:'分鐘',icon:PlaneLanding},
         {label:'平均浪費生命',description:'已完成且出發資訊完整的航班平均出發延誤，包含零分鐘',value:s.average,unit:'分鐘',icon:Clock3},
@@ -144,7 +145,7 @@ function App(){
         {label:'最慘的一次',description:'最長單次出發延誤，可能包含歷史估算',value:s.longest,unit:'分鐘',icon:Timer},
        ].map(({label,description,value,unit,icon:Icon})=><div key={label}><span className="statistics-metric-label" title={description} aria-label={description?`${label}：${description}`:label}><Icon size={16} aria-hidden="true"/>{label}</span><strong>{value===null?'—':value.toLocaleString()}<small>{unit}</small></strong></div>)}
       </div>
-      <small>統計包含已完成航班的出發延誤；歷史航班時間可能包含估算值。被雷機率以延誤超過 30 分鐘計算。</small>
+      <small>統計包含已完成航班的出發延誤；歷史航班時間可能包含估算值。被雷機率以延誤達 15 分鐘計算。</small>
      </section>
     </div>
     <div className="statistics-row statistics-row-two">
@@ -190,7 +191,7 @@ function App(){
      {entryMode==='upcoming'&&!attachId&&<button type="submit" className="secondary-action">先儲存，稍後確認</button>}
     </div>}
     {searching&&<p role="status">正在確認航空公司有沒有騙你⋯</p>}
-    {!manual&&matches.map((match,i)=>{const calculated=calculateFlightTimes(match),hint=completionHint(match,match.operational);const tone=(hint||isPastUnconfirmed(match))?'unknown':match.operational==='cancelled'?'cancelled':match.operational==='diverted'?'diverted':match.operational==='landed'?(match.departure_delay===null?'landed':match.departure_delay>=180?'severe':match.departure_delay>30?'delayed':'ontime'):match.operational==='scheduled'&&!isPastUnconfirmed(match)?'upcoming':['departed','in_flight'].includes(match.operational)?'inflight':'unknown';const approximate=match.time_provenance==='approximate_historical';const difference=match.actual_departure?timeDifference(match.scheduled_departure,match.actual_departure):match.estimated_departure?`${approximate?'約':'預估'}${timeDifference(match.scheduled_departure,match.estimated_departure)}`:null;return <div className={`ticket provider-result flight-tone-${tone} ${choice===i?'provider-result-selected':''}`} key={i}><div><div className="kicker">{match.date} · {match.number}</div><p className="result-airline">{airlineIdentity(match.airline,match.date)||'航空公司待確認'}</p><div className="route">{match.origin||'?'} <span aria-hidden="true">✈</span> {match.destination||'?'}</div><p>{localizeAirportCity(airports[match.origin]?.city)||'城市待確認'} → {localizeAirportCity(airports[match.destination]?.city)||'城市待確認'}</p><p>預定出發：{displayTime(match.scheduled_departure,match.origin_timezone,match.departure_movement?.scheduled_local)}<br/>預定抵達：{displayTime(match.scheduled_arrival,match.destination_timezone,match.arrival_movement?.scheduled_local)}</p>{calculated.calculatedArrival&&<p>推算抵達：{displayTime(calculated.calculatedArrival,match.destination_timezone)}</p>}{difference&&<p>{difference}</p>}</div><div className="result-selection"><span className={`badge operational-${hint||isPastUnconfirmed(match)?'unknown':match.operational||'unknown'}`}>{hint??operationalStatus(match.operational,match.actual_arrival,match.date)}</span><button type="button" aria-pressed={choice===i} onClick={()=>{if(lookupSource!=='mock'){setChoice(i)}else{setEditing({...editing,...match});setManual(true);setEntryMode('manual');setMatches([])}}}>{choice===i?'已選取':'選取此航班'}</button></div></div>})}
+    {!manual&&matches.map((match,i)=>{const calculated=calculateFlightTimes(match),hint=completionHint(match,match.operational);const tone=(hint||isPastUnconfirmed(match))?'unknown':match.operational==='cancelled'?'cancelled':match.operational==='diverted'?'diverted':match.operational==='landed'?(diaryDeparture(match.departure_delay,match).minutes===null?'landed':departureTone(diaryDeparture(match.departure_delay,match).minutes)):match.operational==='scheduled'&&!isPastUnconfirmed(match)?'upcoming':['departed','in_flight'].includes(match.operational)?'inflight':'unknown';const approximate=match.time_provenance==='approximate_historical';const difference=match.actual_departure?timeDifference(match.scheduled_departure,match.actual_departure):match.estimated_departure?`${approximate?'約':'預估'}${timeDifference(match.scheduled_departure,match.estimated_departure)}`:null;return <div className={`ticket provider-result flight-tone-${tone} ${choice===i?'provider-result-selected':''}`} key={i}><div><div className="kicker">{match.date} · {match.number}</div><p className="result-airline">{airlineIdentity(match.airline,match.date)||'航空公司待確認'}</p><div className="route">{match.origin||'?'} <span aria-hidden="true">✈</span> {match.destination||'?'}</div><p>{localizeAirportCity(airports[match.origin]?.city)||'城市待確認'} → {localizeAirportCity(airports[match.destination]?.city)||'城市待確認'}</p><p>預定出發：{displayTime(match.scheduled_departure,match.origin_timezone,match.departure_movement?.scheduled_local)}<br/>預定抵達：{displayTime(match.scheduled_arrival,match.destination_timezone,match.arrival_movement?.scheduled_local)}</p>{calculated.calculatedArrival&&<p>推算抵達：{displayTime(calculated.calculatedArrival,match.destination_timezone)}</p>}{difference&&<p>{difference}</p>}</div><div className="result-selection"><span className={`badge operational-${hint||isPastUnconfirmed(match)?'unknown':match.operational||'unknown'}`}>{hint??operationalStatus(match.operational,match.actual_arrival,match.date)}</span><button type="button" aria-pressed={choice===i} onClick={()=>{if(lookupSource!=='mock'){setChoice(i)}else{setEditing({...editing,...match});setManual(true);setEntryMode('manual');setMatches([])}}}>{choice===i?'已選取':'選取此航班'}</button></div></div>})}
     {lookupSource==='aerodatabox'&&matches.length>0&&<AeroDataBoxAttribution/>}
     {lookupSource==='flightaware'&&matches.length>0&&<small>包含 AeroAPI 資料，版權所有 © FlightAware LLC {new Date().getUTCFullYear()}。</small>}
     {choice!==null&&lookupSource!=='mock'&&<div className="provider-confirm-actions"><button type="button" className="primary" onClick={async()=>{try{await api('/flights/provider-confirm',{method:'POST',body:JSON.stringify({number:editing.number,date:editing.date,index:choice,flight_id:attachId,source:lookupSource})});setEditing(null);setChoice(null);refresh()}catch(e){setMessage(localizeServiceMessage((e as Error).message))}}}>確認並儲存航班</button></div>}

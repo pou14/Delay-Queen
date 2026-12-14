@@ -1,3 +1,5 @@
+import {departureTier} from './punctuality';
+
 export type FlightRecord = {
   date: string;
   operational?: string;
@@ -118,7 +120,7 @@ export function flightStatus(flight: Pick<FlightRecord, 'operational' | 'departu
       return '飛行中';
     case 'landed':
       if (flight.departure_delay === null) return '待確認';
-      return flight.departure_delay > 30 ? '延誤' : '準時';
+      return ({ontime:'準時','minor-delay':'輕微延誤',delayed:'延誤',unknown:'待確認'} as const)[departureTier(flight.departure_delay)];
     default:
       return '待確認';
   }
@@ -128,6 +130,8 @@ export function flightStatusClass(flight: Pick<FlightRecord, 'operational' | 'de
   switch (flightStatus(flight)) {
     case '延誤':
       return 'delayed';
+    case '輕微延誤':
+      return 'minor-delay';
     case '準時':
       return 'ontime';
     case '取消':
@@ -307,7 +311,8 @@ export function matchesHistoryFilter(flight: FlightRecord, filter: HistoryFilter
   if (filter === 'All') return true;
   if (filter === 'Delayed' || filter === 'On time' || filter === 'Cancelled' || filter === 'scheduled') {
     const expected = filter === 'scheduled' ? '待出發' : filter === 'On time' ? '準時' : filter === 'Delayed' ? '延誤' : '取消';
-    return flightStatus(flight) === expected;
+    const actual = flightStatus(flight);
+    return actual === expected || (filter === 'Delayed' && actual === '輕微延誤');
   }
   return flightStatus(flight) === '待確認' || flightStatus(flight) === '飛行中' || flightStatus(flight) === '轉降';
 }

@@ -1,7 +1,7 @@
 import type {Map as MapLibreMap} from 'maplibre-gl';
 import {statusColors} from './status-colors';
 
-export const ROUTE_COLORS = {delayed:statusColors.delayed, onTime:statusColors.onTime, cancelled:statusColors.cancelled, upcoming:statusColors.upcoming, unknown:statusColors.unknown} as const;
+export const ROUTE_COLORS = {delayed:statusColors.delayed, onTime:statusColors.onTime, minorDelay:statusColors.minorDelay, cancelled:statusColors.cancelled, upcoming:statusColors.upcoming, unknown:statusColors.unknown} as const;
 
 // OpenFreeMap Positron layer names; absent layers are safely ignored if the style changes.
 export function softenBasemap(map: MapLibreMap) {
