@@ -23,8 +23,11 @@ export function Admin() {
   const [unassigned, setUnassigned] = useState<Unassigned[]>([]);
   const [assignments, setAssignments] = useState<Record<string, string>>({});
   const [memberPage, setMemberPage] = useState(1);
-  const memberSlice = paginateItems(members, memberPage, 2);
+  const activeMembers = members.filter(member => !member.revoked), revokedMembers = members.filter(member => member.revoked);
+  const [revokedPage, setRevokedPage] = useState(1);
+  const memberSlice = paginateItems(activeMembers, memberPage, 2), revokedSlice = paginateItems(revokedMembers, revokedPage, 2);
   useEffect(() => setMemberPage(current => Math.min(current, Math.max(1, memberSlice.totalPages))), [memberSlice.totalPages]);
+  useEffect(() => setRevokedPage(current => Math.min(current, Math.max(1, revokedSlice.totalPages))), [revokedSlice.totalPages]);
   const [role, setRole] = useState('member');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -80,7 +83,7 @@ export function Admin() {
           ))}
         </section>
         <section className="card admin-card admin-members">
-          <h2>成員 <small>共 {members.length} 位</small></h2>
+          <h2>成員 <small>共 {activeMembers.length} 位</small></h2>
           {memberSlice.items.map(member => (
             <p className="admin-list-row" key={member.id}>
               <span className="admin-member-info"><strong>{member.name}</strong><small>{member.email}</small><span>{member.role === 'viewer' ? '檢視者' : member.role === 'admin' ? '管理員' : '一般成員'}{member.revoked ? ' · 已撤銷' : ''}</span></span>
@@ -105,6 +108,8 @@ export function Admin() {
             </p>
           ))}
           {memberSlice.totalPages > 1 && <div className="admin-member-pages"><button type="button" aria-label="成員上一頁" disabled={memberSlice.page <= 1} onClick={() => setMemberPage(page => page - 1)}>‹</button><span>{memberSlice.page} / {memberSlice.totalPages}</span><button type="button" aria-label="成員下一頁" disabled={memberSlice.page >= memberSlice.totalPages} onClick={() => setMemberPage(page => page + 1)}>›</button></div>}
+          {revokedMembers.length > 0 && <details><summary>已撤銷成員（{revokedMembers.length}）</summary>{revokedSlice.items.map(member => <p className="admin-list-row" key={member.id}><span className="admin-member-info"><strong>{member.name}</strong><small>{member.email}</small><span>已撤銷</span></span><button type="button" onClick={() => {if(confirm(`確定永久移除 ${member.name}？此成員的個人航班與設定也會刪除，無法復原。`))void run(async()=>{await request('members/'+member.id+'/permanent',{method:'DELETE',body:JSON.stringify({confirm:'DELETE'})});load()})}}>永久移除</button></p>)}{revokedSlice.totalPages > 1 && <div className="admin-member-pages"><button type="button" aria-label="已撤銷成員上一頁" disabled={revokedSlice.page<=1} onClick={()=>setRevokedPage(page=>page-1)}>‹</button><span>{revokedSlice.page} / {revokedSlice.totalPages}</span><button type="button" aria-label="已撤銷成員下一頁" disabled={revokedSlice.page>=revokedSlice.totalPages} onClick={()=>setRevokedPage(page=>page+1)}>›</button></div>}</details>}
+
         </section>
       </div>
       <section className="card admin-card">
