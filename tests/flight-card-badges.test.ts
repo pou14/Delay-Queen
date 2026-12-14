@@ -13,3 +13,11 @@ it('combines delay and duration without confusing approximate and estimated data
  expect(render({...base,departure_delay:null})).toContain('延誤待確認');
  const early=render({...base,departure_delay:0,tracking:{snapshot:{scheduled_arrival:'2026-01-01T12:00:00Z',actual_arrival:'2026-01-01T11:45:00Z'}}});expect(early).toContain('提早抵達 15 分鐘');expect(early).not.toContain('本次浪費生命');
 });
+
+it('shows a departure estimate for a manually completed flight with missing gate data',()=>{
+ expect(render({...base,departure_delay:null,tracking:{snapshot:{estimated_departure_delay:35}}})).toContain('預估延誤 35 分鐘');
+});
+it('shows known departure delay even while airborne',()=>{
+ const date=new Date().toLocaleDateString('en-CA');
+ expect(render({...base,date,operational:'in_flight',departure_delay:35})).toContain('延誤 35 分鐘');
+});

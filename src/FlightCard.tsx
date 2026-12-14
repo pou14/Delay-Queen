@@ -6,6 +6,8 @@ import {Reaction} from './Reaction';
 import {operationalStatus} from './FlightTimes';
 import {delayReaction} from './flight-reactions';
 import {duration} from './duration';
+import {calculateFlightTimes,completionHint,type TimingInput} from './smart-flight';
+import type {FlightOverrides} from './model';
 
 type FlightCardRecord = {
   number: string;
@@ -18,7 +20,8 @@ type FlightCardRecord = {
   departure_source?: string;
   development_seed?: string | null;
   provenance?: string;
-  tracking?: {snapshot?: {actual_arrival?:string|null;scheduled_arrival?:string|null;estimated_departure_delay?:number|null;time_provenance?:string}|null};
+  field_overrides?:FlightOverrides;
+  tracking?: {snapshot?: TimingInput|null};
 };
 
 export function AeroDataBoxAttribution() {
@@ -35,16 +38,19 @@ export function FlightCard({
   children?: ReactNode;
 }) {
   const status = flightStatus(flight), pastUnconfirmed=isPastUnconfirmed(flight);
-  const caption = pastUnconfirmed?'資料來源尚未確認最終航班狀態':delayReaction(flight);
   const snapshot=flight.tracking?.snapshot;
+  const hint=snapshot&&!flight.field_overrides?.operational?completionHint(snapshot,flight.operational):null;
+  const caption = hint?'資料來源尚未確認最終狀態，可手動確認。':pastUnconfirmed?'資料來源尚未確認最終航班狀態':delayReaction(flight);
   const early=flight.operational==='landed'&&snapshot?.actual_arrival&&snapshot.scheduled_arrival&&Date.parse(snapshot.actual_arrival)<Date.parse(snapshot.scheduled_arrival);
-  const cardTone=pastUnconfirmed?'unknown':flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(flight.departure_delay!==null&&flight.departure_delay>=180?'severe':flight.departure_delay!==null&&flight.departure_delay>30?'delayed':early?'early':flight.departure_delay===null?'landed':'ontime'):flight.operational==='scheduled'&&!pastUnconfirmed?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
+  const cardTone=(hint||pastUnconfirmed)?'unknown':flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(flight.departure_delay!==null&&flight.departure_delay>=180?'severe':flight.departure_delay!==null&&flight.departure_delay>30?'delayed':early?'early':flight.departure_delay===null?'landed':'ontime'):flight.operational==='scheduled'&&!pastUnconfirmed?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
   const minutes=flight.departure_delay;
-  const estimated=flight.operational==='scheduled'&&!pastUnconfirmed?snapshot?.estimated_departure_delay:null;
+  const departureKnown=minutes!==null&&['landed','departed','in_flight'].includes(flight.operational??'');
+  const shift=snapshot?calculateFlightTimes(snapshot).departureShift:null;
+  const estimated=departureKnown||flight.field_overrides?.departure_delay?.kind==='cleared'||shift===null?null:Math.max(0,shift);
   const earlyMinutes=early?Math.round((Date.parse(snapshot!.scheduled_arrival!)-Date.parse(snapshot!.actual_arrival!))/60000):0;
   const approximate=flight.departure_source==='approximate_historical';
-  const delayLabel=flight.operational==='cancelled'||flight.operational==='diverted'?null:flight.operational==='landed'&&earlyMinutes>0&&(minutes===null||minutes===0)?`提早抵達 ${duration(earlyMinutes)}`:flight.operational==='landed'&&minutes!==null?(minutes<=30?(minutes===0?'準時':`準時 · 晚出發${approximate?'約 ':' '}${duration(minutes)}`):`${minutes>=180?'嚴重延誤':'延誤'}${approximate?'約 ':' '}${duration(minutes)}`):estimated!==null&&estimated!==undefined&&estimated>0?(estimated<=30?`預估準時 · 晚出發 ${duration(estimated)}`:`預估延誤 ${duration(estimated)}`):'延誤待確認';
-  const delayClass=earlyMinutes>0&&(minutes===null||minutes===0)?'early':flight.operational==='landed'&&minutes!==null?(minutes>=180?'severe':minutes>30?'delayed':'ontime'):estimated?(estimated>30?'delayed':'ontime'):'unknown';
+  const delayLabel=flight.operational==='cancelled'||flight.operational==='diverted'?null:flight.operational==='landed'&&earlyMinutes>0&&(minutes===null||minutes===0)?`提早抵達 ${duration(earlyMinutes)}`:departureKnown&&minutes!==null?(minutes<=30?(minutes===0?'準時':`準時 · 晚出發${approximate?'約 ':' '}${duration(minutes)}`):`${minutes>=180?'嚴重延誤':'延誤'}${approximate?'約 ':' '}${duration(minutes)}`):estimated!==null?(estimated===0?'預估準時':estimated<=30?`預估準時 · 晚出發 ${duration(estimated)}`:`預估延誤 ${duration(estimated)}`):'延誤待確認';
+  const delayClass=earlyMinutes>0&&(minutes===null||minutes===0)?'early':departureKnown&&minutes!==null?(minutes>=180?'severe':minutes>30?'delayed':'ontime'):estimated?(estimated>30?'delayed':'ontime'):'unknown';
   const reaction = status === '延誤' ? 'cry' : status === '準時' ? 'cheer' : 'awkward';
 
   return (
@@ -74,7 +80,7 @@ export function FlightCard({
         {flight.provenance === 'aerodatabox' && <AeroDataBoxAttribution />}
       </div>
       <div className="flight-card-status">
-        <span className={`badge operational-${pastUnconfirmed?'unknown':flight.operational==='landed'&&flight.tracking?.snapshot?.actual_arrival?'arrived':flight.operational||'unknown'}`}>{operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date)}</span>
+        <span className={`badge operational-${(hint||pastUnconfirmed)?'unknown':flight.operational==='landed'&&flight.tracking?.snapshot?.actual_arrival?'arrived':flight.operational||'unknown'}`}>{hint??operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date)}</span>
         {delayLabel && <span className={`badge ${delayClass}`}>{delayLabel}</span>}
         {caption && <p className="flight-reaction-caption">{caption}</p>}
         <Reaction kind={reaction} />
