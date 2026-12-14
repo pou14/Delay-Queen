@@ -3,7 +3,7 @@ import {airlineSearchText,airlineIdentity} from './airlines';
 import React,{Suspense,lazy,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Plane,BarChart3,House,Map as MapIcon,Award,Plus,X,Percent,PlaneTakeoff,PlaneLanding,Clock3,ChartNoAxesCombined,Timer,RotateCcw} from 'lucide-react';
-import {Flight,stats,achievements,punctuality,withLiveSnapshot} from './model';
+import {Flight,stats,achievements,punctuality,withLiveSnapshot,independentFlight} from './model';
 import './style.css';
 import {AeroDataBoxAttribution,FlightCard} from './FlightCard';
 import {FlightTimes,displayTime,operationalStatus,timeDifference} from './FlightTimes';
@@ -70,7 +70,8 @@ function App(){
  const currentFlights=sample??flights;
  const [expiryClock,setExpiryClock]=useState(Date.now());
  useEffect(()=>{const next=currentFlights.filter(f=>f.tracking?.source==='aerodatabox'&&f.tracking.expires_at&&f.tracking.expires_at>expiryClock).map(f=>f.tracking!.expires_at!);if(!next.length)return;const id=window.setTimeout(()=>setExpiryClock(Date.now()),Math.min(2147483647,Math.max(1,Math.min(...next)-Date.now()+10)));return()=>clearTimeout(id)},[currentFlights,expiryClock]);
- const visibleFlights=currentFlights.map(f=>withLiveSnapshot(f,expiryClock));
+ useEffect(()=>{const update=()=>setExpiryClock(Date.now());document.addEventListener('visibilitychange',update);window.addEventListener('pageshow',update);return()=>{document.removeEventListener('visibilitychange',update);window.removeEventListener('pageshow',update)}},[]);
+ const visibleFlights=currentFlights.map(f=>withLiveSnapshot(f,expiryClock)),independentFlights=currentFlights.map(independentFlight);
  const pendingFlights=visibleFlights.filter(f=>f.tracking?.state==='needs_confirmation');
  useEffect(()=>{if(flightsReady&&pendingFlights.length&&!pendingShown.current&&user?.role!=='viewer'){pendingShown.current=true;setPendingModal(true)}},[flightsReady,pendingFlights.length,user?.role]);
  async function reviewPending(f:Flight){setPendingModal(false);setEditing(flights.find(saved=>saved.id===f.id)||f);setAttachId(f.id);setManual(false);setEntryMode('upcoming');setMatches([]);setChoice(null);setLookupSource('flightaware');setMessage('正在載入已查詢的航班資料…');try{const r=await api('/flights/'+f.id+'/pending-cache');setMatches(r.matches);setMessage(r.expired?'先前的查詢結果已過期。請按搜尋航班，再選擇正確的航班。':'請選擇正確的航班。')}catch(e){setMessage(localizeServiceMessage((e as Error).message))}}
@@ -161,14 +162,14 @@ function App(){
     </Suspense>
     <div className="statistics-full-width statistics-friends"><Friends airports={airports}/></div>
     <Suspense fallback={<p className="statistics-full-width">正在載入年度報告…</p>}>
-     <div className="statistics-full-width statistics-wrapped"><Wrapped flights={currentFlights}/></div>
+     <div className="statistics-full-width statistics-wrapped"><Wrapped flights={independentFlights}/></div>
     </Suspense>
    </div>
   )}
  </>}
  {page==='Map'&&<><div className="kicker">到處抵累的證據</div><h1>我的旅行地圖</h1><p>每條航線，都記錄著一段旅程。</p><section className="card"><Suspense fallback={<p>正在載入地圖…</p>}><TravelMap flights={visibleFlights} airports={airports} focus={focus} flightsReady={!!sample||flightsReady} airportsReady={airportsReady}/></Suspense></section><section className="card"><h2>護照印章</h2><div className="stamp-grid">{[...new Set(visibleFlights.filter(f=>f.operational==='landed').flatMap(f=>[f.origin,f.destination]).filter(x=>airports[x]))].map(code=>{const a=airports[code],trips=visibleFlights.filter(f=>f.operational==='landed'&&(f.origin===code||f.destination===code)).sort((x,y)=>x.date.localeCompare(y.date));return <button className="stamp" key={code} onClick={()=>setFocus({code})}><b>{code}</b><span>{localizeAirportCity(a.city)}, {localizeAirportCountry(a.country)}</span><span>{trips.length} 次造訪</span><small>首次 {trips[0]?.date} · 最近 {trips.at(-1)?.date}</small></button>})}</div></section></>}
- {page==='Achievements'&&<><div className="kicker">收藏旅程成就</div><h1>把等待化為成就。</h1><p>每一段等待，都留下了紀錄。</p><AchievementsBoard awards={awards} persistentAwards={achievements(currentFlights,airports)} userId={(user.id||'guest')+(sample?':sample':'')}/></>}
- {message&&!editing&&<p role="status" className="notice">{message}</p>}</main>{notice&&<div className="refresh-toast" role="status">{notice}<button aria-label="關閉通知" onClick={()=>{noticeVersion.current++;setNotice('')}}>×</button></div>}{user.role!=='viewer'&&!sample&&!editing&&<button className="fab" aria-label="新增航班" onClick={()=>{setEditing(blank());setManual(false);setEntryMode('upcoming');setMessage('');setMatches([]);setChoice(null);setAttachId(null);setExistingMatch(false);setLookupSource('mock')}}><Plus/> <span>新增航班</span></button>}<footer>抵累Queen · 記錄每一段旅程與等待 ✧</footer>
+ {page==='Achievements'&&<><div className="kicker">收藏旅程成就</div><h1>把等待化為成就。</h1><p>每一段等待，都留下了紀錄。</p><AchievementsBoard awards={awards} persistentAwards={achievements(independentFlights,airports)} userId={(user.id||'guest')+(sample?':sample':'')}/></>}
+ {message&&!editing&&<p role="status" className="notice">{message}</p>}</main>{notice&&<div className="refresh-toast" role="status">{notice}<button aria-label="關閉通知" onClick={()=>{noticeVersion.current++;setNotice('')}}>×</button></div>}{user.role!=='viewer'&&!sample&&!editing&&page!=='Profile'&&page!=='Admin'&&<button className="fab" aria-label="新增航班" onClick={()=>{setEditing(blank());setManual(false);setEntryMode('upcoming');setMessage('');setMatches([]);setChoice(null);setAttachId(null);setExistingMatch(false);setLookupSource('mock')}}><Plus/> <span>新增航班</span></button>}<footer>抵累Queen · 記錄每一段旅程與等待 ✧</footer>
  {pendingModal&&!editing&&<div className="overlay"><div className="dialog" role="dialog" aria-modal="true" aria-labelledby="pending-title"><div className="dialog-head"><h2 id="pending-title">欸！找到你的航班了！</h2><button aria-label="關閉" onClick={()=>setPendingModal(false)}><X/></button></div><p>快來確認一下，才知道這次會不會又抵累。</p><div className="pending-list">{pendingFlights.map(f=><div key={f.id}><span><strong>{f.number}</strong> · {f.date}</span><button onClick={()=>void reviewPending(f)}>確認航班並開始追蹤</button></div>)}</div><button onClick={()=>setPendingModal(false)}>稍後再說</button></div></div>}
  {editing&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setEditing(null)}}>
   <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="form-title">
