@@ -28,7 +28,7 @@ test('manual flight entry, monthly history, and card layout work at each viewpor
   });
 
   await page.goto('/');
-  await expect(page.getByRole('heading', {name: '猜猜又是誰抵累？'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: '猜猜是誰又抵累？'})).toBeVisible();
   const names = await page.locator('nav button').allTextContents();
   expect(names.map(name => name.trim())).toEqual(['航班', '統計', '首頁', '地圖', '成就']);
 
