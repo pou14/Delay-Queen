@@ -42,11 +42,18 @@ export function FlightCard({
   const hint=snapshot&&!flight.field_overrides?.operational?completionHint(snapshot,flight.operational):null;
   const caption = hint?'資料來源尚未確認最終狀態，可手動確認。':pastUnconfirmed?'資料來源尚未確認最終航班狀態':delayReaction(flight);
   const early=flight.operational==='landed'&&snapshot?.actual_arrival&&snapshot.scheduled_arrival&&Date.parse(snapshot.actual_arrival)<Date.parse(snapshot.scheduled_arrival);
-  const cardTone=(hint||pastUnconfirmed)?'unknown':flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(flight.departure_delay!==null&&flight.departure_delay>=180?'severe':flight.departure_delay!==null&&flight.departure_delay>30?'delayed':early?'early':flight.departure_delay===null?'landed':'ontime'):flight.operational==='scheduled'&&!pastUnconfirmed?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
+  const baseCardTone=(hint||pastUnconfirmed)?'unknown':flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(flight.departure_delay!==null&&flight.departure_delay>=180?'severe':flight.departure_delay!==null&&flight.departure_delay>30?'delayed':early?'early':flight.departure_delay===null?'landed':'ontime'):flight.operational==='scheduled'&&!pastUnconfirmed?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
   const minutes=flight.departure_delay;
   const departureKnown=minutes!==null&&['landed','departed','in_flight'].includes(flight.operational??'');
   const shift=snapshot?calculateFlightTimes(snapshot).departureShift:null;
   const estimated=departureKnown||flight.field_overrides?.departure_delay?.kind==='cleared'||shift===null?null:Math.max(0,shift);
+  const cardTone =
+    !hint && !pastUnconfirmed &&
+    flight.operational === 'landed' &&
+    minutes === null && estimated !== null &&
+    estimated > 30
+      ? estimated >= 180 ? 'severe' : 'delayed'
+      : baseCardTone;
   const earlyMinutes=early?Math.round((Date.parse(snapshot!.scheduled_arrival!)-Date.parse(snapshot!.actual_arrival!))/60000):0;
   const approximate=flight.departure_source==='approximate_historical';
   const delayLabel=flight.operational==='cancelled'||flight.operational==='diverted'?null:flight.operational==='landed'&&earlyMinutes>0&&(minutes===null||minutes===0)?`提早抵達 ${duration(earlyMinutes)}`:departureKnown&&minutes!==null?(minutes<=30?(minutes===0?'準時':`準時 · 晚出發${approximate?'約 ':' '}${duration(minutes)}`):`${minutes>=180?'嚴重延誤':'延誤'}${approximate?'約 ':' '}${duration(minutes)}`):estimated!==null?(estimated===0?'預估準時':estimated<=30?`預估準時 · 晚出發 ${duration(estimated)}`:`預估延誤 ${duration(estimated)}`):'延誤待確認';
