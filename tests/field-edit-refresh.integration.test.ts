@@ -57,4 +57,35 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')('field edits and FlightAware refre
   expect(outbound).toBe(before);
   expect(await db.prepare('SELECT next_check_at,monitoring_state FROM tracking_jobs WHERE flight_id=?').bind(done).first()).toEqual({next_check_at:null,monitoring_state:'complete'});
  });
+
+ it('arrival-only historical flights share the same inferred result',async()=>{
+  const owner='abababab-abab-4bab-8bab-abababababab',id=crypto.randomUUID(),historicalDate='2025-08-22';
+  const snapshot={airline:'LA',origin:'SCL',destination:'GRU',operational:'unknown',departure_delay:null,arrival_delay:null,scheduled_departure:historicalDate+'T08:15:00-04:00',scheduled_arrival:historicalDate+'T13:10:00-03:00',estimated_arrival:historicalDate+'T12:38:00-03:00'};
+  await db.prepare("INSERT INTO users VALUES (?,?,'Other','owner',0)").bind(owner,'arrival-only@example.test').run();
+  await db.prepare("INSERT INTO user_profiles (user_id,display_name,avatar,leaderboard,share_history) VALUES (?,'Arrival Only','',1,1)").bind(owner).run();
+  await db.prepare("INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id) VALUES (?,'LA754',?,'','','','unknown',NULL,NULL,'private','now','now',?)").bind(id,historicalDate,owner).run();
+  await db.prepare('INSERT INTO historical_provider_snapshots VALUES (?,?,?,?)').bind(id,JSON.stringify(snapshot),now,now+86400000).run();
+  const shared=(path:string,approved=true)=>worker.fetch(new Request('http://localhost'+path,{headers:{Cookie:'dq_session='+token}}) as never,{...env,AERODATABOX_SHARED_APPROVED:approved?'true':'false'});
+  const history=async(approved=true)=>(await (await shared('/api/friends/'+owner+'/history',approved)).json() as {flights:Record<string,unknown>[]}).flights;
+  const board=async()=>(await (await shared('/api/leaderboard?year=2025')).json() as {entries:Record<string,unknown>[]}).entries.find(x=>x.id===owner);
+  try{
+   expect(await history(false)).toHaveLength(0);
+   expect((await history())[0]).toMatchObject({operational:'landed',completion_estimated:true,departure_delay:0,departure_source:'estimated'});
+   expect(await board()).toMatchObject({completed:1,waiting:0,delayed:0});
+   expect(JSON.stringify(await history())).not.toContain('private');
+   expect(JSON.stringify(await history())).not.toContain('delay_snapshot');
+   await db.prepare("UPDATE historical_provider_snapshots SET payload=? WHERE flight_id=?").bind(JSON.stringify({...snapshot,estimated_arrival:historicalDate+'T14:05:00-03:00'}),id).run();
+   expect((await history())[0]).toMatchObject({departure_delay:55,departure_source:'estimated'});
+   expect(await board()).toMatchObject({completed:1,waiting:55,delayed:1});
+   await db.prepare("INSERT INTO flight_field_overrides VALUES (?,'operational','manual',json_quote('cancelled'))").bind(id).run();
+   expect(await history()).toHaveLength(0);
+   expect(await board()).toMatchObject({completed:0,waiting:0,delayed:0});
+  }finally{
+   await db.prepare('DELETE FROM flight_field_overrides WHERE flight_id=?').bind(id).run();
+   await db.prepare('DELETE FROM historical_provider_snapshots WHERE flight_id=?').bind(id).run();
+   await db.prepare('DELETE FROM flights WHERE id=?').bind(id).run();
+   await db.prepare('DELETE FROM user_profiles WHERE user_id=?').bind(owner).run();
+   await db.prepare('DELETE FROM users WHERE id=?').bind(owner).run();
+  }
+ });
 });

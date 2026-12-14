@@ -19,6 +19,7 @@ type FlightCardRecord = {
   departure_delay: number | null;
   departure_source?: DepartureSource|null;
   arrival_confirmed?:boolean;
+  completion_estimated?:boolean;
   early_arrival_minutes?:number;
   retained_departure_estimate?:number|null;retained_departure_is_estimated?:boolean;
   development_seed?: string | null;
@@ -40,7 +41,7 @@ export function FlightCard({
   airports: Record<string, AirportInfo>;
   children?: ReactNode;
 }) {
-  const resolved=diaryDeparture(input.departure_delay,input.tracking?.snapshot,!!input.field_overrides?.departure_delay,input.departure_source??undefined,input.retained_departure_estimate,input.field_overrides?.actual_departure?.kind==='cleared',input.retained_departure_is_estimated!==false);
+  const resolved=diaryDeparture(input.departure_delay,input.tracking?.snapshot,!!input.field_overrides?.departure_delay,input.departure_source??undefined,input.retained_departure_estimate,input.field_overrides?.actual_departure?.kind==='cleared',input.retained_departure_is_estimated!==false,input.field_overrides?.actual_arrival?.kind==='cleared');
   const flight=['landed','departed','in_flight'].includes(input.operational??'')?{...input,departure_delay:resolved.minutes,departure_source:resolved.source}:input;
   const status = flightStatus(flight), pastUnconfirmed=isPastUnconfirmed(flight);
   const snapshot=flight.tracking?.snapshot;
@@ -93,9 +94,10 @@ export function FlightCard({
         {flight.provenance === 'aerodatabox' && <AeroDataBoxAttribution />}
       </div>
       <div className="flight-card-status">
-        <span className={`badge operational-${(hint||pastUnconfirmed)?'unknown':flight.operational==='landed'&&(flight.arrival_confirmed||flight.tracking?.snapshot?.actual_arrival)?'arrived':flight.operational||'unknown'}`}>{hint??(flight.operational==='landed'&&flight.arrival_confirmed?'已抵達':operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date))}</span>
+        <span className={`badge operational-${(hint||pastUnconfirmed)?'unknown':flight.operational==='landed'&&(flight.arrival_confirmed||flight.tracking?.snapshot?.actual_arrival)?'arrived':flight.operational||'unknown'}`}>{flight.completion_estimated?'已完成（推定）':hint??(flight.operational==='landed'&&flight.arrival_confirmed?'已抵達':operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date))}</span>
         {delayLabel && <span className={`badge ${delayClass}`}>{delayLabel}</span>}
         {caption && <p className="flight-reaction-caption">{caption}</p>}
+        {flight.completion_estimated && <small>依歷史航班時間推定，非確認抵達紀錄。</small>}
         <Reaction kind={reaction} />
       </div>
       {children && <div className="flight-card-extra">{children}</div>}

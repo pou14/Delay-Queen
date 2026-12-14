@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {diaryDeparture} from '../src/smart-flight';
+import {diaryDeparture,calculateFlightTimes,historicalCompletion} from '../src/smart-flight';
 import {withLiveSnapshot,stats,type Flight} from '../src/model';
 const snapshot={airline:'AA',origin:'MIA',destination:'SCL',operational:'in_flight',departure_delay:null,arrival_delay:null,scheduled_departure:'2026-08-21T02:50:00Z',estimated_departure:'2026-08-21T03:25:00Z',scheduled_arrival:'2026-08-21T11:05:00Z'};
 it('counts a 35-minute historical estimate without changing actual arrival or raw input',()=>{
@@ -17,4 +17,30 @@ it('respects manual zero, explicit clearing, actual times, unknowns and retained
  expect(diaryDeparture(null,{}).minutes).toBeNull();
  expect(diaryDeparture(null,null,false,undefined,35)).toEqual({minutes:35,source:'estimated'});
  expect(diaryDeparture(35,null,false,'estimated')).toEqual({minutes:35,source:'estimated'});
+});
+
+const arrivalOnly={airline:'LA',origin:'SCL',destination:'GRU',operational:'unknown',departure_delay:null,arrival_delay:null,scheduled_departure:'2026-08-22T08:15:00-04:00',scheduled_arrival:'2026-08-22T13:10:00-03:00',estimated_arrival:'2026-08-22T12:38:00-03:00'};
+const afterTrip=Date.parse('2026-12-14T17:00:00Z');
+it('estimates LA754 from arrival without inventing actual timestamps',()=>{
+ expect(diaryDeparture(null,arrivalOnly)).toEqual({minutes:0,source:'estimated'});
+ expect(calculateFlightTimes(arrivalOnly).calculatedDeparture).toBe('2026-08-22T11:43:00.000Z');
+ expect(diaryDeparture(null,{...arrivalOnly,estimated_arrival:'2026-08-22T14:05:00-03:00'})).toEqual({minutes:55,source:'estimated'});
+ expect(diaryDeparture(null,{...arrivalOnly,actual_departure:'2026-08-22T09:00:00-04:00'})).toEqual({minutes:45});
+ expect(diaryDeparture(null,arrivalOnly,true).minutes).toBeNull();
+ expect(diaryDeparture(null,{...arrivalOnly,estimated_arrival:null}).minutes).toBeNull();
+ expect(diaryDeparture(null,{...arrivalOnly,operational:'cancelled'}).minutes).toBeNull();
+ expect(diaryDeparture(null,arrivalOnly,false,undefined,25).minutes).toBe(25);
+});
+it('counts a presumed historical trip consistently without modifying the original',()=>{
+ const raw:Flight={id:'la754',number:'LA754',date:'2026-08-22',airline:'LA',origin:'SCL',destination:'GRU',operational:'unknown',departure_delay:null,arrival_delay:null,notes:'',field_overrides:{},tracking:{source:'aerodatabox',state:'historical',last_checked_at:0,snapshot:arrivalOnly}};
+ const view=withLiveSnapshot(raw,afterTrip);
+ expect(view).toMatchObject({operational:'landed',completion_estimated:true,departure_delay:0,departure_source:'estimated',arrival_delay:null});
+ expect(stats([view])).toMatchObject({done:1,onTime:1,delayed:0,total:0});
+ expect(raw.operational).toBe('unknown');expect(raw.departure_delay).toBeNull();
+ expect(historicalCompletion(arrivalOnly,'unknown',afterTrip)).toBe(true);
+ expect(historicalCompletion(arrivalOnly,'unknown',Date.parse('2026-08-22T16:00:00Z'))).toBe(false);
+ expect(historicalCompletion(arrivalOnly,'cancelled',afterTrip)).toBe(false);
+ expect(historicalCompletion(arrivalOnly,'unknown',afterTrip,true)).toBe(false);
+ expect(historicalCompletion({...arrivalOnly,estimated_arrival:arrivalOnly.scheduled_arrival},'unknown',afterTrip)).toBe(false);
+ expect(withLiveSnapshot({...raw,tracking:{...raw.tracking!,source:'flightaware'}},afterTrip).operational).toBe('unknown');
 });

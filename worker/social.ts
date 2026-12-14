@@ -2,21 +2,22 @@ import type {Env, User} from './auth';
 import {json} from './auth';
 import {sharedAllowed} from './tracking';
 import {overrideTableExists} from './field-overrides';
-import {diaryDeparture,type TimingInput,type DepartureSource} from '../src/smart-flight';
+import {diaryDeparture,historicalCompletion,type TimingInput,type DepartureSource} from '../src/smart-flight';
 import {estimateTableExists} from './retained-delay';
 
 type Profile = {user_id: string; display_name: string; avatar: string; leaderboard: number; share_history: number};
 type Entry = {owner_id: string; number: string; date: string; airline: string; origin: string; destination: string; operational: string; departure_delay: number | null};
-type DelayRow = {departure_delay:number|null; departure_source?:DepartureSource|null; delay_snapshot?:string|null; departure_override?:number; actual_cleared?:number; arrival_cleared?:number; retained_estimate?:number|null; retained_is_estimated?:number|null};
+type DelayRow = {operational:string;historical_record?:number;operational_override?:number;departure_delay:number|null; departure_source?:DepartureSource|null; delay_snapshot?:string|null; departure_override?:number; actual_cleared?:number; arrival_cleared?:number; retained_estimate?:number|null; retained_is_estimated?:number|null};
 type LeaderboardFlight = {owner_id: string} & DelayRow;
 function resolveShared<T extends DelayRow>(row:T){
- const {delay_snapshot,departure_override,actual_cleared,arrival_cleared,retained_estimate,retained_is_estimated,...publicRow}=row;
+ const {delay_snapshot,departure_override,actual_cleared,arrival_cleared,retained_estimate,retained_is_estimated,historical_record,operational_override,...publicRow}=row;
  let snapshot:TimingInput|null=null;
  try{snapshot=delay_snapshot?JSON.parse(delay_snapshot):null}catch{/* No usable snapshot. */}
- const resolved=diaryDeparture(row.departure_delay,snapshot,!!departure_override,row.departure_source??undefined,retained_estimate,!!actual_cleared,retained_is_estimated!==0);
+ const resolved=diaryDeparture(row.departure_delay,snapshot,!!departure_override,row.departure_source??undefined,retained_estimate,!!actual_cleared,retained_is_estimated!==0,!!arrival_cleared);
+ const presumed=!!historical_record&&historicalCompletion(snapshot,row.operational,Date.now(),!!operational_override,!!arrival_cleared);
  const actual=arrival_cleared?null:snapshot?.actual_arrival,scheduled=snapshot?.scheduled_arrival;
  const early=actual&&scheduled?Math.round((Date.parse(scheduled)-Date.parse(actual))/60000):0;
- return {...publicRow,departure_delay:resolved.minutes,departure_source:resolved.source??null,arrival_confirmed:!!actual,early_arrival_minutes:Number.isFinite(early)?Math.max(0,early):0};
+ return {...publicRow,operational:presumed?'landed':row.operational,completion_estimated:presumed,departure_delay:resolved.minutes,departure_source:resolved.source??null,arrival_confirmed:!!actual,early_arrival_minutes:Number.isFinite(early)?Math.max(0,early):0};
 }
 async function sharedDelaySql(env:Env,hasOverrides:boolean){
  const liveJoin=sharedAllowed(env)?"LEFT JOIN tracking_jobs live ON live.flight_id=f.id AND live.owner_id=f.owner_id AND live.provider='flightaware' AND live.snapshot_expires_at>unixepoch()*1000":"LEFT JOIN tracking_jobs live ON live.flight_id=f.id AND 1=0";
@@ -25,7 +26,7 @@ async function sharedDelaySql(env:Env,hasOverrides:boolean){
  const has=(field:string)=>hasOverrides?`EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='${field}')`:'0';
  const cleared=hasOverrides?"EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='actual_departure' AND o.kind='cleared')":'0';
  const arrivalCleared=hasOverrides?"EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='actual_arrival' AND o.kind='cleared')":'0';
- const fields=`COALESCE(h.payload,live.snapshot) AS delay_snapshot,${has('departure_delay')} AS departure_override,${cleared} AS actual_cleared,${arrivalCleared} AS arrival_cleared,${retained?'de.minutes':'NULL'} AS retained_estimate,${retained?'de.estimated':'NULL'} AS retained_is_estimated`;
+ const fields=`(h.flight_id IS NOT NULL) AS historical_record,${has('operational')} AS operational_override,COALESCE(h.payload,live.snapshot) AS delay_snapshot,${has('departure_delay')} AS departure_override,${cleared} AS actual_cleared,${arrivalCleared} AS arrival_cleared,${retained?'de.minutes':'NULL'} AS retained_estimate,${retained?'de.estimated':'NULL'} AS retained_is_estimated`;
  return {join:liveJoin+' '+retainedJoin,fields};
 }
 
@@ -95,14 +96,14 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
           ) ELSE ${fallback} END`
         : fallback;
     };
-    const rows = await env.DB.prepare(`SELECT f.owner_id,${effective('departure_delay')} AS departure_delay,${delaySql.fields} FROM flights f JOIN user_profiles p ON p.user_id=f.owner_id LEFT JOIN flight_provenance fp ON fp.flight_id=f.id ${historicalJoin} ${delaySql.join} WHERE p.leaderboard=1 AND f.development_seed IS NULL AND f.date<=date('now') AND ${effective('operational')}='landed' AND (fp.source IS NULL OR (fp.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?)`)
+    const rows = await env.DB.prepare(`SELECT f.owner_id,${effective('operational')} AS operational,${effective('departure_delay')} AS departure_delay,${delaySql.fields} FROM flights f JOIN user_profiles p ON p.user_id=f.owner_id LEFT JOIN flight_provenance fp ON fp.flight_id=f.id ${historicalJoin} ${delaySql.join} WHERE p.leaderboard=1 AND f.development_seed IS NULL AND f.date<=date('now') AND (${effective('operational')}='landed' OR h.flight_id IS NOT NULL) AND (fp.source IS NULL OR (fp.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?)`)
       .bind(sharedAllowed(env) ? 1 : 0, year, year).all<LeaderboardFlight>();
     const previewOwnerId = isLocalDevelopmentRequest(request, env) ? user.id : '';
     const previewFlight = previewOwnerId
       ? await env.DB.prepare("SELECT 1 FROM flights WHERE owner_id=? AND development_seed IS NOT NULL AND operational='landed' AND date<=date('now') LIMIT 1").bind(previewOwnerId).first()
       : null;
     const entries = profiles.results.map(profile => {
-      const flights = rows.results.filter(flight => flight.owner_id === profile.user_id).map(resolveShared);
+      const flights = rows.results.filter(flight => flight.owner_id === profile.user_id).map(resolveShared).filter(flight=>flight.operational==='landed');
       const completed = flights.length;
       const waiting = flights.reduce((sum, flight) => sum + (flight.departure_delay ?? 0), 0);
       const delayed = flights.filter(flight => flight.departure_delay !== null && flight.departure_delay > 30).length;
@@ -173,14 +174,14 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
       AND json_extract(h.payload,'$.departure_delay') IS NOT NULL
       ${hasOverrides ? "AND NOT EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='departure_delay')" : ""}
       THEN 'approximate_historical' ELSE NULL END AS departure_source,
-    ${effective('airline')} AS airline,${effective('origin')} AS origin,${effective('destination')} AS destination,${effective('operational')} AS operational,${effective('departure_delay')} AS departure_delay,${delaySql.fields}${developmentColumn} FROM flights f LEFT JOIN flight_provenance p ON p.flight_id=f.id ${historicalJoin} ${delaySql.join} WHERE f.owner_id=? ${developmentFilter} AND f.date<=date('now') AND ${effective('operational')}='landed' AND (p.source IS NULL OR (p.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?) ORDER BY f.date DESC,f.id DESC`)
+    ${effective('airline')} AS airline,${effective('origin')} AS origin,${effective('destination')} AS destination,${effective('operational')} AS operational,${effective('departure_delay')} AS departure_delay,${delaySql.fields}${developmentColumn} FROM flights f LEFT JOIN flight_provenance p ON p.flight_id=f.id ${historicalJoin} ${delaySql.join} WHERE f.owner_id=? ${developmentFilter} AND f.date<=date('now') AND (${effective('operational')}='landed' OR h.flight_id IS NOT NULL) AND (p.source IS NULL OR (p.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?) ORDER BY f.date DESC,f.id DESC`)
       .bind(id, sharedAllowed(env) ? 1 : 0, year, year).all<Omit<Entry, 'owner_id'> & DelayRow & {development_seed?: string | null}>();
     return json({
       name: row.display_name,
       year,
       development_preview: developmentPreview,
       can_preview_development: hasDevelopmentFlights,
-      flights: flights.results.map(resolveShared),
+      flights: flights.results.map(resolveShared).filter(flight=>flight.operational==='landed'),
     });
   }
 

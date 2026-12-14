@@ -1,6 +1,7 @@
 // Calculated times are display-only. Departure estimates may count in diary statistics,
 // but never become actual timestamps or manual corrections.
 export type TimingInput = {
+ operational?:string;
  scheduled_departure?: string|null;
  scheduled_arrival?: string|null;
  estimated_departure?: string|null;
@@ -30,10 +31,46 @@ const shift=(s:string|null|undefined,n:number|null):string|null=>{
  const t=stamp(s);if(t===null||n===null)return null;
  const d=new Date(t+n*minute);return Number.isFinite(d.getTime())?d.toISOString():null;
 };
+// A reverse estimate assumes the scheduled block duration did not change.
+// It is never evidence of an actual departure, nor is an ETA an actual arrival.
+export function arrivalDepartureShift(s:TimingInput,actualArrivalCleared=false):number|null {
+ if(['cancelled','diverted'].includes(s.operational??''))return null;
+ const candidates=[
+  actualArrivalCleared?null:difference(s.actual_arrival,s.scheduled_arrival),
+  actualArrivalCleared?null:numeric(s.arrival_delay),
+  difference(s.estimated_arrival,s.scheduled_arrival),
+  numeric(s.estimated_arrival_delay),
+  difference(s.arrival_movement?.runway_utc,s.scheduled_arrival)
+ ];
+ return candidates.find(n=>n!==null&&Math.abs(n)<=100000)??null;
+}
+
+// Only saved historical records may use the diary's presumed-completion rule.
+// An unchanged schedule alone is not sufficient. An owner override always wins.
+export function historicalCompletion(s:TimingInput|null|undefined,status:string|undefined,now:number,overridePresent=false,actualArrivalCleared=false):boolean {
+ if(!s||overridePresent||['landed','cancelled','diverted'].includes(status??'')||['cancelled','diverted'].includes(s.operational??''))return false;
+ const start=stamp(s.scheduled_departure),end=stamp(s.scheduled_arrival);
+ if(start===null||end===null||end<=start)return false;
+ const actual=actualArrivalCleared?null:stamp(s.actual_arrival);
+ if(actual!==null&&actual>start&&actual<=now)return true;
+ const landing=stamp(s.arrival_movement?.runway_utc),quality=s.arrival_movement?.quality??[];
+ if(landing!==null&&landing>start&&landing<=now&&quality.includes('Live')&&!quality.includes('Approximate'))return true;
+ const departure=stamp(s.actual_departure)??stamp(s.departure_movement?.runway_utc);
+ const revised=stamp(s.estimated_arrival);
+ // Revised arrival information is a weak indication of travel; require a
+ // historical grace period and an explicit revision or departure evidence.
+ const departureEvidence=departure!==null&&departure<=now;
+ const revisedEvidence=revised!==null&&revised!==end;
+ const timing=actualArrivalCleared?{...s,actual_arrival:null,arrival_delay:null}:s;
+ const expected=stamp(calculateFlightTimes(timing).expectedArrival);
+ return (departureEvidence||revisedEvidence)&&expected!==null&&expected>start&&
+  (!departureEvidence||expected>departure!)&&now>=expected+arrivalGrace&&now>=end+arrivalGrace;
+}
+
 export function calculateFlightTimes(s:TimingInput, recordedDepartureDelay?:number|null, recordedArrivalDelay?:number|null){
  // A known diary delay takes priority over provider estimates. Actual gate time
  // is otherwise preferred; runway time is only a rough reference, never gate time.
- const departureShift=numeric(recordedDepartureDelay)??difference(s.actual_departure,s.scheduled_departure)??numeric(s.departure_delay)??difference(s.estimated_departure,s.scheduled_departure)??numeric(s.estimated_departure_delay)??difference(s.departure_movement?.runway_utc,s.scheduled_departure);
+ const departureShift=numeric(recordedDepartureDelay)??difference(s.actual_departure,s.scheduled_departure)??numeric(s.departure_delay)??difference(s.estimated_departure,s.scheduled_departure)??numeric(s.estimated_departure_delay)??difference(s.departure_movement?.runway_utc,s.scheduled_departure)??arrivalDepartureShift(s);
  const arrivalShift=numeric(recordedArrivalDelay)??numeric(s.arrival_delay)??numeric(s.estimated_arrival_delay)??departureShift;
  const calculatedDeparture=!valid(s.actual_departure)&&!valid(s.estimated_departure)?shift(s.scheduled_departure,departureShift):null;
  const calculatedArrival=!valid(s.actual_arrival)&&!valid(s.estimated_arrival)?shift(s.scheduled_arrival,arrivalShift):null;
@@ -60,7 +97,8 @@ export function diaryDeparture(
   recordedSource?: DepartureSource,
   retainedEstimate?: number|null,
   actualCleared = false,
-  retainedIsEstimated = true
+  retainedIsEstimated = true,
+  actualArrivalCleared = false
 ): {minutes:number|null; source?:DepartureSource} {
   const bounded = (n: number|null|undefined) => typeof n==='number' && Number.isFinite(n) && Math.abs(n)<=100000 ? Math.max(0,Math.round(n)) : null;
   if(overridePresent) return {minutes:bounded(recorded),source:recorded==null?undefined:'manual'};
@@ -72,6 +110,9 @@ export function diaryDeparture(
     if(retained!==null&&!retainedIsEstimated)return {minutes:retained};
     const estimate=bounded(difference(snapshot.estimated_departure,snapshot.scheduled_departure)??numeric(snapshot.estimated_departure_delay)??difference(snapshot.departure_movement?.runway_utc,snapshot.scheduled_departure));
     if(estimate!==null) return {minutes:estimate,source:'estimated'};
+    // Do not replace an older retained departure estimate with an arrival-only inference.
+    const reverse=retained===null?bounded(arrivalDepartureShift(snapshot,actualArrivalCleared)):null;
+    if(reverse!==null) return {minutes:reverse,source:'estimated'};
   }
   return retained===null?{minutes:null}:{minutes:retained,source:retainedIsEstimated?'estimated':undefined};
 }
