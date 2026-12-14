@@ -35,10 +35,10 @@ export function FlightCard({
   children?: ReactNode;
 }) {
   const status = flightStatus(flight), pastUnconfirmed=isPastUnconfirmed(flight);
-  const caption = delayReaction(flight);
+  const caption = pastUnconfirmed?'資料來源尚未確認最終航班狀態':delayReaction(flight);
   const snapshot=flight.tracking?.snapshot;
   const early=flight.operational==='landed'&&snapshot?.actual_arrival&&snapshot.scheduled_arrival&&Date.parse(snapshot.actual_arrival)<Date.parse(snapshot.scheduled_arrival);
-  const cardTone=flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(flight.departure_delay!==null&&flight.departure_delay>=180?'severe':flight.departure_delay!==null&&flight.departure_delay>30?'delayed':early?'early':flight.departure_delay===null?'landed':'ontime'):flight.operational==='scheduled'&&!pastUnconfirmed?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
+  const cardTone=pastUnconfirmed?'unknown':flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(flight.departure_delay!==null&&flight.departure_delay>=180?'severe':flight.departure_delay!==null&&flight.departure_delay>30?'delayed':early?'early':flight.departure_delay===null?'landed':'ontime'):flight.operational==='scheduled'&&!pastUnconfirmed?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
   const minutes=flight.departure_delay;
   const estimated=flight.operational==='scheduled'&&!pastUnconfirmed?snapshot?.estimated_departure_delay:null;
   const earlyMinutes=early?Math.round((Date.parse(snapshot!.scheduled_arrival!)-Date.parse(snapshot!.actual_arrival!))/60000):0;

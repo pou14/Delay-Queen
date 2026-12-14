@@ -31,3 +31,37 @@ describe('Traditional Chinese flight labels', () => {
     expect(localizeTrackingState('awaiting')).toBe('待確認');
   });
 });
+
+describe('Historical flight status', () => {
+  it('handles stale airborne statuses', () => {
+    for (const operational of ['departed', 'in_flight']) {
+      const flight = {
+        operational,
+        date: '2026-08-20',
+        departure_delay: null
+      };
+
+      expect(flightStatus(flight)).toBe('待確認');
+      expect(flightStatusClass(flight)).toBe('unknown');
+      expect(matchesHistoryFilter(flight, 'Unknown')).toBe(true);
+    }
+  });
+
+  it('preserves recent airborne statuses', () => {
+    const date = new Date().toLocaleDateString('en-CA');
+
+    expect(flightStatus({
+      operational: 'in_flight',
+      date,
+      departure_delay: null
+    })).toBe('飛行中');
+  });
+
+  it('preserves completed historical flights', () => {
+    expect(flightStatus({
+      operational: 'landed',
+      date: '2026-08-20',
+      departure_delay: 35
+    })).toBe('延誤');
+  });
+});

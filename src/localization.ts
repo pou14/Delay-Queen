@@ -92,7 +92,17 @@ export function localizeCountry(country: string | undefined): string {
   return value;
 }
 
-export function isPastUnconfirmed(flight:{date?:string;operational?:string},today=new Date().toLocaleDateString('en-CA')):boolean {return flight.operational==='scheduled'&&!!flight.date&&flight.date<today}
+export function isPastUnconfirmed(flight:{date?:string;operational?:string},today=new Date().toLocaleDateString('en-CA')):boolean {
+  if (!flight.date || flight.date >= today) return false;
+  if (flight.operational === 'scheduled') return true;
+
+  if (['departed', 'in_flight'].includes(flight.operational ?? '')) {
+    const elapsed = Date.parse(today) - Date.parse(flight.date);
+    return Number.isFinite(elapsed) && elapsed >= 3 * 86400000;
+  }
+
+  return false;
+}
 
 export function flightStatus(flight: Pick<FlightRecord, 'operational' | 'departure_delay'> & {date?:string}): string {
   if(isPastUnconfirmed(flight))return '待確認';
