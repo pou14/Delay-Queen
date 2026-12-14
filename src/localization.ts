@@ -92,7 +92,10 @@ export function localizeCountry(country: string | undefined): string {
   return value;
 }
 
-export function flightStatus(flight: Pick<FlightRecord, 'operational' | 'departure_delay'>): string {
+export function isPastUnconfirmed(flight:{date?:string;operational?:string},today=new Date().toLocaleDateString('en-CA')):boolean {return flight.operational==='scheduled'&&!!flight.date&&flight.date<today}
+
+export function flightStatus(flight: Pick<FlightRecord, 'operational' | 'departure_delay'> & {date?:string}): string {
+  if(isPastUnconfirmed(flight))return '待確認';
   switch (flight.operational) {
     case 'cancelled':
       return '取消';
@@ -105,13 +108,13 @@ export function flightStatus(flight: Pick<FlightRecord, 'operational' | 'departu
       return '飛行中';
     case 'landed':
       if (flight.departure_delay === null) return '待確認';
-      return flight.departure_delay >= 15 ? '延誤' : '準時';
+      return flight.departure_delay > 30 ? '延誤' : '準時';
     default:
       return '待確認';
   }
 }
 
-export function flightStatusClass(flight: Pick<FlightRecord, 'operational' | 'departure_delay'>): string {
+export function flightStatusClass(flight: Pick<FlightRecord, 'operational' | 'departure_delay'> & {date?:string}): string {
   switch (flightStatus(flight)) {
     case '延誤':
       return 'delayed';
@@ -145,7 +148,8 @@ export function localizeServiceMessage(message: string): string {
   const known: Record<string, string> = {
     'This future flight is not yet available for lookup.': '太早了啦！這班還沒開放查詢。可以先儲存，等出發日期接近再確認航班資訊。',
     'Override unavailable or provider data expired. Refresh before resetting.': '手動設定不存在，或航班服務資料已過期；請更新航班狀態後再試。',
-    'Historical flight data expired. Reopen the flight before editing.': '歷史航班暫存資料已過期，請重新開啟航班後再編輯。',
+    'Saved historical flight identity cannot be changed. Delete the flight and add a new one.': '已儲存歷史航班的編號與日期無法變更；請刪除此航班後重新新增。',
+    'Historical flight data changed. Reopen the flight before editing.': '歷史航班資料已變更，請重新開啟航班後再編輯。',
     'Provider data is unavailable or expired. Refresh before resetting.': '航班服務資料不存在或已過期，請先更新航班狀態再試。',
     'Override unavailable.': '目前沒有可恢復的手動修正。',
     'Lookup unavailable.': '目前無法查詢航班，請稍後再試或手動輸入。',

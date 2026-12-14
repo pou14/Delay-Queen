@@ -66,7 +66,7 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
       const flights = rows.results.filter(flight => flight.owner_id === profile.user_id);
       const completed = flights.length;
       const waiting = flights.reduce((sum, flight) => sum + (flight.departure_delay ?? 0), 0);
-      const delayed = flights.filter(flight => flight.departure_delay !== null && flight.departure_delay >= 15).length;
+      const delayed = flights.filter(flight => flight.departure_delay !== null && flight.departure_delay > 30).length;
       return {
         id: profile.user_id,
         name: profile.display_name || 'Traveler',

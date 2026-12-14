@@ -3,9 +3,9 @@ import {flightStatus, flightStatusClass, localizeCity, localizeCountry, localize
 
 describe('Traditional Chinese flight labels', () => {
   it('localizes flight statuses without changing operational values', () => {
-    expect(flightStatus({operational: 'landed', departure_delay: 15, date: '2025-01-01'})).toBe('延誤');
+    expect(flightStatus({operational: 'landed', departure_delay: 31, date: '2025-01-01'})).toBe('延誤');
     expect(flightStatus({operational: 'landed', departure_delay: 14, date: '2025-01-01'})).toBe('準時');
-    expect(flightStatus({operational: 'scheduled', departure_delay: null, date: '2025-01-01'})).toBe('待出發');
+    expect(flightStatus({operational: 'scheduled', departure_delay: null, date: '2099-01-01'})).toBe('待出發');
     expect(flightStatus({operational: 'diverted', departure_delay: null, date: '2025-01-01'})).toBe('轉降');
     expect(flightStatusClass({operational: 'cancelled', departure_delay: null, date: '2025-01-01'})).toBe('cancelled');
   });

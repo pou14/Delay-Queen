@@ -1,7 +1,7 @@
 import {airlineIdentity} from './airlines';
 import type {ReactNode} from 'react';
 import type {AirportInfo} from './model';
-import {flightStatus, localizeCity, localizeCountry} from './localization';
+import {flightStatus, isPastUnconfirmed, localizeCity, localizeCountry} from './localization';
 import {Reaction} from './Reaction';
 import {operationalStatus} from './FlightTimes';
 import {delayReaction} from './flight-reactions';
@@ -34,17 +34,17 @@ export function FlightCard({
   airports: Record<string, AirportInfo>;
   children?: ReactNode;
 }) {
-  const status = flightStatus(flight);
+  const status = flightStatus(flight), pastUnconfirmed=isPastUnconfirmed(flight);
   const caption = delayReaction(flight);
   const snapshot=flight.tracking?.snapshot;
   const early=flight.operational==='landed'&&snapshot?.actual_arrival&&snapshot.scheduled_arrival&&Date.parse(snapshot.actual_arrival)<Date.parse(snapshot.scheduled_arrival);
-  const cardTone=flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(flight.departure_delay!==null&&flight.departure_delay>=180?'severe':flight.departure_delay!==null&&flight.departure_delay>=15?'delayed':early?'early':flight.departure_delay===null?'landed':'ontime'):flight.operational==='scheduled'?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
+  const cardTone=flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(flight.departure_delay!==null&&flight.departure_delay>=180?'severe':flight.departure_delay!==null&&flight.departure_delay>30?'delayed':early?'early':flight.departure_delay===null?'landed':'ontime'):flight.operational==='scheduled'&&!pastUnconfirmed?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
   const minutes=flight.departure_delay;
-  const estimated=flight.operational==='scheduled'?snapshot?.estimated_departure_delay:null;
+  const estimated=flight.operational==='scheduled'&&!pastUnconfirmed?snapshot?.estimated_departure_delay:null;
   const earlyMinutes=early?Math.round((Date.parse(snapshot!.scheduled_arrival!)-Date.parse(snapshot!.actual_arrival!))/60000):0;
   const approximate=flight.departure_source==='approximate_historical';
-  const delayLabel=flight.operational==='cancelled'||flight.operational==='diverted'?null:flight.operational==='landed'&&earlyMinutes>0&&(minutes===null||minutes===0)?`提早抵達 ${duration(earlyMinutes)}`:flight.operational==='landed'&&minutes!==null?(minutes===0?'準時':`${minutes>=180?'嚴重延誤':'延誤'}${approximate?'約 ':' '}${duration(minutes)}`):estimated!==null&&estimated!==undefined&&estimated>0?`預估延誤 ${duration(estimated)}`:'延誤待確認';
-  const delayClass=earlyMinutes>0&&(minutes===null||minutes===0)?'early':flight.operational==='landed'&&minutes!==null?(minutes>=180?'severe':minutes>0?'delayed':'ontime'):estimated? 'delayed':'unknown';
+  const delayLabel=flight.operational==='cancelled'||flight.operational==='diverted'?null:flight.operational==='landed'&&earlyMinutes>0&&(minutes===null||minutes===0)?`提早抵達 ${duration(earlyMinutes)}`:flight.operational==='landed'&&minutes!==null?(minutes<=30?(minutes===0?'準時':`準時 · 晚出發${approximate?'約 ':' '}${duration(minutes)}`):`${minutes>=180?'嚴重延誤':'延誤'}${approximate?'約 ':' '}${duration(minutes)}`):estimated!==null&&estimated!==undefined&&estimated>0?(estimated<=30?`預估準時 · 晚出發 ${duration(estimated)}`:`預估延誤 ${duration(estimated)}`):'延誤待確認';
+  const delayClass=earlyMinutes>0&&(minutes===null||minutes===0)?'early':flight.operational==='landed'&&minutes!==null?(minutes>=180?'severe':minutes>30?'delayed':'ontime'):estimated?(estimated>30?'delayed':'ontime'):'unknown';
   const reaction = status === '延誤' ? 'cry' : status === '準時' ? 'cheer' : 'awkward';
 
   return (
@@ -74,7 +74,7 @@ export function FlightCard({
         {flight.provenance === 'aerodatabox' && <AeroDataBoxAttribution />}
       </div>
       <div className="flight-card-status">
-        <span className={`badge operational-${flight.operational==='landed'&&flight.tracking?.snapshot?.actual_arrival?'arrived':flight.operational||'unknown'}`}>{operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival)}</span>
+        <span className={`badge operational-${pastUnconfirmed?'unknown':flight.operational==='landed'&&flight.tracking?.snapshot?.actual_arrival?'arrived':flight.operational||'unknown'}`}>{operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date)}</span>
         {delayLabel && <span className={`badge ${delayClass}`}>{delayLabel}</span>}
         {caption && <p className="flight-reaction-caption">{caption}</p>}
         <Reaction kind={reaction} />

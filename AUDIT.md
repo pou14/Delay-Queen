@@ -1,5 +1,7 @@
 # 抵累Queen V5 audit — December 2026
 
+**Current retention update:** The administrator reports AeroDataBox permission to retain saved historical snapshots indefinitely. The later permission supersedes the earlier six-day retention assumptions recorded below; it does not expand sharing, exports, image reports, retained achievement state, or backup authorization. Provider activation remains separately gated.
+
 This is a local source review, not a penetration test, deployment, provider verification, or guarantee of production security. One explicitly authorized AeroDataBox lookup is documented below; no additional live request was made for this review. The approved V5 design and existing database records remain the baseline.
 
 ## Post-audit hardening — December 2026

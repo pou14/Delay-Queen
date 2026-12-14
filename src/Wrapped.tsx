@@ -22,7 +22,7 @@ const outcomes = ['延誤', '準時', '取消', '待出發', '飛行中', '轉�
 export function annualReport(flights: Flight[], year: string) {
   const records = flights.filter(flight => flight.date.slice(0, 4) === year);
   const completed = records.filter(flight => flight.operational === 'landed');
-  const delayed = completed.filter(flight => flight.departure_delay !== null && flight.departure_delay >= 15);
+  const delayed = completed.filter(flight => flight.departure_delay !== null && flight.departure_delay > 30);
   const totalDelay = completed.reduce((sum, flight) => sum + (flight.departure_delay ?? 0), 0);
   const airlines = new Map<string, number>();
   delayed.forEach(flight => {
@@ -53,7 +53,7 @@ export function annualReport(flights: Flight[], year: string) {
   };
 }
 
-export function Wrapped({flights}: {flights: Flight[]}) {
+export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];exportFlights?:Flight[]}) {
   const years = [...new Set(flights.map(flight => flight.date.slice(0, 4)))].sort().reverse();
   const [year, setYear] = useState(years[0] || String(new Date().getFullYear()));
   const [message, setMessage] = useState('');
@@ -65,6 +65,8 @@ export function Wrapped({flights}: {flights: Flight[]}) {
   const toggleOutcome = (name: string) => setSelectedOutcome(current => current === name ? null : name);
 
   function save() {
+    const report=annualReport(exportFlights,year);
+    const outcomeTotal=report.chartOutcomes.reduce((sum,item)=>sum+item.value,0);
     const canvas = document.createElement('canvas');
     canvas.width = 1080;
     canvas.height = 1350;
@@ -200,7 +202,7 @@ export function Wrapped({flights}: {flights: Flight[]}) {
         </label>
       </div>
       <div className="wrapped-preview">
-        <h3>{year} 年度倒楣報告</h3><p>來看看你今年浪費了多少生命。</p>
+        <h3>{year} 年度倒楣報告</h3><p>來看看你今年浪費了多少生命。</p>{flights.some(f=>f.date.slice(0,4)===year&&f.tracking?.source==='aerodatabox')&&<p>歷史航班時間可能包含估算值。航班資料來源：<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a>。</p>}
         <div className="wrapped-metrics">
           <div><strong>{report.completed}</strong><span>已完成航班</span></div>
           <div><strong>{report.delayed}</strong><span>延誤航班</span></div>
@@ -295,7 +297,7 @@ export function Wrapped({flights}: {flights: Flight[]}) {
           ) : <p className="empty">尚無已知的出發延誤資料。</p>}
         </section>
       </div>
-      <div className="wrapped-export"><p>這麼倒楣，當然要分享一下。</p><button onClick={save}><Download size={16} aria-hidden="true"/> 匯出年度報告圖片</button><small>保存你這一年浪費生命的證據</small></div>
+      <div className="wrapped-export"><small>匯出圖片不包含 AeroDataBox 歷史服務資料，因此數字可能不同。</small><p>這麼倒楣，當然要分享一下。</p><button onClick={save}><Download size={16} aria-hidden="true"/> 匯出年度報告圖片</button><small>保存你這一年浪費生命的證據</small></div>
       {message && <p role="status">{message}</p>}
     </section>
   );

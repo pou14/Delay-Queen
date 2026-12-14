@@ -43,7 +43,7 @@ The user has reported written approval to use AeroDataBox for backfill alongside
 
 Flight search cards and expanded flight details use each provider-supplied valid airport timezone when available; otherwise timestamps are labeled UTC. Estimated and confirmed differences are shown separately, including early arrivals, without changing the nonnegative confirmed delays used by statistics.
 
-Historical AeroDataBox data is a shared temporary overlay and expires six days after receipt; it is not copied into permanent flight records, exports or Wrapped. Search results and owner-scoped historical snapshots display linked AeroDataBox attribution without suppressing referral-source data. The configured maximum lookback cannot exceed 365 days, but the subscription may provide less coverage. Search uses the provider's local departure-date filter and rejects returned records whose scheduled local departure date differs. Revised times are presented as estimates and estimated delays are calculated in minutes; confirmed actual times and delays remain unset unless the endpoint supplies an explicit confirmed field. An unavailable result falls back to manual entry. Snapshots and identifiers require reliable scheduled cleanup, including any backups.
+Saved AeroDataBox historical snapshots are retained until their flight or account is deleted, based on the administrator’s reported provider permission. They contribute to private statistics and the on-screen annual recap; independent-only data is used for shared histories, JSON exports, report images and retained achievement state. Approximate values and linked attribution remain visible. Lookup results still use the one-hour cache; quota expiry and provider safeguards are unchanged.
 
 ## User acceptance testing
 
@@ -51,7 +51,7 @@ Use [UAT.md](UAT.md) for the disposable local acceptance environment and test ca
 
 ## Production preparation
 
-See the [production readiness and operating runbook](docs/production-readiness.md) for the deployment gates, configuration inventory, usage cutover, provider retention, maintenance, rollback and backup procedures. The user reports that the AeroDataBox developer approved the described six-day temporary retention with D1 Free’s seven-day Time Travel history; this does not authorize permanent storage or additional sharing. Providers remain disabled pending separately authorized production activation.
+See the [production readiness and operating runbook](docs/production-readiness.md) for deployment gates and provider safeguards. The administrator reports that AeroDataBox permits indefinite retention of saved historical data; this does not authorize additional sharing or export. Provider activation remains separately authorized.
 
 ## Reconciliation and controlled live testing
 
@@ -132,6 +132,6 @@ Keep backups encrypted or in access-controlled storage, expire or sanitize copie
 
 ### Isolated acceptance preview
 
-See [UAT.md](UAT.md). `DQ_UAT_WORKER_PORT=9191 DQ_UAT_LOGIN_PORT=9192 ./scripts/uat.sh` starts a disposable local preview with mock providers and fictional accounts. It does not read the private `.dev.vars`. Migration 0015 stores only independently entered actual times; enter UTC offsets explicitly. Historical provider snapshots and their approximate delays continue to expire and are excluded from permanent shared history and Wrapped.
+See [UAT.md](UAT.md). `DQ_UAT_WORKER_PORT=9191 DQ_UAT_LOGIN_PORT=9192 ./scripts/uat.sh` starts a disposable local preview with mock providers and fictional accounts. It does not read the private `.dev.vars`. Migration 0015 stores only independently entered actual times; enter UTC offsets explicitly. Saved historical snapshots remain private and retained; approximate delays contribute to personal statistics and the on-screen recap, but remain excluded from shared history and report-image exports.
 
 The local airline identity mapping and its source, licensing and historical-code limitations are documented in [docs/airline-data.md](docs/airline-data.md). Airline values remain unchanged in stored flight records.
