@@ -77,3 +77,15 @@ describe('shared flight card layout', () => {
     expect(markup).toContain('AeroDataBox');
   });
 });
+
+it('keeps a corrected departure delay consistent with an early arrival', async () => {
+  const {withLiveSnapshot, stats} = await import('../src/model');
+  const {ranks} = await import('../src/Rankings');
+  const flight = withLiveSnapshot({id:'f',number:'BR52',date:'2025-01-15',airline:'BR',origin:'TPE',destination:'SFO',operational:'landed',departure_delay:20,arrival_delay:0,notes:'',field_overrides:{departure_delay:{kind:'manual',value:52}},tracking:{source:'flightaware',state:'complete',last_checked_at:1,snapshot:{airline:'BR',origin:'TPE',destination:'SFO',operational:'landed',departure_delay:45,arrival_delay:0,scheduled_arrival:'2025-01-15T12:00:00Z',actual_arrival:'2025-01-15T11:52:00Z'}}},Date.now());
+  const markup=renderToStaticMarkup(<FlightCard flight={flight} airports={{}}/>);
+  expect(markup).toContain('flight-tone-delayed');
+  expect(markup).toContain('延誤 52 分鐘');
+  expect(markup).toContain('早就知道那天晚點去機場');
+  expect(stats([flight])).toMatchObject({total:52,delayed:1});
+  expect(ranks([flight], f=>f.airline)[0]).toMatchObject({minutes:52,delayed:1});
+});

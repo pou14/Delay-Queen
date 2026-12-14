@@ -314,7 +314,7 @@ test('saved historical flight detail preview at mobile and desktop widths',async
   const page=await context.newPage();
   await page.route('**/api/flights',async route=>{if(route.request().method()!=='GET')return route.continue();const response=await route.fetch();const flights=await response.json();return route.fulfill({response,json:[fixture,...flights]})});
   await page.goto(origin);const card=page.locator('.ticket').filter({hasText:fixture.number}).first();await expect(card).toBeVisible();
-  await card.getByText('航班詳細資訊',{exact:true}).click();await expect(card.getByText('航班時間')).toBeVisible();await expect(card.getByText(/提早 25 分鐘/)).toBeVisible();await expect(card.getByText(/確認：出發 尚無資料/)).toBeVisible();await expect(card.getByText(/UTC/).first()).toBeVisible();
+  await card.getByText('航班詳細資訊',{exact:true}).click();await expect(card.getByText('航班時間')).toBeVisible();await expect(card.getByText(/提早 25 分鐘/)).toBeVisible();await expect(card.locator('.delay-summary').getByText('尚無資料',{exact:true})).toBeVisible();await expect(card.getByText(/UTC/).first()).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await context.close();
  }
 });
