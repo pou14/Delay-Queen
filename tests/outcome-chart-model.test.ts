@@ -11,7 +11,7 @@ describe('outcome chart data', () => {
     ])).toMatchObject([
       {label: '延誤', value: 2, percentage: 50, color: '#d783a6'},
       {label: '準時', value: 1, percentage: 25, color: '#80b99a'},
-      {label: '取消', value: 1, percentage: 25, color: '#d78a91'},
+      {label: '取消', value: 1, percentage: 25, color: '#dbc35d'},
       {label: '待確認', value: 0, percentage: 0, color: '#b3a7bb'},
     ]);
   });
