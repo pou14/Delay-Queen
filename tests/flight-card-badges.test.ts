@@ -21,3 +21,10 @@ it('shows known departure delay even while airborne',()=>{
  const date=new Date().toLocaleDateString('en-CA');
  expect(render({...base,date,operational:'in_flight',departure_delay:35})).toContain('延誤 35 分鐘');
 });
+
+it('uses the same red card and joke for a shared 35-minute estimate',()=>{
+ const html=render({...base,departure_delay:35,departure_source:'estimated'});
+ expect(html).toContain('flight-tone-delayed');
+ expect(html).toContain('預估延誤 35 分鐘');
+ expect(html).toContain('早就知道那天晚點去機場');
+});

@@ -116,7 +116,7 @@ function App(){
   <DashboardModules modules={[
    {id:'metrics',title:'航班統計',content:<div className="metrics">{[['✈','已完成',s.done],['☁','延誤',s.delayed],['◷','累積浪費生命',visibleFlights.some(f=>f.operational==='landed'&&f.departure_delay!==null)?s.total:'—'],['✧','準時',s.onTime]].map(([icon,label,n])=><div className="metric card" key={label}><span>{icon}</span><strong>{n}</strong><small>{label}</small></div>)}</div>},
    {id:'recent',title:'最近航班',content:<section className="card"><div className="kicker">飛行紀錄 · 黑歷史</div><h2>最近的航班紀錄</h2>{history(visibleFlights,'recent')}<button onClick={()=>setPage('Flights')}>查看全部航班 →</button></section>},
-   {id:'friends',title:'好友排行榜',content:<Friends compact airports={airports}/>},
+   {id:'friends',title:'好友排行榜',content:<Friends compact airports={airports} revision={flights}/>},
    {id:'summary',title:'旅程摘要',content:<section className="card"><div className="kicker">我的航班統計</div><h2>看看你到底有多倒楣</h2><div className="summary-grid">{[['☁','被雷機率',s.rate,'%'],['◷','平均浪費生命',s.average,'分鐘'],['⌛','最慘的一次',s.longest,'分鐘'],['✕','白跑一趟',s.cancelled,'班']].map(([icon,label,value,unit])=><div key={label}><span>{icon} {label}</span><strong>{value===null?'—':value} <small>{unit}</small></strong></div>)}</div><p>機票是自己買的，人生是航空公司浪費的。</p><button onClick={()=>setPage('Achievements')}>查看成就 →</button></section>},
   ]}/>
  </>}
@@ -137,7 +137,7 @@ function App(){
       <div className="statistics-number-grid">
        {[
         {label:'被雷機率',description:'已完成且出發資訊完整的航班中，延誤超過 30 分鐘的比例',value:s.rate,unit:'%',icon:Percent},
-        {label:'累積浪費生命',description:'已完成航班的出發延誤總分鐘數，可能包含歷史估算',value:visibleFlights.some(f=>f.operational==='landed'&&f.departure_delay!==null)?s.total:null,unit:'分鐘',icon:PlaneTakeoff},
+        {label:'累積浪費生命',description:'已完成航班的實際及預估出發延誤總分鐘數',value:visibleFlights.some(f=>f.operational==='landed'&&f.departure_delay!==null)?s.total:null,unit:'分鐘',icon:PlaneTakeoff},
         {label:'累積抵達延誤',value:visibleFlights.some(f=>f.operational==='landed'&&f.arrival_delay!==null)?s.arrival:null,unit:'分鐘',icon:PlaneLanding},
         {label:'平均浪費生命',description:'已完成且出發資訊完整的航班平均出發延誤，包含零分鐘',value:s.average,unit:'分鐘',icon:Clock3},
         {label:'出發延誤中位數',value:s.median,unit:'分鐘',icon:ChartNoAxesCombined},
@@ -158,7 +158,7 @@ function App(){
     <Suspense fallback={<p className="statistics-full-width">正在載入統計資料…</p>}>
      <StatisticsDetails part="period" flights={visibleFlights} airports={airports} onSelect={openStatisticsDrilldown}/>
     </Suspense>
-    <div className="statistics-full-width statistics-friends"><Friends airports={airports}/></div>
+    <div className="statistics-full-width statistics-friends"><Friends airports={airports} revision={flights}/></div>
     <Suspense fallback={<p className="statistics-full-width">正在載入年度報告…</p>}>
      <div className="statistics-full-width statistics-wrapped"><Wrapped flights={visibleFlights} exportFlights={exportableFlights(currentFlights)}/></div>
     </Suspense>

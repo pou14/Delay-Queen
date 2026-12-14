@@ -6,7 +6,7 @@ import {Reaction} from './Reaction';
 import {operationalStatus} from './FlightTimes';
 import {delayReaction} from './flight-reactions';
 import {duration} from './duration';
-import {calculateFlightTimes,completionHint,type TimingInput} from './smart-flight';
+import {calculateFlightTimes,completionHint,diaryDeparture,type TimingInput,type DepartureSource} from './smart-flight';
 import type {FlightOverrides} from './model';
 
 type FlightCardRecord = {
@@ -17,7 +17,10 @@ type FlightCardRecord = {
   destination: string;
   operational?: string;
   departure_delay: number | null;
-  departure_source?: string;
+  departure_source?: DepartureSource|null;
+  arrival_confirmed?:boolean;
+  early_arrival_minutes?:number;
+  retained_departure_estimate?:number|null;retained_departure_is_estimated?:boolean;
   development_seed?: string | null;
   provenance?: string;
   field_overrides?:FlightOverrides;
@@ -29,7 +32,7 @@ export function AeroDataBoxAttribution() {
 }
 
 export function FlightCard({
-  flight,
+  flight:input,
   airports,
   children,
 }: {
@@ -37,11 +40,13 @@ export function FlightCard({
   airports: Record<string, AirportInfo>;
   children?: ReactNode;
 }) {
+  const resolved=diaryDeparture(input.departure_delay,input.tracking?.snapshot,!!input.field_overrides?.departure_delay,input.departure_source??undefined,input.retained_departure_estimate,input.field_overrides?.actual_departure?.kind==='cleared',input.retained_departure_is_estimated!==false);
+  const flight=['landed','departed','in_flight'].includes(input.operational??'')?{...input,departure_delay:resolved.minutes,departure_source:resolved.source}:input;
   const status = flightStatus(flight), pastUnconfirmed=isPastUnconfirmed(flight);
   const snapshot=flight.tracking?.snapshot;
   const hint=snapshot&&!flight.field_overrides?.operational?completionHint(snapshot,flight.operational):null;
   const caption = hint?'資料來源尚未確認最終狀態，可手動確認。':pastUnconfirmed?'資料來源尚未確認最終航班狀態':delayReaction(flight);
-  const early=flight.operational==='landed'&&snapshot?.actual_arrival&&snapshot.scheduled_arrival&&Date.parse(snapshot.actual_arrival)<Date.parse(snapshot.scheduled_arrival);
+  const early=flight.operational==='landed'&&(!!flight.early_arrival_minutes||!!(snapshot?.actual_arrival&&snapshot.scheduled_arrival&&Date.parse(snapshot.actual_arrival)<Date.parse(snapshot.scheduled_arrival)));
   const baseCardTone=(hint||pastUnconfirmed)?'unknown':flight.operational==='cancelled'?'cancelled':flight.operational==='diverted'?'diverted':flight.operational==='landed'?(flight.departure_delay!==null&&flight.departure_delay>=180?'severe':flight.departure_delay!==null&&flight.departure_delay>30?'delayed':early?'early':flight.departure_delay===null?'landed':'ontime'):flight.operational==='scheduled'&&!pastUnconfirmed?'upcoming':['departed','in_flight'].includes(flight.operational||'')?'inflight':'unknown';
   const minutes=flight.departure_delay;
   const departureKnown=minutes!==null&&['landed','departed','in_flight'].includes(flight.operational??'');
@@ -54,9 +59,10 @@ export function FlightCard({
     estimated > 30
       ? estimated >= 180 ? 'severe' : 'delayed'
       : baseCardTone;
-  const earlyMinutes=early?Math.round((Date.parse(snapshot!.scheduled_arrival!)-Date.parse(snapshot!.actual_arrival!))/60000):0;
+  const earlyMinutes=early?(flight.early_arrival_minutes??Math.round((Date.parse(snapshot!.scheduled_arrival!)-Date.parse(snapshot!.actual_arrival!))/60000)):0;
   const approximate=flight.departure_source==='approximate_historical';
-  const delayLabel=flight.operational==='cancelled'||flight.operational==='diverted'?null:flight.operational==='landed'&&earlyMinutes>0&&(minutes===null||minutes===0)?`提早抵達 ${duration(earlyMinutes)}`:departureKnown&&minutes!==null?(minutes<=30?(minutes===0?'準時':`準時 · 晚出發${approximate?'約 ':' '}${duration(minutes)}`):`${minutes>=180?'嚴重延誤':'延誤'}${approximate?'約 ':' '}${duration(minutes)}`):estimated!==null?(estimated===0?'預估準時':estimated<=30?`預估準時 · 晚出發 ${duration(estimated)}`:`預估延誤 ${duration(estimated)}`):'延誤待確認';
+  const estimatedKnown=flight.departure_source==='estimated';
+  const delayLabel=flight.operational==='cancelled'||flight.operational==='diverted'?null:flight.operational==='landed'&&earlyMinutes>0&&(minutes===null||minutes===0)?`提早抵達 ${duration(earlyMinutes)}`:departureKnown&&minutes!==null?(estimatedKnown?(minutes===0?'預估準時':minutes<=30?`預估準時 · 晚出發 ${duration(minutes)}`:`預估延誤 ${duration(minutes)}`):minutes<=30?(minutes===0?'準時':`準時 · 晚出發${approximate?'約 ':' '}${duration(minutes)}`):`${minutes>=180?'嚴重延誤':'延誤'}${approximate?'約 ':' '}${duration(minutes)}`):estimated!==null?(estimated===0?'預估準時':estimated<=30?`預估準時 · 晚出發 ${duration(estimated)}`:`預估延誤 ${duration(estimated)}`):'延誤待確認';
   const delayClass=earlyMinutes>0&&(minutes===null||minutes===0)?'early':departureKnown&&minutes!==null?(minutes>=180?'severe':minutes>30?'delayed':'ontime'):estimated?(estimated>30?'delayed':'ontime'):'unknown';
   const reaction = status === '延誤' ? 'cry' : status === '準時' ? 'cheer' : 'awkward';
 
@@ -87,7 +93,7 @@ export function FlightCard({
         {flight.provenance === 'aerodatabox' && <AeroDataBoxAttribution />}
       </div>
       <div className="flight-card-status">
-        <span className={`badge operational-${(hint||pastUnconfirmed)?'unknown':flight.operational==='landed'&&flight.tracking?.snapshot?.actual_arrival?'arrived':flight.operational||'unknown'}`}>{hint??operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date)}</span>
+        <span className={`badge operational-${(hint||pastUnconfirmed)?'unknown':flight.operational==='landed'&&(flight.arrival_confirmed||flight.tracking?.snapshot?.actual_arrival)?'arrived':flight.operational||'unknown'}`}>{hint??(flight.operational==='landed'&&flight.arrival_confirmed?'已抵達':operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date))}</span>
         {delayLabel && <span className={`badge ${delayClass}`}>{delayLabel}</span>}
         {caption && <p className="flight-reaction-caption">{caption}</p>}
         <Reaction kind={reaction} />

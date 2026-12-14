@@ -24,7 +24,7 @@ type Result = {
   can_preview_development?: boolean;
 };
 
-export function Friends({compact = false, airports = {}}: {compact?: boolean; airports?: Record<string, AirportInfo>}) {
+export function Friends({compact = false, airports = {}, revision}: {compact?: boolean; airports?: Record<string, AirportInfo>; revision?:unknown}) {
   const [category, setCategory] = useState<'waiting' | 'delayed'>('waiting');
   const [year, setYear] = useState('all');
   const [rows, setRows] = useState<Result[] | null>(null);
@@ -65,7 +65,7 @@ export function Friends({compact = false, airports = {}}: {compact?: boolean; ai
     return () => {
       active = false;
     };
-  }, [category, year]);
+  }, [category, year, revision]);
 
   useEffect(() => {
     if (!selectedFriend) {
@@ -98,7 +98,7 @@ export function Friends({compact = false, airports = {}}: {compact?: boolean; ai
     return () => {
       active = false;
     };
-  }, [selectedFriend?.id, year, previewDevelopment]);
+  }, [selectedFriend?.id, year, previewDevelopment, revision]);
 
   useLayoutEffect(() => {
     if (!selectedFriend) setHistoryMinHeight(0);
@@ -236,7 +236,7 @@ export function Friends({compact = false, airports = {}}: {compact?: boolean; ai
           })}
         </div>
       )}
-      <small>排行榜僅使用已完成航班的已知出發延誤；未知延誤不計入。好友只能分享已完成的航班紀錄。</small>{showWinnerJoke(rows)&&<p>第一名請客，反正你也很會等。</p>}
+      <small>排行榜包含已完成航班的實際及預估出發延誤；未知延誤不計入。好友只能分享已完成的航班紀錄。</small>{showWinnerJoke(rows)&&<p>第一名請客，反正你也很會等。</p>}
     </section>
   );
 }

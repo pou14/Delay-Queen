@@ -1,4 +1,5 @@
-// Display-only estimates. Never write these values into actual times or statistics.
+// Calculated times are display-only. Departure estimates may count in diary statistics,
+// but never become actual timestamps or manual corrections.
 export type TimingInput = {
  scheduled_departure?: string|null;
  scheduled_arrival?: string|null;
@@ -49,4 +50,28 @@ export function completionHint(s:TimingInput,status?:string,now=Date.now()):stri
  if(landing!==null&&landing>departure&&landing<=now&&quality.includes('Live')&&!quality.includes('Approximate'))return '有降落紀錄 · 待確認';
  const expected=stamp(calculateFlightTimes(s).expectedArrival);
  return expected!==null&&expected>departure&&now>=expected+arrivalGrace?'推定已完成 · 待確認':null;
+}
+
+export type DepartureSource = 'manual' | 'approximate_historical' | 'estimated';
+export function diaryDeparture(
+  recorded: number|null|undefined,
+  snapshot?: TimingInput|null,
+  overridePresent = false,
+  recordedSource?: DepartureSource,
+  retainedEstimate?: number|null,
+  actualCleared = false,
+  retainedIsEstimated = true
+): {minutes:number|null; source?:DepartureSource} {
+  const bounded = (n: number|null|undefined) => typeof n==='number' && Number.isFinite(n) && Math.abs(n)<=100000 ? Math.max(0,Math.round(n)) : null;
+  if(overridePresent) return {minutes:bounded(recorded),source:recorded==null?undefined:'manual'};
+  if(bounded(recorded)!==null) return {minutes:bounded(recorded),source:recordedSource ?? (snapshot?.time_provenance==='approximate_historical'?'approximate_historical':undefined)};
+  const retained=bounded(retainedEstimate);
+  if(snapshot){
+    const actual=actualCleared?null:bounded(difference(snapshot.actual_departure,snapshot.scheduled_departure));
+    if(actual!==null) return {minutes:actual};
+    if(retained!==null&&!retainedIsEstimated)return {minutes:retained};
+    const estimate=bounded(difference(snapshot.estimated_departure,snapshot.scheduled_departure)??numeric(snapshot.estimated_departure_delay)??difference(snapshot.departure_movement?.runway_utc,snapshot.scheduled_departure));
+    if(estimate!==null) return {minutes:estimate,source:'estimated'};
+  }
+  return retained===null?{minutes:null}:{minutes:retained,source:retainedIsEstimated?'estimated':undefined};
 }

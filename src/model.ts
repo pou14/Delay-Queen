@@ -1,10 +1,11 @@
 import {airlineKey} from './airlines';
+import {diaryDeparture,type DepartureSource} from './smart-flight';
 import {resolveFlightField,type FieldOverride} from './flight-field-overrides';
 export type Movement={scheduled_local:string|null;revised_local:string|null;runway_utc:string|null;runway_local:string|null;predicted_utc:string|null;predicted_local:string|null;quality:string[];revised_event:string};
 export type FlightSnapshot={time_provenance?:string;departure_movement?:Movement;arrival_movement?:Movement;airline:string;origin:string;destination:string;operational:string;departure_delay:number|null;arrival_delay:number|null;scheduled_departure?:string|null;scheduled_arrival?:string|null;estimated_departure?:string|null;estimated_arrival?:string|null;actual_departure?:string|null;actual_arrival?:string|null;estimated_departure_delay?:number|null;estimated_arrival_delay?:number|null;origin_timezone?:string|null;destination_timezone?:string|null};
 export type FlightField='airline'|'origin'|'destination'|'operational'|'departure_delay'|'arrival_delay'|'actual_departure'|'actual_arrival';
 export type FlightOverrides=Partial<Record<FlightField,FieldOverride<string|number>>>;
-export type Flight={independent_fields?:Pick<Flight,'airline'|'origin'|'destination'|'operational'|'departure_delay'|'arrival_delay'>;clear_actual_departure?:boolean;clear_actual_arrival?:boolean;field_overrides?:FlightOverrides;manual_actual_departure?:string|null;manual_actual_arrival?:string|null;departure_source?:'manual'|'approximate_historical';id:string;number:string;date:string;airline:string;origin:string;destination:string;operational:string;departure_delay:number|null;arrival_delay:number|null;notes:string;development_seed?:string|null;provenance?:string;tracking?:{source:string;state:string;last_checked_at:number|null;expires_at?:number|null;snapshot?:FlightSnapshot|null}};
+export type Flight={independent_fields?:Pick<Flight,'airline'|'origin'|'destination'|'operational'|'departure_delay'|'arrival_delay'>;clear_actual_departure?:boolean;clear_actual_arrival?:boolean;field_overrides?:FlightOverrides;manual_actual_departure?:string|null;manual_actual_arrival?:string|null;departure_source?:DepartureSource;retained_departure_estimate?:number|null;retained_departure_is_estimated?:boolean;arrival_confirmed?:boolean;early_arrival_minutes?:number;id:string;number:string;date:string;airline:string;origin:string;destination:string;operational:string;departure_delay:number|null;arrival_delay:number|null;notes:string;development_seed?:string|null;provenance?:string;tracking?:{source:string;state:string;last_checked_at:number|null;expires_at?:number|null;snapshot?:FlightSnapshot|null}};
 /** Omit temporary historical overlays from retained reports and achievement state. */
 export function independentFlight(f:Flight):Flight {
  if(f.tracking?.source!=='aerodatabox')return f;
@@ -18,7 +19,7 @@ export function independentFlight(f:Flight):Flight {
 }
 export function exportableFlights(flights:Flight[]):Flight[] {return flights.filter(f=>f.tracking?.source!=='aerodatabox'||['landed','cancelled','diverted'].includes(independentFlight(f).operational)).map(independentFlight)}
 /** Materialize the saved provider overlay without changing independent fields. */
-export function withLiveSnapshot(f:Flight,now:number):Flight {
+function rawLiveSnapshot(f:Flight,now:number):Flight {
  void now;const p=f.tracking?.snapshot;
  if(f.field_overrides){
   const o=f.field_overrides;
@@ -28,6 +29,14 @@ export function withLiveSnapshot(f:Flight,now:number):Flight {
   return {...f,airline:text('airline',f.airline),origin:text('origin',f.origin),destination:text('destination',f.destination),operational:text('operational',f.operational),departure_delay:delay('departure_delay'),arrival_delay:delay('arrival_delay'),departure_source:source==='manual'?'manual':source==='provider'&&p?.time_provenance==='approximate_historical'?'approximate_historical':undefined};
  }
  return p?{...f,airline:f.airline||p.airline,origin:f.origin||p.origin,destination:f.destination||p.destination,operational:p.operational,departure_delay:f.departure_delay??p.departure_delay,arrival_delay:f.arrival_delay??p.arrival_delay,departure_source:f.departure_delay!==null?'manual':p.time_provenance==='approximate_historical'?'approximate_historical':undefined}:f;
+}
+// Use this view for cards, statistics, sorting, achievements and rankings.
+// Edit forms still use the original API response, not this derived copy.
+export function withLiveSnapshot(f:Flight,now:number):Flight {
+ const raw=rawLiveSnapshot(f,now);
+ if(!['landed','departed','in_flight'].includes(raw.operational))return raw;
+ const delay=diaryDeparture(raw.departure_delay,raw.tracking?.snapshot,!!raw.field_overrides?.departure_delay,raw.departure_source,raw.retained_departure_estimate,raw.field_overrides?.actual_departure?.kind==='cleared',raw.retained_departure_is_estimated!==false);
+ return {...raw,departure_delay:delay.minutes,departure_source:delay.source};
 }
 export const completed=(f:Flight)=>f.operational==='landed';
 export const punctuality=(f:Flight)=>f.operational==='cancelled'?'Cancelled':!completed(f)||f.departure_delay===null?'Unknown':f.departure_delay>30?'Delayed':'On time';

@@ -1,5 +1,5 @@
 import {isPastUnconfirmed} from './localization';
-export function delayReaction(flight:{date?:string;operational?:string;departure_delay:number|null;tracking?:{snapshot?:{scheduled_arrival?:string|null;actual_arrival?:string|null;estimated_departure_delay?:number|null}|null}}):string|null {
+export function delayReaction(flight:{date?:string;operational?:string;departure_delay:number|null;early_arrival_minutes?:number;tracking?:{snapshot?:{scheduled_arrival?:string|null;actual_arrival?:string|null;estimated_departure_delay?:number|null}|null}}):string|null {
  const s=flight.tracking?.snapshot, status=flight.operational;
  if(isPastUnconfirmed(flight))return '航班狀態待確認';
  if(status==='cancelled')return '等了半天，結果不用飛了：）';
@@ -8,8 +8,8 @@ export function delayReaction(flight:{date?:string;operational?:string;departure
  if(status==='unknown'||!status)return '航空公司還在跟我玩猜猜樂';
  if(status==='landed'){
   const scheduled=s?.scheduled_arrival?Date.parse(s.scheduled_arrival):NaN,actual=s?.actual_arrival?Date.parse(s.actual_arrival):NaN;
-  if((flight.departure_delay===null||flight.departure_delay<=30)&&Number.isFinite(scheduled)&&Number.isFinite(actual)&&actual<scheduled)return '蛤？航空公司今天有良心？';
-  if(flight.departure_delay===null)return '飛機已降落，抵達時間待確認';
+  if((flight.departure_delay===null||flight.departure_delay<=30)&&(!!flight.early_arrival_minutes||(Number.isFinite(scheduled)&&Number.isFinite(actual)&&actual<scheduled)))return '蛤？航空公司今天有良心？';
+  if(flight.departure_delay===null)return '謝天謝地，終於飛了';
   if(flight.departure_delay>0&&flight.departure_delay<=30)return '還好，這班算準時';
  }
  const waiting=status==='scheduled';
