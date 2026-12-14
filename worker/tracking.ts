@@ -39,6 +39,64 @@ export async function usage(db:D1Database,env:Env,now=Date.now()){
  const monitoringReason=env.AUTOMATIC_MONITORING_ENABLED!=='true'?'automatic_disabled':env.FLIGHT_PROVIDER!=='flightaware'?'provider_not_live':control?.disabled?'kill_switch':!liveAllowed(env,{role:'admin',email:env.ADMIN_GOOGLE_EMAIL??''})?'provider_unavailable':!configured?'budget_unverified':remaining===0?'budget_exhausted':'ready';
  return {period_start:p?.start??null,external_requests:extRequests,external_dollars:extMicros===null?null:extMicros/1_000_000,local_requests:row?.requests??0,reported_requests:observation?.requests??null,reported_dollars:observation?observation.units_or_micros/1_000_000:null,consumption_ratio:configured?Math.max(requests/limit,micros/ceiling,(row?.requests??0)/flightLimit):null,recorded_requests:recorded?.requests??0,recorded_dollars:(recorded?.micros??0)/1_000_000,warning_level:configured?quotaWarning(Math.max(requests/limit,micros/ceiling,(row?.requests??0)/flightLimit)):0,monitoring_reason:monitoringReason,usage_checks:free?.n??0,reconciliation_at:observation?.observed_at??null,reconciliation_status:observation?'verified':'usage check required',kill_switch:!!control?.disabled,month:p?new Date(p.start).toISOString().slice(0,10):'unconfigured',period_end:p?.end??null,period_configured:configured,requests,remaining,reserved_dollars:micros/1_000_000,reserved_result_sets:row?.result_sets??0,cache_hits:hits?.count??0,last_request:row?.last_request??null,automatic:row?.automatic??0,users:users.results,monitoring:monitoringReason==='ready'?'enabled':'paused',cost_ceiling_dollars:ceiling/1_000_000,request_limit:limit,flight_request_limit:flightLimit};
 }
+
+// Refresh expired usage verification before an authorized manual lookup.
+// Share the same lock and cooldown used by scheduled reconciliation.
+export async function ensureFreshFlightAwareUsage(
+  env: Env,
+  p: Period,
+  now: number
+) {
+  if (await observed(env.DB, 'flightaware', p, now)) return;
+
+  const key = 'flightaware:usage-reconciliation';
+  const token = crypto.randomUUID();
+
+  const claim = await env.DB.prepare(
+    `INSERT INTO provider_locks VALUES (?,?,?)
+     ON CONFLICT(cache_key) DO UPDATE SET
+       claim=excluded.claim,
+       expires_at=excluded.expires_at
+     WHERE provider_locks.expires_at<?
+     RETURNING claim`
+  ).bind(key, token, now + 30000, now).first();
+
+  if (!claim) {
+    if (await observed(env.DB, 'flightaware', p, now)) return;
+    throw Error('FlightAware usage service unavailable.');
+  }
+
+  try {
+    // Another request may have reconciled before we obtained the lock.
+    if (await observed(env.DB, 'flightaware', p, now)) return;
+
+    const attempt = await env.DB.prepare(
+      `SELECT MAX(attempted_at) AS last
+       FROM provider_free_requests
+       WHERE provider='flightaware' AND attempted_at<=?`
+    ).bind(now).first<{last:number|null}>();
+
+    // Avoid repeatedly contacting an unavailable usage endpoint.
+    if (attempt?.last != null && now - attempt.last < hour) {
+      throw Error('FlightAware usage service unavailable.');
+    }
+
+    try {
+      await reconcileFlightAware(env, now);
+    } catch {
+      throw Error('FlightAware usage service unavailable.');
+    }
+
+    if (!await observed(env.DB, 'flightaware', p, now)) {
+      throw Error('FlightAware usage service unavailable.');
+    }
+  } finally {
+    await env.DB.prepare(
+      'DELETE FROM provider_locks WHERE cache_key=? AND claim=?'
+    ).bind(key, token).run();
+  }
+}
+
 export type Lookup={matches:FlightMatch[];message:string;source:'mock'|'flightaware'|'aerodatabox';checked_at:number;cache_key?:string;cached?:boolean};
 export async function lookup(env:Env,u:Pick<User,'id'|'role'|'email'>,number:string,date:string,now=Date.now(),allowHistorical=true,kind='search'):Promise<Lookup>{
  if(allowHistorical&&historicalWindow(date,now)&&env.AERODATABOX_ENABLED==='true')return historicalLookup(env,u,number,date,now);
@@ -51,7 +109,22 @@ export async function lookup(env:Env,u:Pick<User,'id'|'role'|'email'>,number:str
  const claim=crypto.randomUUID();const lock=await env.DB.prepare('INSERT INTO provider_locks VALUES (?,?,?) ON CONFLICT(cache_key) DO UPDATE SET claim=excluded.claim,expires_at=excluded.expires_at WHERE provider_locks.expires_at<? RETURNING claim').bind(key,claim,now+30_000,now).first();if(!lock)throw Error('A lookup for this flight is already in progress. Try again shortly.');
  try{
   const cached=await env.DB.prepare('SELECT payload,received_at FROM provider_cache WHERE cache_key=? AND owner_id=? AND expires_at>?').bind(key,cacheOwner,now).first<{payload:string;received_at:number}>();if(cached){await env.DB.prepare("INSERT INTO provider_cache_events VALUES ('flightaware',?,?)").bind(u.id,now).run();return {matches:JSON.parse(cached.payload) as FlightMatch[],source:'flightaware',cached:true,checked_at:cached.received_at,cache_key:key,message:'FlightAware cached results.'}};
-  const p=flightAwarePeriod(env,now),lookback=usageLookback(env),extRequests=flightExternal(env.FLIGHTAWARE_EXTERNAL_REQUESTS),extMicros=flightExternal(env.FLIGHTAWARE_EXTERNAL_MICROUSD);if(!p||!Number.isFinite(lookback)||extRequests===null||extMicros===null||env.FLIGHTAWARE_PRICE_VERIFIED!=='true'||env.FLIGHTAWARE_RECONCILIATION_ENABLED!=='true')throw Error('FlightAware budget period or verified price is not configured. Manual entry is available.');if(!await reserveRequest(env.DB,u.id,now,clamp(env.FLIGHTAWARE_MONTHLY_REQUEST_LIMIT,800),clamp(env.FLIGHTAWARE_MONTHLY_COST_LIMIT_CENTS,400),p,extRequests,extMicros,kind,true,clamp(env.FLIGHTAWARE_FLIGHT_REQUEST_LIMIT,800),lookback)){const retry=kind==='search'||kind==='refresh'?await manualRetryAfter(env.DB,u.id,now):0;if(retry)throw new ManualRateLimitError(retry);throw Error('FlightAware allowance or rate limit reached. Manual entry is available.')}
+  const p=flightAwarePeriod(env,now),lookback=usageLookback(env),extRequests=flightExternal(env.FLIGHTAWARE_EXTERNAL_REQUESTS),extMicros=flightExternal(env.FLIGHTAWARE_EXTERNAL_MICROUSD);if(!p||!Number.isFinite(lookback)||extRequests===null||extMicros===null||env.FLIGHTAWARE_PRICE_VERIFIED!=='true'||env.FLIGHTAWARE_RECONCILIATION_ENABLED!=='true')throw Error('FlightAware budget period or verified price is not configured. Manual entry is available.');
+  if (
+    env.FLIGHTAWARE_ON_DEMAND_RECONCILIATION_ENABLED === 'true'
+    && (kind === 'search' || kind === 'refresh')
+    && clamp(env.FLIGHTAWARE_MONTHLY_REQUEST_LIMIT,800) > 0
+    && clamp(env.FLIGHTAWARE_FLIGHT_REQUEST_LIMIT,800) > 0
+    && clamp(env.FLIGHTAWARE_MONTHLY_COST_LIMIT_CENTS,400) > 0
+  ) {
+    if (!await observed(env.DB,'flightaware',p,now)) {
+      const retry = await manualRetryAfter(env.DB,u.id,now);
+      if (retry) throw new ManualRateLimitError(retry);
+
+      await ensureFreshFlightAwareUsage(env,p,now);
+    }
+  }
+  if(!await reserveRequest(env.DB,u.id,now,clamp(env.FLIGHTAWARE_MONTHLY_REQUEST_LIMIT,800),clamp(env.FLIGHTAWARE_MONTHLY_COST_LIMIT_CENTS,400),p,extRequests,extMicros,kind,true,clamp(env.FLIGHTAWARE_FLIGHT_REQUEST_LIMIT,800),lookback)){const retry=kind==='search'||kind==='refresh'?await manualRetryAfter(env.DB,u.id,now):0;if(retry)throw new ManualRateLimitError(retry);throw Error('FlightAware allowance or rate limit reached. Manual entry is available.')}
   const matches=await new FlightAwareProvider(env.FLIGHTAWARE_API_KEY!).search(number,date);const received=Date.now();await env.DB.prepare('INSERT INTO provider_cache VALUES (?,?,?,?,?) ON CONFLICT(cache_key) DO UPDATE SET payload=excluded.payload,received_at=excluded.received_at,expires_at=excluded.expires_at').bind(key,cacheOwner,JSON.stringify(matches),received,received+hour).run();return {matches,source:'flightaware',checked_at:received,cache_key:key,message:matches.length?'FlightAware results; confirm the correct flight. One result page was requested.':'No matching flight found on the first page. Try manual entry.'};
  }finally{await env.DB.prepare('DELETE FROM provider_locks WHERE cache_key=? AND claim=?').bind(key,claim).run()}
 }

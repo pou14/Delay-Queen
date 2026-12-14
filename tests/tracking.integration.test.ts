@@ -89,4 +89,110 @@ describe.skipIf(!enabled)('tracking against isolated D1',()=>{
   await runScheduled(env,at);expect(calls).toBe(0);await db.prepare("DELETE FROM provider_controls WHERE provider='flightaware'").run();await db.prepare("DELETE FROM flights WHERE id='stopped'").run();await db.prepare("UPDATE tracking_jobs SET next_check_at=? WHERE flight_id='stopped'").bind(at-1).run();await runScheduled(env,at+3600000);expect(calls).toBe(0);await db.prepare("DELETE FROM tracking_jobs WHERE flight_id='stopped'").run();vi.unstubAllGlobals();
  });
 
+
+ it('renews expired usage on authorized manual searches without bypassing budgets',async()=>{
+  const at=now+12*3600000;
+  const date=new Date(at).toISOString().slice(0,10);
+
+  const env={
+   DB:db,
+   ...safeBudget,
+   FLIGHT_PROVIDER:'flightaware',
+   FLIGHTAWARE_ENABLED:'true',
+   FLIGHTAWARE_LICENSE_CONFIRMED:'true',
+   FLIGHTAWARE_LICENSEE_EMAIL:u.email,
+   ADMIN_GOOGLE_EMAIL:u.email,
+   FLIGHTAWARE_API_KEY:'fake',
+   FLIGHTAWARE_PRICE_VERIFIED:'true',
+   FLIGHTAWARE_RECONCILIATION_ENABLED:'true',
+   FLIGHTAWARE_ON_DEMAND_RECONCILIATION_ENABLED:'true',
+   FLIGHTAWARE_SHARED_APPROVED:'true',
+   FLIGHTAWARE_HISTORY_APPROVED:'true',
+   FLIGHTAWARE_PERIOD_START:new Date(now-86400000).toISOString(),
+   FLIGHTAWARE_PERIOD_END:new Date(now+86400000).toISOString()
+  } as Env;
+
+  const member={
+   id:'on-demand-member',
+   email:'member@example.test',
+   role:'member'
+  } as const;
+
+  let usageCalls=0, flightCalls=0, unavailable=false;
+
+  vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL)=>{
+   const url=String(input);
+
+   if(url.includes('/account/usage')){
+    usageCalls++;
+
+    if(unavailable){
+     return new Response('',{status:503});
+    }
+
+    return Response.json({total_calls:0,total_cost:0});
+   }
+
+   flightCalls++;
+
+   return Response.json({
+    num_pages:1,
+    flights:[{
+     fa_flight_id:'on-demand-instance',
+     origin:{code_iata:'TPE',timezone:'UTC'},
+     destination:{code_iata:'DFW',timezone:'UTC'},
+     scheduled_out:date+'T12:00:00Z',
+     scheduled_in:date+'T23:00:00Z'
+    }]
+   });
+  }));
+
+  try {
+   await db.prepare(
+    "UPDATE provider_usage_observations SET valid_until=? WHERE provider='flightaware'"
+   ).bind(at-1).run();
+
+   // Disabled feature must retain the original fail-closed behavior.
+   await expect(lookup({
+    ...env,
+    FLIGHTAWARE_ON_DEMAND_RECONCILIATION_ENABLED:'false'
+   },member,'BR991',date,at,false)).rejects.toThrow();
+
+   expect(usageCalls).toBe(0);
+   expect(flightCalls).toBe(0);
+
+   // Member search automatically verifies expired usage.
+   await lookup(env,member,'BR991',date,at,false);
+   expect(usageCalls).toBe(1);
+   expect(flightCalls).toBe(1);
+
+   // Another search reuses the valid account observation.
+   await lookup(env,member,'BR992',date,at+1000,false);
+   expect(usageCalls).toBe(1);
+   expect(flightCalls).toBe(2);
+
+   // Expired observation plus provider outage blocks paid requests.
+   unavailable=true;
+   const later=at+3*3600000;
+
+   await expect(
+    lookup(env,member,'BR993',date,later,false)
+   ).rejects.toThrow();
+
+   expect(usageCalls).toBe(2);
+   expect(flightCalls).toBe(2);
+
+   // Repeated search honors the one-hour failure cooldown.
+   await expect(
+    lookup(env,member,'BR994',date,later+1000,false)
+   ).rejects.toThrow();
+
+   expect(usageCalls).toBe(2);
+   expect(flightCalls).toBe(2);
+
+  } finally {
+   vi.unstubAllGlobals();
+  }
+ });
+
 });
