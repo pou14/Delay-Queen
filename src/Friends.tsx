@@ -3,10 +3,10 @@ import {showWinnerJoke} from './leaderboard-copy';
 import {achievementLabels} from './AchievementsBoard';
 import type {AirportInfo} from './model';
 
-type Result={id:string;name:string;avatar:string;rank:number;value:number;waiting:number;delayed:number;completed:number;onTime:number;rate:number|null;average:number|null;longest:number|null;cancelled:number;awards:{icon:string;name:string}[]};
+type Result={id:string;name:string;avatar:string;rank:number;value:number|null;waiting:number;delayed:number;completed:number;onTime:number;rate:number|null;average:number|null;longest:number|null;cancelled:number;awards:{icon:string;name:string}[]};
 
 export function Friends({compact=false,revision}: {compact?:boolean;airports?:Record<string,AirportInfo>;revision?:unknown}){
- const [category,setCategory]=useState<'waiting'|'delayed'>('waiting');
+ const [category,setCategory]=useState<'waiting'|'rate'>('waiting');
  const [period,setPeriod]=useState('all');
  const [rows,setRows]=useState<Result[]|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [selected,setSelected]=useState<string|null>(null);
@@ -21,17 +21,17 @@ export function Friends({compact=false,revision}: {compact?:boolean;airports?:Re
   }).catch(()=>{if(active){setRows(null);setError('無法載入好友排行榜，請稍後再試。')}}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false;controller.abort()};
  },[category,query,revision]);
- const max=Math.max(0,...(rows??[]).map(r=>r.value));
+ const max=Math.max(0,...(rows??[]).map(r=>r.value??0));
  const changePeriod=(value:string)=>{if(value!==period){setRows(null);setPeriod(value)}};
  const periodLabel=period==='all'?'歷年統計':period==='month'?`${year} 年 ${now.getMonth()+1} 月統計`:`${period==='year'?year:period} 年統計`;
  return <section className="card leaderboard" aria-busy={loading}>
   <div className="kicker">好友俱樂部</div><h2>猜猜誰最倒楣 👑</h2><p>比的不是飛行里程，是誰被浪費最多生命。</p>
-  <div className="leaderboard-controls"><div className="leaderboard-segments" role="group" aria-label="排行榜分類"><button aria-pressed={category==='waiting'} onClick={()=>{if(category!=='waiting'){setRows(null);setCategory('waiting')}}}>浪費生命</button><button aria-pressed={category==='delayed'} onClick={()=>{if(category!=='delayed'){setRows(null);setCategory('delayed')}}}>延誤次數</button></div></div>
+  <div className="leaderboard-controls"><div className="leaderboard-segments" role="group" aria-label="排行榜分類"><button aria-pressed={category==='waiting'} onClick={()=>{if(category!=='waiting'){setRows(null);setCategory('waiting')}}}>浪費生命</button><button aria-pressed={category==='rate'} onClick={()=>{if(category!=='rate'){setRows(null);setCategory('rate')}}}>被雷機率</button></div></div>
   <div className="leaderboard-segments friend-periods" role="group" aria-label="統計期間">{[['all','歷年'],['year','今年'],['month','本月']].map(([value,label])=><button key={value} aria-pressed={period===value} onClick={()=>changePeriod(value)}>{label}</button>)}</div>
   <label className="friend-year-filter">其他年度<select aria-label="排行榜年度" value={/^\d{4}$/.test(period)?period:''} onChange={e=>changePeriod(e.target.value||'all')}><option value="">選擇年度</option>{Array.from({length:Math.max(0,now.getFullYear()-1899)},(_,i)=>now.getFullYear()-i).map(y=><option key={y} value={y}>{y}</option>)}</select></label>
   {error&&<p role="alert">{error}</p>}{!rows?(!error&&<p role="status">正在載入好友排行榜…</p>):!rows.length?<p className="empty">目前沒有可顯示的好友排行榜資料。</p>:<div className="leaderboard-list">{rows.slice(0,compact?3:undefined).map(row=>{const open=selected===row.id;return <Fragment key={row.id}>
-   <button className={`leaderboard-rank${row.rank===1&&row.value>0?' is-first':''}${open?' is-selected':''}`} aria-expanded={open} aria-label={`${row.name}，已知出發延誤累計 ${row.waiting} 分鐘（未知未計），${row.delayed} 次延誤，${row.completed} 班已完成，開啟飛行統計`} onClick={()=>setSelected(open?null:row.id)}>
-    <span className="rank-medal">{row.value===0?'—':['🥇','🥈','🥉'][row.rank-1]||`#${row.rank}`}</span><span className="rank-avatar" aria-hidden="true">{row.avatar||'✈️'}</span><span className="rank-body"><span className="rank-heading"><strong>{row.name}</strong><b>{row.value.toLocaleString()} {category==='waiting'?'分鐘':'次'}</b></span><span className="rank-bar"><span style={{width:`${max?row.value/max*100:0}%`}}/></span><small>{row.delayed} 次延誤 · {row.completed} 班已完成</small></span>
+   <button className={`leaderboard-rank${row.rank===1&&(row.value??0)>0?' is-first':''}${open?' is-selected':''}`} aria-expanded={open} aria-label={`${row.name}，已知出發延誤累計 ${row.waiting} 分鐘（未知未計），${row.delayed} 次延誤，${row.completed} 班已完成，開啟飛行統計`} onClick={()=>setSelected(open?null:row.id)}>
+    <span className="rank-medal">{(row.value===null||row.rank===0||(category==='waiting'&&row.value===0))?'—':['🥇','🥈','🥉'][row.rank-1]||`#${row.rank}`}</span><span className="rank-avatar" aria-hidden="true">{row.avatar||'✈️'}</span><span className="rank-body"><span className="rank-heading"><strong>{row.name}</strong><b>{row.value===null?'—':category==='waiting'?`${row.value.toLocaleString()} 分鐘`:`${row.value}%`}</b></span><span className="rank-bar"><span style={{width:`${category==='rate'?(row.value??0):max?(row.value??0)/max*100:0}%`}}/></span><small>{row.delayed} 次延誤 · {row.completed} 班已完成</small></span>
    </button>
    {open&&<div className="friend-history friend-summary" role="region" aria-label={`${row.name} 飛行統計`}><h3>{row.name} 的飛行統計</h3><small>{periodLabel}</small>
     <div className="metrics friend-metrics">{[['✈','已完成',row.completed],['☁','延誤',row.delayed],['◷','累積浪費生命',row.rate===null?'—':row.waiting],['✧','準時',row.onTime]].map(([icon,label,n])=><div className="metric card" key={label}><span>{icon}</span><strong>{n}</strong><small>{label}</small></div>)}</div>

@@ -77,7 +77,7 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
     const category = url.searchParams.get('category') || 'waiting';
     const year = url.searchParams.get('year') || 'all';
     const month = url.searchParams.get('month');
-    if (!['waiting', 'delayed'].includes(category) || (year !== 'all' && !/^\d{4}$/.test(year)) || (month!==null&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||(year!=='all'&&month.slice(0,4)!==year)))) {
+    if (!['waiting', 'delayed', 'rate'].includes(category) || (year !== 'all' && !/^\d{4}$/.test(year)) || (month!==null&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||(year!=='all'&&month.slice(0,4)!==year)))) {
       return json({error: 'Invalid leaderboard filter.'}, 400);
     }
     const profiles = await env.DB.prepare("SELECT p.user_id,p.display_name,p.avatar,p.leaderboard,p.share_history FROM user_profiles p JOIN users u ON u.id=p.user_id WHERE p.leaderboard=1 AND u.revoked=0 AND u.role IN ('admin','owner','viewer')")
@@ -117,16 +117,17 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
         id:profile.user_id,name:profile.display_name||'Traveler',avatar:profile.avatar,
         completed:summary.done,waiting:summary.total,delayed:summary.delayed,
         onTime:summary.onTime,rate:summary.rate,average:summary.average,longest:summary.longest,cancelled:summary.cancelled,
-        awards,value:category==='waiting'?summary.total:summary.delayed,
+        awards,value:category==='waiting'?summary.total:category==='rate'?summary.rate:summary.delayed,
       };
-    }).sort((a, b) => b.value - a.value || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    }).sort((a, b) => (b.value??-1) - (a.value??-1) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     let rank = 0;
-    let previous: number | undefined;
+    let previous: number | null | undefined;
     return json({
       category,
       year,
       month,
       entries: entries.map((entry, index) => {
+        if(entry.value===null)return {...entry,rank:0};
         if (entry.value !== previous) rank = index + 1;
         previous = entry.value;
         return {...entry, rank};
