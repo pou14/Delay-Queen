@@ -94,10 +94,10 @@ export function FlightCard({
         {flight.provenance === 'aerodatabox' && <AeroDataBoxAttribution />}
       </div>
       <div className="flight-card-status">
-        <span className={`badge operational-${(hint||pastUnconfirmed)?'unknown':flight.operational==='landed'&&(flight.arrival_confirmed||flight.tracking?.snapshot?.actual_arrival)?'arrived':flight.operational||'unknown'}`}>{flight.completion_estimated?'已完成（推定）':hint??(flight.operational==='landed'&&flight.arrival_confirmed?'已抵達':operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date))}</span>
+        <span className={`badge operational-${(hint||pastUnconfirmed)?'unknown':flight.operational==='landed'?'arrived':flight.operational||'unknown'}`}>{flight.completion_estimated?'已抵達':hint??(flight.operational==='landed'&&flight.arrival_confirmed?'已抵達':operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date))}</span>
         {delayLabel && <span className={`badge ${delayClass}`}>{delayLabel}</span>}
         {caption && <p className="flight-reaction-caption">{caption}</p>}
-        {flight.completion_estimated && <small>依歷史航班時間推定，非確認抵達紀錄。</small>}
+        
         <Reaction kind={reaction} />
       </div>
       {children && <div className="flight-card-extra">{children}</div>}

@@ -16,7 +16,7 @@ export function formatFlightTime(value?:string|null,zone?:string|null):string {
 }
 export function operationalStatus(status?:string, actualArrival?:string|null,date?:string):string {
   if(isPastUnconfirmed({operational:status,date}))return '航班狀態待確認';
-  switch(status){case 'scheduled':return '待出發';case 'departed':case 'in_flight':return '飛行中';case 'landed':return actualArrival?'已抵達':'已降落';case 'cancelled':return '已取消';case 'diverted':return '已轉降';default:return '航班狀態待確認'}
+  switch(status){case 'scheduled':return '待出發';case 'departed':case 'in_flight':return '飛行中';case 'landed':return '已抵達';case 'cancelled':return '已取消';case 'diverted':return '已轉降';default:return '航班狀態待確認'}
 }
 export function timeDifference(scheduled?:string|null,observed?:string|null):string {
   if(!scheduled||!observed||!Number.isFinite(Date.parse(scheduled))||!Number.isFinite(Date.parse(observed)))return '尚無資料';

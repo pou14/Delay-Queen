@@ -45,26 +45,59 @@ export function arrivalDepartureShift(s:TimingInput,actualArrivalCleared=false):
  return candidates.find(n=>n!==null&&Math.abs(n)<=100000)??null;
 }
 
-// Only saved historical records may use the diary's presumed-completion rule.
-// An unchanged schedule alone is not sufficient. An owner override always wins.
-export function historicalCompletion(s:TimingInput|null|undefined,status:string|undefined,now:number,overridePresent=false,actualArrivalCleared=false):boolean {
- if(!s||overridePresent||['landed','cancelled','diverted'].includes(status??'')||['cancelled','diverted'].includes(s.operational??''))return false;
- const start=stamp(s.scheduled_departure),end=stamp(s.scheduled_arrival);
+// Historical diary completion is inferred, not an actual arrival.
+export function historicalCompletion(
+ s:TimingInput|null|undefined,
+ status:string|undefined,
+ now:number,
+ overridePresent=false,
+ actualArrivalCleared=false
+):boolean {
+ if(!s||overridePresent||
+    ['landed','cancelled','diverted'].includes(status??'')||
+    ['cancelled','diverted'].includes(s.operational??''))return false;
+
+ const start=stamp(s.scheduled_departure);
+ const end=stamp(s.scheduled_arrival);
+
  if(start===null||end===null||end<=start)return false;
+
  const actual=actualArrivalCleared?null:stamp(s.actual_arrival);
  if(actual!==null&&actual>start&&actual<=now)return true;
- const landing=stamp(s.arrival_movement?.runway_utc),quality=s.arrival_movement?.quality??[];
- if(landing!==null&&landing>start&&landing<=now&&quality.includes('Live')&&!quality.includes('Approximate'))return true;
- const departure=stamp(s.actual_departure)??stamp(s.departure_movement?.runway_utc);
- const revised=stamp(s.estimated_arrival);
- // Revised arrival information is a weak indication of travel; require a
- // historical grace period and an explicit revision or departure evidence.
- const departureEvidence=departure!==null&&departure<=now;
- const revisedEvidence=revised!==null&&revised!==end;
- const timing=actualArrivalCleared?{...s,actual_arrival:null,arrival_delay:null}:s;
+
+ const landing=stamp(s.arrival_movement?.runway_utc);
+ const quality=s.arrival_movement?.quality??[];
+
+ if(landing!==null&&landing>start&&landing<=now&&
+    quality.includes('Live')&&!quality.includes('Approximate'))return true;
+
+ const timing=actualArrivalCleared?
+   {...s,actual_arrival:null,arrival_delay:null}:s;
+
+ const departure=stamp(timing.actual_departure)??
+   stamp(timing.departure_movement?.runway_utc);
+
+ const revisedDeparture=stamp(timing.estimated_departure);
+ const revisedArrival=stamp(timing.estimated_arrival);
+
+ const evidence=
+   (departure!==null&&departure<=now)||
+   (revisedDeparture!==null&&revisedDeparture!==start)||
+   (revisedArrival!==null&&revisedArrival!==end)||
+   numeric(timing.departure_delay)!==null||
+   numeric(timing.estimated_departure_delay)!==null||
+   numeric(timing.estimated_arrival_delay)!==null;
+
  const expected=stamp(calculateFlightTimes(timing).expectedArrival);
- return (departureEvidence||revisedEvidence)&&expected!==null&&expected>start&&
-  (!departureEvidence||expected>departure!)&&now>=expected+arrivalGrace&&now>=end+arrivalGrace;
+
+ if(expected===null||expected<=start)return false;
+ if(departure!==null&&expected<=departure)return false;
+
+ // Two hours for historical flights with timing evidence.
+ // Twenty-four hours when only the schedule is available.
+ const grace=evidence?arrivalGrace:24*60*minute;
+
+ return now>=Math.max(end,expected)+grace;
 }
 
 export function calculateFlightTimes(s:TimingInput, recordedDepartureDelay?:number|null, recordedArrivalDelay?:number|null){

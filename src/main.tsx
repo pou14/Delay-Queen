@@ -129,7 +129,7 @@ function App(){
  const rows=visibleFlights.filter(f=>{if(historyMode==='month'&&f.date.slice(0,7)!==month)return false;if(historyMode==='all'&&historyYear!=='all'&&f.date.slice(0,4)!==historyYear)return false;if(!matchesHistoryFilter(f,filter))return false;const from=airports[f.origin],to=airports[f.destination],haystack=[f.number,f.number.match(/^[A-Z]+/)?.[0],f.airline,airlineSearchText(f.airline,f.date),f.origin,f.destination,from?.name,to?.name,from?.city,to?.city,localizeAirportCity(from?.city),localizeAirportCity(to?.city)].filter(Boolean).join(' ').toLocaleLowerCase('zh-TW');return terms.every(t=>haystack.includes(t))}).sort((a,b)=>sort==='oldest'?a.date.localeCompare(b.date):sort==='delay'?(b.departure_delay??-1)-(a.departure_delay??-1)||b.date.localeCompare(a.date):b.date.localeCompare(a.date));
  useEffect(()=>setHistoryPage(page=>Math.min(page,Math.max(1,Math.ceil(rows.length/FLIGHTS_PER_PAGE)))),[rows.length]);
  useEffect(()=>setRecentPage(page=>Math.min(page,Math.max(1,Math.ceil(visibleFlights.length/FLIGHTS_PER_PAGE)))),[visibleFlights.length]);
- const renderFlight=(f:Flight)=><FlightCard key={f.id} flight={f} airports={airports}><details><summary>航班詳細資訊</summary>{f.notes&&<p>私人備註：{f.notes}</p>}{(f.manual_actual_departure||f.manual_actual_arrival)&&<p>自行輸入的實際時間：出發 {displayTime(f.manual_actual_departure)} · 抵達 {displayTime(f.manual_actual_arrival)}</p>}{f.tracking&&<>{f.tracking.source!=='aerodatabox'&&<p>監控狀態：{localizeTrackingState(f.tracking.state)}</p>}<p>最後檢查：{f.tracking.last_checked_at?new Date(f.tracking.last_checked_at).toLocaleString('zh-TW'):'尚未檢查'}</p>{f.tracking.source!=='aerodatabox'&&
+ const renderFlight=(f:Flight)=><FlightCard key={f.id} flight={f} airports={airports}><details><summary>航班詳細資訊</summary>{f.completion_estimated&&<p>航班狀態依歷史時間推定。</p>}{f.notes&&<p>私人備註：{f.notes}</p>}{(f.manual_actual_departure||f.manual_actual_arrival)&&<p>自行輸入的實際時間：出發 {displayTime(f.manual_actual_departure)} · 抵達 {displayTime(f.manual_actual_arrival)}</p>}{f.tracking&&<>{f.tracking.source!=='aerodatabox'&&<p>監控狀態：{localizeTrackingState(f.tracking.state)}</p>}<p>最後檢查：{f.tracking.last_checked_at?new Date(f.tracking.last_checked_at).toLocaleString('zh-TW'):'尚未檢查'}</p>{f.tracking.source!=='aerodatabox'&&
        f.tracking.next_check_at!=null&&
        !['landed','cancelled','diverted'].includes(f.operational)&&
        ['active','awaiting','unavailable'].includes(f.tracking.state)&&
@@ -162,7 +162,7 @@ function App(){
   <nav aria-label="主要導覽">{tabs.map(([name,Icon])=><button key={name} className={`${page===name?'active ':''}${name==='Home'?'home':''}`} onClick={()=>setPage(name)} aria-current={page===name?'page':undefined}><Icon size={19}/><span>{{Flights:'航班',Statistics:'統計',Home:'首頁',Map:'地圖',Achievements:'成就'}[name]}</span></button>)}</nav>
   <main>
  {privacyReview&&page!=='Profile'&&<div className="privacy-review-notice" role="status"><span>請重新檢視既有分享設定。</span><button onClick={()=>setPage('Profile')}>檢視設定</button></div>}
- {page==='Admin'&&user.role==='admin'&&<Admin/>}{page==='Profile'&&<ProfileSettings onSaved={()=>{privacyFetchVersion.current++;setPrivacyReview(false)}}/>}
+ {page==='Admin'&&user.role==='admin'&&<Admin airports={airports}/>}{page==='Profile'&&<ProfileSettings onSaved={()=>{privacyFetchVersion.current++;setPrivacyReview(false)}}/>}
  {sample&&<p role="status" className="notice">虛構示範資料預覽 · 無法修改，且不會更動真實紀錄。</p>}
  {page==='Home'&&<>
   <section className="hero"><div><div className="kicker">倒楣航空俱樂部</div><h1>猜猜是誰又抵累？</h1><p>機票是自己買的，人生是航空公司浪費的。</p></div><Mascot/></section>

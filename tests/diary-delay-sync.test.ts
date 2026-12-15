@@ -41,6 +41,23 @@ it('counts a presumed historical trip consistently without modifying the origina
  expect(historicalCompletion(arrivalOnly,'unknown',Date.parse('2026-08-22T16:00:00Z'))).toBe(false);
  expect(historicalCompletion(arrivalOnly,'cancelled',afterTrip)).toBe(false);
  expect(historicalCompletion(arrivalOnly,'unknown',afterTrip,true)).toBe(false);
- expect(historicalCompletion({...arrivalOnly,estimated_arrival:arrivalOnly.scheduled_arrival},'unknown',afterTrip)).toBe(false);
+ const scheduledOnly={...arrivalOnly,estimated_arrival:null};
+ const arrival=Date.parse(arrivalOnly.scheduled_arrival);
+
+ // Scheduled-only flights require a full 24-hour grace period.
+ expect(historicalCompletion(scheduledOnly,'unknown',arrival+86400000-1)).toBe(false);
+ expect(historicalCompletion(scheduledOnly,'unknown',arrival+86400000)).toBe(true);
+ expect(historicalCompletion(scheduledOnly,'unknown',afterTrip)).toBe(true);
+
+ // Missing delay must remain unknown.
+ expect(diaryDeparture(null,scheduledOnly).minutes).toBeNull();
+
+ // Revised departure alone can establish presumed completion.
+ expect(historicalCompletion(snapshot,'in_flight',afterTrip)).toBe(true);
+
+ // Never override cancellation, diversion or manual status.
+ expect(historicalCompletion(scheduledOnly,'cancelled',afterTrip)).toBe(false);
+ expect(historicalCompletion(scheduledOnly,'diverted',afterTrip)).toBe(false);
+ expect(historicalCompletion(scheduledOnly,'unknown',afterTrip,true)).toBe(false);
  expect(withLiveSnapshot({...raw,tracking:{...raw.tracking!,source:'flightaware'}},afterTrip).operational).toBe('unknown');
 });

@@ -15,5 +15,5 @@ describe('flight times and operational status',()=>{
   const html=renderToStaticMarkup(createElement(FlightTimes,{snapshot:{airline:'X',origin:'LHR',destination:'JFK',operational:'landed',departure_delay:null,arrival_delay:null,scheduled_arrival:'2026-09-12T15:10:00Z',estimated_arrival:'2026-09-12T14:45:00Z'}}));
   expect(html).toContain('提早 25 分鐘');expect(html).toContain('尚無資料');expect(html).toContain('預估提早 25 分鐘');expect(html).toContain('UTC');
  });
- it('distinguishes operational status from delay status',()=>{expect(operationalStatus('landed')).toBe('已降落');expect(operationalStatus('landed','2026-09-12T15:00:00Z')).toBe('已抵達');expect(operationalStatus('cancelled')).toBe('已取消');});
+ it('distinguishes operational status from delay status',()=>{expect(operationalStatus('landed')).toBe('已抵達');expect(operationalStatus('landed','2026-09-12T15:00:00Z')).toBe('已抵達');expect(operationalStatus('cancelled')).toBe('已取消');});
 });
