@@ -1,247 +1,47 @@
-import {Fragment, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {FlightCard} from './FlightCard';
+import {Fragment,useEffect,useState} from 'react';
 import {showWinnerJoke} from './leaderboard-copy';
-import {PaginationControls, paginateItems} from './Pagination';
-import type {AirportInfo, Flight} from './model';
+import {achievementLabels} from './AchievementsBoard';
+import type {AirportInfo} from './model';
 
-type Shared = {
-  name: string;
-  year: string;
-  development_preview: boolean;
-  can_preview_development: boolean;
-  flights: Flight[];
-};
-type Result = {
-  id: string;
-  name: string;
-  avatar: string;
-  rank: number;
-  value: number;
-  waiting: number;
-  delayed: number;
-  completed: number;
-  share_history: boolean;
-  can_preview_development?: boolean;
-};
+type Result={id:string;name:string;avatar:string;rank:number;value:number;waiting:number;delayed:number;completed:number;onTime:number;rate:number|null;average:number|null;longest:number|null;cancelled:number;awards:{icon:string;name:string}[]};
 
-export function Friends({compact = false, airports = {}, revision}: {compact?: boolean; airports?: Record<string, AirportInfo>; revision?:unknown}) {
-  const [category, setCategory] = useState<'waiting' | 'delayed'>('waiting');
-  const [year, setYear] = useState('all');
-  const [rows, setRows] = useState<Result[] | null>(null);
-  const [leaderboardLoading, setLeaderboardLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [selectedFriend, setSelectedFriend] = useState<Result | null>(null);
-  const [shared, setShared] = useState<Shared | null>(null);
-  const [sharedLoading, setSharedLoading] = useState(false);
-  const [previewDevelopment, setPreviewDevelopment] = useState(false);
-  const [sharedPage, setSharedPage] = useState(1);
-  const [historyMinHeight, setHistoryMinHeight] = useState(0);
-  const historyRegion = useRef<HTMLDivElement>(null);
-  const friendListScroll = useRef<number | null>(null);
-  const restoreScroll = useRef<number | null>(null);
-  const historyRequest = useRef(0);
-
-  useEffect(() => {
-    let active = true;
-    setLeaderboardLoading(true);
-    fetch(`/api/leaderboard?category=${category}&year=${year}`)
-      .then(response => {
-        if (!response.ok) throw Error();
-        return response.json();
-      })
-      .then(value => {
-        if (!Array.isArray(value.entries)) throw Error();
-        if (active) {
-          setRows(value.entries);
-          setError('');
-        }
-      })
-      .catch(() => {
-        if (active) setError('無法載入好友排行榜，請稍後再試。');
-      })
-      .finally(() => {
-        if (active) setLeaderboardLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [category, year, revision]);
-
-  useEffect(() => {
-    if (!selectedFriend) {
-      setSharedLoading(false);
-      return;
-    }
-    let active = true;
-    const request = ++historyRequest.current;
-    setSharedLoading(true);
-    const query = new URLSearchParams({year});
-    if (previewDevelopment) query.set('preview', 'development');
-    fetch(`/api/friends/${selectedFriend.id}/history?${query}`)
-      .then(response => {
-        if (!response.ok) throw Error();
-        return response.json();
-      })
-      .then(value => {
-        if (active && request === historyRequest.current) {
-          setShared(value);
-          setSharedPage(current=>paginateItems(value.flights,current).page);
-          setError('');
-        }
-      })
-      .catch(() => {
-        if (active && request === historyRequest.current) {
-          setShared(null);
-          setError('此好友的已完成航班紀錄為私人資料或目前無法使用。');
-        }
-      })
-      .finally(() => {
-        if (active && request === historyRequest.current) setSharedLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedFriend?.id, year, previewDevelopment, revision]);
-
-  useLayoutEffect(() => {
-    if (!selectedFriend) setHistoryMinHeight(0);
-    else if (activeShared) {
-      const height = historyRegion.current?.scrollHeight ?? 0;
-      setHistoryMinHeight(previous => Math.max(previous, height));
-    }
-    if (restoreScroll.current !== null) {
-      window.scrollTo(0, restoreScroll.current);
-      restoreScroll.current = null;
-    }
-    if (!selectedFriend) friendListScroll.current = null;
-  }, [selectedFriend, shared, year, previewDevelopment]);
-
-  function closeFriendHistory() {
-    restoreScroll.current = friendListScroll.current ?? window.scrollY;
-    setSelectedFriend(null);
-    setShared(null);
-    setPreviewDevelopment(false);
-    setSharedPage(1);
-  }
-
-  function openFriend(row: Result) {
-    if (selectedFriend?.id === row.id) {
-      closeFriendHistory();
-      return;
-    }
-    setHistoryMinHeight(0);
-    friendListScroll.current ??= window.scrollY;
-    restoreScroll.current = window.scrollY;
-    setSelectedFriend(row);
-    setShared(null);
-    setPreviewDevelopment(false);
-    setSharedPage(1);
-  }
-
-  const max = Math.max(0, ...(rows ?? []).map(row => row.value));
-  const currentYear = new Date().getFullYear();
-  const activeShared = shared?.year === year && shared.development_preview === previewDevelopment ? shared : null;
-  const sharedSlice = activeShared ? paginateItems(activeShared.flights, sharedPage) : null;
-  let lastYear = '';
-
-  return (
-    <section className="card leaderboard" aria-busy={leaderboardLoading}>
-      <div className="kicker">好友俱樂部</div>
-      <h2>猜猜誰最倒楣 👑</h2>
-      <p>比的不是飛行里程，是誰被浪費最多生命。</p>
-      <div className="leaderboard-controls">
-        <div className="leaderboard-segments" role="group" aria-label="排行榜分類">
-          <button aria-pressed={category === 'waiting'} onClick={() => setCategory('waiting')}>浪費生命</button>
-          <button aria-pressed={category === 'delayed'} onClick={() => setCategory('delayed')}>延誤次數</button>
-        </div>
-        <label>
-          年度
-          <select aria-label="排行榜年度" value={year} onChange={event => {
-            restoreScroll.current = window.scrollY;
-            setYear(event.target.value);
-            setSharedPage(1);
-          }}>
-            <option value="all">歷年</option>
-            {Array.from({length: currentYear - 1899}, (_, index) => currentYear - index).map(value => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {!rows ? (
-        <p role="status">正在載入好友排行榜…</p>
-      ) : rows.length === 0 ? (
-        <p className="empty">目前沒有可顯示的好友排行榜資料。</p>
-      ) : (
-        <div className="leaderboard-list">
-          {rows.slice(0, compact ? 3 : undefined).map(row => {
-            const medal = row.value === 0 ? '—' : ['🥇', '🥈', '🥉'][row.rank - 1] || `#${row.rank}`;
-            const value = category === 'waiting' ? `${row.value.toLocaleString()} 分鐘` : `${row.value} 次`;
-            const selected = selectedFriend?.id === row.id;
-            const canOpenHistory = row.share_history || !!row.can_preview_development;
-            return (
-              <Fragment key={row.id}>
-                <button
-                  className={`leaderboard-rank${row.rank === 1 && row.value > 0 ? ' is-first' : ''}${selected ? ' is-selected' : ''}`}
-                  disabled={!canOpenHistory}
-                  onClick={() => openFriend(row)}
-                  aria-expanded={selected}
-                  aria-label={`${row.name}，已知出發延誤累計 ${row.waiting} 分鐘（未知未計），${row.delayed} 次延誤，${row.completed} 班已完成${canOpenHistory ? '，開啟已完成航班紀錄' : '，紀錄為私人'}`}
-                >
-                  <span className="rank-medal">{medal}</span>
-                  <span className="rank-avatar" aria-hidden="true">{row.avatar || '✈️'}</span>
-                  <span className="rank-body">
-                    <span className="rank-heading"><strong>{row.name}</strong><b>{value}</b></span>
-                    <span className="rank-bar"><span style={{width: `${max ? row.value / max * 100 : 0}%`}} /></span>
-                    <small>{row.delayed} 次延誤 · {row.completed} 班已完成{!row.share_history && ' · 航班紀錄未分享'}</small>
-                  </span>
-                </button>
-                {selected && (
-                  <div ref={historyRegion} className="friend-history" style={{minHeight: historyMinHeight || undefined}} role="region" aria-label={`${row.name} 已完成航班紀錄`} aria-busy={sharedLoading}>
-                    <h3>{row.name} 的已完成航班</h3>
-                    {shared?.can_preview_development && (
-                      <label className="development-preview-toggle">
-                        <input type="checkbox" checked={previewDevelopment} onChange={event => {
-                          restoreScroll.current = window.scrollY;
-                          setPreviewDevelopment(event.target.checked);
-                          setSharedPage(1);
-                        }}/>
-                        <span>顯示虛構開發航班</span>
-                      </label>
-                    )}
-                    {previewDevelopment && shared?.can_preview_development && (
-                      <small className="development-preview-note">僅本人本機預覽；虛構資料不計入排行榜，也不會分享給其他帳號。</small>
-                    )}
-                    {sharedLoading && !activeShared && <p role="status">正在載入{year === 'all' ? '歷年' : `${year} 年`}航班紀錄…</p>}
-                    {activeShared && (
-                      <>
-                        <p className="friend-history-count">共 {activeShared.flights.length} 班已完成航班{year !== 'all' && ` · ${year} 年`}</p>
-                        {sharedSlice?.items.length ? sharedSlice.items.map(flight => {
-                          const flightYear = flight.date.slice(0, 4);
-                          const showYear = flightYear !== lastYear;
-                          lastYear = flightYear;
-                          return (
-                            <Fragment key={flight.id}>
-                              {showYear && <h4 className="flight-year-heading">{flightYear}</h4>}
-                              <FlightCard flight={flight} airports={airports}/>
-                            </Fragment>
-                          );
-                        }) : <p className="empty">目前沒有符合條件的已完成航班。</p>}
-                        {sharedSlice && <PaginationControls slice={sharedSlice} onPageChange={setSharedPage} label="好友航班紀錄分頁"/>}
-                      </>
-                    )}
-                    <button onClick={closeFriendHistory}>關閉紀錄</button>
-                  </div>
-                )}
-              </Fragment>
-            );
-          })}
-        </div>
-      )}
-      <small>排行榜包含已完成航班的實際及預估出發延誤；未知延誤不計入。好友只能分享已完成的航班紀錄。</small>{showWinnerJoke(rows)&&<p>第一名請客，反正你也很會等。</p>}
-    </section>
-  );
+export function Friends({compact=false,revision}: {compact?:boolean;airports?:Record<string,AirportInfo>;revision?:unknown}){
+ const [category,setCategory]=useState<'waiting'|'delayed'>('waiting');
+ const [period,setPeriod]=useState('all');
+ const [rows,setRows]=useState<Result[]|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [selected,setSelected]=useState<string|null>(null);
+ const now=new Date(),year=String(now.getFullYear()),month=`${year}-${String(now.getMonth()+1).padStart(2,'0')}`;
+ const query=period==='month'?`year=${year}&month=${month}`:period==='year'?`year=${year}`:`year=${period}`;
+ useEffect(()=>{
+  const controller=new AbortController();let active=true;
+  setLoading(true);
+  fetch(`/api/leaderboard?category=${category}&${query}`,{signal:controller.signal,cache:'no-store'}).then(async response=>{
+   if(!response.ok)throw Error();const value=await response.json();if(!Array.isArray(value.entries))throw Error();
+   if(active){setRows(value.entries);setError('');setSelected(old=>value.entries.some((r:Result)=>r.id===old)?old:null)}
+  }).catch(()=>{if(active){setRows(null);setError('無法載入好友排行榜，請稍後再試。')}}).finally(()=>{if(active)setLoading(false)});
+  return()=>{active=false;controller.abort()};
+ },[category,query,revision]);
+ const max=Math.max(0,...(rows??[]).map(r=>r.value));
+ const changePeriod=(value:string)=>{if(value!==period){setRows(null);setPeriod(value)}};
+ const periodLabel=period==='all'?'歷年統計':period==='month'?`${year} 年 ${now.getMonth()+1} 月統計`:`${period==='year'?year:period} 年統計`;
+ return <section className="card leaderboard" aria-busy={loading}>
+  <div className="kicker">好友俱樂部</div><h2>猜猜誰最倒楣 👑</h2><p>比的不是飛行里程，是誰被浪費最多生命。</p>
+  <div className="leaderboard-controls"><div className="leaderboard-segments" role="group" aria-label="排行榜分類"><button aria-pressed={category==='waiting'} onClick={()=>{if(category!=='waiting'){setRows(null);setCategory('waiting')}}}>浪費生命</button><button aria-pressed={category==='delayed'} onClick={()=>{if(category!=='delayed'){setRows(null);setCategory('delayed')}}}>延誤次數</button></div></div>
+  <div className="leaderboard-segments friend-periods" role="group" aria-label="統計期間">{[['all','歷年'],['year','今年'],['month','本月']].map(([value,label])=><button key={value} aria-pressed={period===value} onClick={()=>changePeriod(value)}>{label}</button>)}</div>
+  <label className="friend-year-filter">其他年度<select aria-label="排行榜年度" value={/^\d{4}$/.test(period)?period:''} onChange={e=>changePeriod(e.target.value||'all')}><option value="">選擇年度</option>{Array.from({length:Math.max(0,now.getFullYear()-1899)},(_,i)=>now.getFullYear()-i).map(y=><option key={y} value={y}>{y}</option>)}</select></label>
+  {error&&<p role="alert">{error}</p>}{!rows?(!error&&<p role="status">正在載入好友排行榜…</p>):!rows.length?<p className="empty">目前沒有可顯示的好友排行榜資料。</p>:<div className="leaderboard-list">{rows.slice(0,compact?3:undefined).map(row=>{const open=selected===row.id;return <Fragment key={row.id}>
+   <button className={`leaderboard-rank${row.rank===1&&row.value>0?' is-first':''}${open?' is-selected':''}`} aria-expanded={open} aria-label={`${row.name}，已知出發延誤累計 ${row.waiting} 分鐘（未知未計），${row.delayed} 次延誤，${row.completed} 班已完成，開啟飛行統計`} onClick={()=>setSelected(open?null:row.id)}>
+    <span className="rank-medal">{row.value===0?'—':['🥇','🥈','🥉'][row.rank-1]||`#${row.rank}`}</span><span className="rank-avatar" aria-hidden="true">{row.avatar||'✈️'}</span><span className="rank-body"><span className="rank-heading"><strong>{row.name}</strong><b>{row.value.toLocaleString()} {category==='waiting'?'分鐘':'次'}</b></span><span className="rank-bar"><span style={{width:`${max?row.value/max*100:0}%`}}/></span><small>{row.delayed} 次延誤 · {row.completed} 班已完成</small></span>
+   </button>
+   {open&&<div className="friend-history friend-summary" role="region" aria-label={`${row.name} 飛行統計`}><h3>{row.name} 的飛行統計</h3><small>{periodLabel}</small>
+    <div className="metrics friend-metrics">{[['✈','已完成',row.completed],['☁','延誤',row.delayed],['◷','累積浪費生命',row.rate===null?'—':row.waiting],['✧','準時',row.onTime]].map(([icon,label,n])=><div className="metric card" key={label}><span>{icon}</span><strong>{n}</strong><small>{label}</small></div>)}</div>
+    <section className="card"><div className="kicker">好友航班統計</div><h3>看看你到底有多倒楣</h3><div className="summary-grid">{[['☁','被雷機率',row.rate,'%'],['◷','平均浪費生命',row.average,'分鐘'],['⌛','最慘的一次',row.longest,'分鐘'],['✕','白跑一趟',row.cancelled,'班']].map(([icon,label,value,unit])=><div key={label}><span>{icon} {label}</span><strong>{value===null?'—':value} <small>{unit}</small></strong></div>)}</div></section>
+    <section className="card"><h3>已獲得的成就</h3>{row.awards.length?<div className="friend-awards">{row.awards.map(award=><div key={award.name}><span aria-hidden="true">{award.icon}</span><strong>{achievementLabels[award.name]||award.name}</strong><small>已解鎖</small></div>)}</div>:<p className="empty">尚未解鎖成就。</p>}</section>
+    <button type="button" onClick={()=>setSelected(null)}>關閉統計</button>
+   </div>}
+  </Fragment>})}</div>}
+  <small>排行榜包含已完成航班的實際及預估出發延誤；未知延誤不計入。</small>{showWinnerJoke(rows)&&<p>第一名請客，反正你也很會等。</p>}
+ </section>;
 }
 
 type Profile = {
@@ -253,7 +53,6 @@ type Profile = {
 };
 const options = [
   ['leaderboard', '參與好友排行榜'],
-  ['share_history', '分享已完成航班紀錄'],
 ] as const;
 
 export function ProfileSettings({onSaved}: {onSaved?: () => void}) {
@@ -266,7 +65,7 @@ export function ProfileSettings({onSaved}: {onSaved?: () => void}) {
         if (!response.ok) throw Error();
         return response.json();
       })
-      .then(value => setProfile({...value, ...Object.fromEntries(options.map(([key]) => [key, !!value[key]]))}))
+      .then(value => setProfile({...value, share_history:!!value.share_history,leaderboard:!!value.leaderboard}))
       .catch(() => setMessage('無法載入個人設定。'));
   }, []);
 
@@ -312,7 +111,7 @@ export function ProfileSettings({onSaved}: {onSaved?: () => void}) {
                 <label className="settings-option" key={key}>
                   <span className="settings-option-copy">
                     <strong>{label}</strong>
-                    <small>{key === 'leaderboard' ? '關閉後，你的名稱與排行資料不會出現在好友排行榜。' : '只分享已完成航班；私人備註與即將出發的航班不會公開。'}</small>
+                    <small>關閉後，你的名稱、排行資料與成就不會出現在好友排行榜。</small>
                   </span>
                   <input
                     className="settings-toggle"
