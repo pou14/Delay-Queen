@@ -123,6 +123,19 @@ export function completionHint(s:TimingInput,status?:string,now=Date.now()):stri
 }
 
 export type DepartureSource = 'manual' | 'approximate_historical' | 'estimated';
+export function completedDeparture(
+  delay: {minutes:number|null;source?:DepartureSource},
+  operational?:string,
+  overridePresent=false
+): {minutes:number|null;source?:DepartureSource} {
+  if(operational==='landed' &&
+     delay.minutes===null &&
+     !overridePresent) {
+    return {minutes:0,source:'estimated'};
+  }
+  return delay;
+}
+
 export function diaryDeparture(
   recorded: number|null|undefined,
   snapshot?: TimingInput|null,

@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {diaryDeparture,calculateFlightTimes,historicalCompletion} from '../src/smart-flight';
+import {completedDeparture,diaryDeparture,calculateFlightTimes,historicalCompletion} from '../src/smart-flight';
 import {withLiveSnapshot,stats,type Flight} from '../src/model';
 const snapshot={airline:'AA',origin:'MIA',destination:'SCL',operational:'in_flight',departure_delay:null,arrival_delay:null,scheduled_departure:'2026-08-21T02:50:00Z',estimated_departure:'2026-08-21T03:25:00Z',scheduled_arrival:'2026-08-21T11:05:00Z'};
 it('counts a 35-minute historical estimate without changing actual arrival or raw input',()=>{
@@ -60,4 +60,25 @@ it('counts a presumed historical trip consistently without modifying the origina
  expect(historicalCompletion(scheduledOnly,'diverted',afterTrip)).toBe(false);
  expect(historicalCompletion(scheduledOnly,'unknown',afterTrip,true)).toBe(false);
  expect(withLiveSnapshot({...raw,tracking:{...raw.tracking!,source:'flightaware'}},afterTrip).operational).toBe('unknown');
+});
+
+it('defaults missing completed delays to zero',()=>{
+ const unknown={minutes:null};
+
+ expect(completedDeparture(unknown,'landed'))
+   .toEqual({minutes:0,source:'estimated'});
+
+ for(const status of ['scheduled','in_flight','cancelled','diverted','unknown']){
+   expect(completedDeparture(unknown,status).minutes).toBeNull();
+ }
+
+ for(const minutes of [0,4,14,15,20,30,31,180]){
+   expect(completedDeparture({minutes},'landed').minutes).toBe(minutes);
+ }
+
+ // Preserve explicitly cleared manual values.
+ expect(completedDeparture(unknown,'landed',true).minutes).toBeNull();
+
+ // Do not modify the original data.
+ expect(unknown.minutes).toBeNull();
 });

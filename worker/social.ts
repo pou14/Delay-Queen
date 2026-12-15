@@ -2,23 +2,26 @@ import type {Env, User} from './auth';
 import {json} from './auth';
 import {sharedAllowed} from './tracking';
 import {overrideTableExists} from './field-overrides';
-import {diaryDeparture,historicalCompletion,type TimingInput,type DepartureSource} from '../src/smart-flight';
+import {completedDeparture,diaryDeparture,historicalCompletion,type TimingInput,type DepartureSource} from '../src/smart-flight';
 import {estimateTableExists} from './retained-delay';
-import {isDiaryDelayed} from '../src/punctuality';
+import {stats,achievements,type Flight,type AirportInfo} from '../src/model';
 
 type Profile = {user_id: string; display_name: string; avatar: string; leaderboard: number; share_history: number};
 type Entry = {owner_id: string; number: string; date: string; airline: string; origin: string; destination: string; operational: string; departure_delay: number | null};
 type DelayRow = {operational:string;historical_record?:number;operational_override?:number;departure_delay:number|null; departure_source?:DepartureSource|null; delay_snapshot?:string|null; departure_override?:number; actual_cleared?:number; arrival_cleared?:number; retained_estimate?:number|null; retained_is_estimated?:number|null};
-type LeaderboardFlight = {owner_id: string} & DelayRow;
+type LeaderboardFlight = {owner_id:string;id:string;date:string;airline:string;origin:string} & DelayRow;
 function resolveShared<T extends DelayRow>(row:T){
  const {delay_snapshot,departure_override,actual_cleared,arrival_cleared,retained_estimate,retained_is_estimated,historical_record,operational_override,...publicRow}=row;
  let snapshot:TimingInput|null=null;
  try{snapshot=delay_snapshot?JSON.parse(delay_snapshot):null}catch{/* No usable snapshot. */}
  const resolved=diaryDeparture(row.departure_delay,snapshot,!!departure_override,row.departure_source??undefined,retained_estimate,!!actual_cleared,retained_is_estimated!==0,!!arrival_cleared);
  const presumed=!!historical_record&&historicalCompletion(snapshot,row.operational,Date.now(),!!operational_override,!!arrival_cleared);
+ const effectiveDelay=completedDeparture(
+   resolved,presumed?'landed':row.operational,!!departure_override
+ );
  const actual=arrival_cleared?null:snapshot?.actual_arrival,scheduled=snapshot?.scheduled_arrival;
  const early=actual&&scheduled?Math.round((Date.parse(scheduled)-Date.parse(actual))/60000):0;
- return {...publicRow,operational:presumed?'landed':row.operational,completion_estimated:presumed,departure_delay:resolved.minutes,departure_source:resolved.source??null,arrival_confirmed:!!actual,early_arrival_minutes:Number.isFinite(early)?Math.max(0,early):0};
+ return {...publicRow,operational:presumed?'landed':row.operational,completion_estimated:presumed,departure_delay:effectiveDelay.minutes,departure_source:effectiveDelay.source??null,arrival_confirmed:!!actual,early_arrival_minutes:Number.isFinite(early)?Math.max(0,early):0};
 }
 async function sharedDelaySql(env:Env,hasOverrides:boolean){
  const liveJoin=sharedAllowed(env)?"LEFT JOIN tracking_jobs live ON live.flight_id=f.id AND live.owner_id=f.owner_id AND live.provider='flightaware' AND live.snapshot_expires_at>unixepoch()*1000":"LEFT JOIN tracking_jobs live ON live.flight_id=f.id AND 1=0";
@@ -73,7 +76,8 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
   if (path === '/api/leaderboard' && request.method === 'GET') {
     const category = url.searchParams.get('category') || 'waiting';
     const year = url.searchParams.get('year') || 'all';
-    if (!['waiting', 'delayed'].includes(category) || (year !== 'all' && !/^\d{4}$/.test(year))) {
+    const month = url.searchParams.get('month');
+    if (!['waiting', 'delayed'].includes(category) || (year !== 'all' && !/^\d{4}$/.test(year)) || (month!==null&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||(year!=='all'&&month.slice(0,4)!==year)))) {
       return json({error: 'Invalid leaderboard filter.'}, 400);
     }
     const profiles = await env.DB.prepare("SELECT p.user_id,p.display_name,p.avatar,p.leaderboard,p.share_history FROM user_profiles p JOIN users u ON u.id=p.user_id WHERE p.leaderboard=1 AND u.revoked=0 AND u.role IN ('admin','owner','viewer')")
@@ -97,27 +101,23 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
           ) ELSE ${fallback} END`
         : fallback;
     };
-    const rows = await env.DB.prepare(`SELECT f.owner_id,${effective('operational')} AS operational,${effective('departure_delay')} AS departure_delay,${delaySql.fields} FROM flights f JOIN user_profiles p ON p.user_id=f.owner_id LEFT JOIN flight_provenance fp ON fp.flight_id=f.id ${historicalJoin} ${delaySql.join} WHERE p.leaderboard=1 AND f.development_seed IS NULL AND f.date<=date('now') AND (${effective('operational')}='landed' OR h.flight_id IS NOT NULL) AND (fp.source IS NULL OR (fp.source='flightaware' AND ?=1)) AND (?='all' OR substr(f.date,1,4)=?)`)
-      .bind(sharedAllowed(env) ? 1 : 0, year, year).all<LeaderboardFlight>();
-    const previewOwnerId = isLocalDevelopmentRequest(request, env) ? user.id : '';
-    const previewFlight = previewOwnerId
-      ? await env.DB.prepare("SELECT 1 FROM flights WHERE owner_id=? AND development_seed IS NOT NULL AND operational='landed' AND date<=date('now') LIMIT 1").bind(previewOwnerId).first()
-      : null;
+    const rows = await env.DB.prepare(`SELECT f.owner_id,f.id,f.date,${effective('airline')} AS airline,${effective('origin')} AS origin,${effective('operational')} AS operational,${effective('departure_delay')} AS departure_delay,${delaySql.fields} FROM flights f JOIN user_profiles p ON p.user_id=f.owner_id LEFT JOIN flight_provenance fp ON fp.flight_id=f.id ${historicalJoin} ${delaySql.join} WHERE p.leaderboard=1 AND f.development_seed IS NULL AND f.date<=date('now') AND (${effective('operational')} IN ('landed','cancelled') OR h.flight_id IS NOT NULL) AND (fp.source IS NULL OR (fp.source='flightaware' AND ?=1))`)
+      .bind(sharedAllowed(env) ? 1 : 0).all<LeaderboardFlight>();
+    // Airport metadata is a static asset, never a flight provider request.
+    let airports:Record<string,AirportInfo>={};
+    try {const response=await env.ASSETS.fetch(new Request(new URL('/airports.json',request.url)));if(response.ok)airports=await response.json() as Record<string,AirportInfo>} catch {/* country-based awards need available airport metadata */}
     const entries = profiles.results.map(profile => {
-      const flights = rows.results.filter(flight => flight.owner_id === profile.user_id).map(resolveShared).filter(flight=>flight.operational==='landed');
-      const completed = flights.length;
-      const waiting = flights.reduce((sum, flight) => sum + (flight.departure_delay ?? 0), 0);
-      const delayed = flights.filter(flight => isDiaryDelayed(flight.departure_delay)).length;
+      const all:Flight[]=rows.results.filter(flight=>flight.owner_id===profile.user_id).map(resolveShared)
+        .filter(flight=>['landed','cancelled'].includes(flight.operational))
+        .map(flight=>({id:flight.id,date:flight.date,number:'',airline:flight.airline??'',origin:flight.origin??'',destination:'',operational:flight.operational,departure_delay:flight.departure_delay,arrival_delay:null,notes:''}));
+      const period=all.filter(flight=>(year==='all'||flight.date.slice(0,4)===year)&&(!month||flight.date.slice(0,7)===month));
+      const summary=stats(period);
+      const awards=achievements(all,airports).filter(award=>award[2]>=award[3]).map(([icon,name])=>({icon,name}));
       return {
-        id: profile.user_id,
-        name: profile.display_name || 'Traveler',
-        avatar: profile.avatar,
-        share_history: !!profile.share_history,
-        completed,
-        waiting,
-        delayed,
-        can_preview_development: profile.user_id === user.id && !!previewFlight,
-        value: category === 'waiting' ? waiting : delayed,
+        id:profile.user_id,name:profile.display_name||'Traveler',avatar:profile.avatar,
+        completed:summary.done,waiting:summary.total,delayed:summary.delayed,
+        onTime:summary.onTime,rate:summary.rate,average:summary.average,longest:summary.longest,cancelled:summary.cancelled,
+        awards,value:category==='waiting'?summary.total:summary.delayed,
       };
     }).sort((a, b) => b.value - a.value || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     let rank = 0;
@@ -125,6 +125,7 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
     return json({
       category,
       year,
+      month,
       entries: entries.map((entry, index) => {
         if (entry.value !== previous) rank = index + 1;
         previous = entry.value;
@@ -133,16 +134,18 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
     });
   }
 
-  const match = path.match(/^\/api\/friends\/([0-9a-f-]+)\/history$/);
+  const adminMatch=path.match(/^\/api\/admin\/members\/([0-9a-f-]+)\/history$/);
+  if(adminMatch&&user.role!=='admin')return json({error:'Administrator access required.'},403);
+  const match = adminMatch??path.match(/^\/api\/friends\/([0-9a-f-]+)\/history$/);
   if (match && request.method === 'GET') {
     const id = match[1];
     const year = url.searchParams.get('year') || 'all';
     if (year !== 'all' && !/^\d{4}$/.test(year)) return json({error: 'Invalid history year.'}, 400);
-    const row = await env.DB.prepare('SELECT p.user_id,p.display_name,p.avatar,p.leaderboard,p.share_history FROM user_profiles p JOIN users u ON u.id=p.user_id WHERE p.user_id=? AND u.revoked=0 AND u.role IS NOT NULL')
+    const row = await env.DB.prepare("SELECT u.id AS user_id,COALESCE(p.display_name,u.name) AS display_name,COALESCE(p.avatar,'') AS avatar,COALESCE(p.leaderboard,0) AS leaderboard,COALESCE(p.share_history,0) AS share_history FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=? AND u.revoked=0 AND u.role IN ('admin','owner','viewer')")
       .bind(id).first<Profile>();
     const ownHistory = id === user.id;
-    if (!row || (!ownHistory && !row.share_history)) return json({error: 'This information is private.'}, 404);
-    const canPreviewDevelopment = ownHistory && isLocalDevelopmentRequest(request, env);
+    if (!row || (!ownHistory && user.role!=='admin')) return json({error: 'This information is private.'}, 404);
+    const canPreviewDevelopment = !adminMatch && ownHistory && isLocalDevelopmentRequest(request, env);
     const hasDevelopmentFlights = canPreviewDevelopment
       ? !!(await env.DB.prepare("SELECT 1 FROM flights WHERE owner_id=? AND development_seed IS NOT NULL AND operational='landed' AND date<=date('now') LIMIT 1").bind(id).first())
       : false;

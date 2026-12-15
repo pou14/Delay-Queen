@@ -7,7 +7,7 @@ import {operationalStatus} from './FlightTimes';
 import {delayReaction} from './flight-reactions';
 import {duration} from './duration';
 import {departureTier,departureTone} from './punctuality';
-import {calculateFlightTimes,completionHint,diaryDeparture,type TimingInput,type DepartureSource} from './smart-flight';
+import {calculateFlightTimes,completionHint,completedDeparture,diaryDeparture,type TimingInput,type DepartureSource} from './smart-flight';
 import type {FlightOverrides} from './model';
 
 type FlightCardRecord = {
@@ -43,7 +43,10 @@ export function FlightCard({
   children?: ReactNode;
 }) {
   const resolved=diaryDeparture(input.departure_delay,input.tracking?.snapshot,!!input.field_overrides?.departure_delay,input.departure_source??undefined,input.retained_departure_estimate,input.field_overrides?.actual_departure?.kind==='cleared',input.retained_departure_is_estimated!==false,input.field_overrides?.actual_arrival?.kind==='cleared');
-  const flight=['landed','departed','in_flight'].includes(input.operational??'')?{...input,departure_delay:resolved.minutes,departure_source:resolved.source}:input;
+  const effectiveDelay=completedDeparture(
+    resolved,input.operational,!!input.field_overrides?.departure_delay
+  );
+  const flight=['landed','departed','in_flight'].includes(input.operational??'')?{...input,departure_delay:effectiveDelay.minutes,departure_source:effectiveDelay.source}:input;
   const status = flightStatus(flight), pastUnconfirmed=isPastUnconfirmed(flight);
   const snapshot=flight.tracking?.snapshot;
   const hint=snapshot&&!flight.field_overrides?.operational?completionHint(snapshot,flight.operational):null;
