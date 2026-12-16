@@ -4,11 +4,12 @@ import {AeroDataBoxProvider,type FlightMatch} from './provider';
 import {external,legacyPeriod,type Period} from './budget';
 import {manualRateGuard,manualRateBindings,manualRetryAfter,ManualRateLimitError} from './manual-rate';
 import {quotaWarning} from './provider-warning';
+import {historicalWindow} from '../src/provider-routing';
+export {historicalWindow} from '../src/provider-routing';
 import {latestQuota,recordQuotaHeaders} from './reconcile';
 const hour=3600000,day=24*hour;
 const historicalExternal=(v:string|undefined)=>v?.trim()?external(v):null;
 const bounded=(v:string|undefined,max:number)=>{if(!v?.trim())return 0;const n=Number(v);return Number.isInteger(n)&&n>=0?Math.min(n,max):0};
-export function historicalWindow(date:string,now=Date.now()){const n=(now-Date.parse(date+'T12:00:00Z'))/day;return n>8&&n<=365}
 export async function historicalUsage(env:Env,now=Date.now()){
  const quota=await latestQuota(env.DB,now),p=quota?.valid&&quota.reset_at&&quota.reset_at>now?{start:now-32*day,end:quota.reset_at}:null,start=p?.start??now-32*day,end=p?.end??now+1,er=historicalExternal(env.AERODATABOX_EXTERNAL_REQUESTS),eu=historicalExternal(env.AERODATABOX_EXTERNAL_UNITS);
  const row=await env.DB.prepare('SELECT COUNT(*) requests,COALESCE(SUM(reserved_units),0) units FROM aerodatabox_reservations WHERE attempted_at>=? AND attempted_at<?').bind(start,end).first<{requests:number;units:number}>();

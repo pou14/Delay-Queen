@@ -29,6 +29,30 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')('provider routes on isolated D1',(
  });
 
 
+ it('reports emergency stops and blocks direct searches without outbound calls',async()=>{
+  const external=vi.fn(async()=>{throw Error('Unexpected external request')});
+  vi.stubGlobal('fetch',external);
+  try{
+   for(const provider of ['flightaware','aerodatabox'] as const){
+    const path='/api/admin/providers/'+provider;
+    expect((await request(path+'/disable',admin,{})).status).toBe(200);
+    const warnings=await request('/api/provider-warnings',admin);
+    expect(warnings.status).toBe(200);
+    const data=await warnings.json() as {banners:Record<string,{stopped:boolean}>};
+    expect(data.banners[provider].stopped).toBe(true);
+    const date=provider==='flightaware'?day:new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+    const result=await request('/api/flights/search',admin,{number:'BR9876',date,search_anyway:true});
+    expect(result.status).toBe(503);
+    expect(await result.json()).toMatchObject({error:expect.stringContaining('emergency switch')});
+    expect((await request(path+'/enable',admin,{confirm:'RESUME PROVIDER'})).status).toBe(200);
+   }
+   expect(external).not.toHaveBeenCalled();
+  }finally{
+   await db.prepare('UPDATE provider_controls SET disabled=0').run();
+   vi.unstubAllGlobals();
+  }
+ });
+
  async function seedAchievementHistory(
    owner:string,id:string,delay:number
  ){

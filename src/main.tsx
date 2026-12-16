@@ -6,6 +6,7 @@ import {Plane,BarChart3,House,Map as MapIcon,Award,Plus,X,Percent,PlaneTakeoff,P
 import {Flight,stats,punctuality,withLiveSnapshot,independentFlight,exportableFlights} from './model';
 import './style.css';
 import {ProviderQuotaBanner,type ProviderWarnings} from './ProviderQuotaBanner';
+import {searchProvider} from './provider-routing';
 import {AeroDataBoxAttribution,FlightCard} from './FlightCard';
 import {FlightTimes,displayTime,operationalStatus,timeDifference} from './FlightTimes';
 import {calculateFlightTimes,completionHint,diaryDeparture} from './smart-flight';
@@ -60,7 +61,8 @@ function App(){
    void refreshProviderWarnings();
   return ()=>{warningRequest.current++};
  },[!!editing,manual,user?.role,user?.id,online]);
- const bannerProvider=entryMode==='historical'?'aerodatabox':'flightaware';
+ const bannerProvider=searchProvider(editing?.date??'');
+ const providerStopped=providerWarnings.banners?.[bannerProvider]?.stopped===true;
  const [checking,setChecking]=useState<string[]>([]);
  const [notice,setNotice]=useState('');
  const checkLock=useRef(new Set<string>());
@@ -286,9 +288,10 @@ function App(){
      <label>當地出發日期<input required type="date" value={editing.date} onChange={e=>{setEditing({...editing,date:e.target.value});setExistingMatch(false);setMatches([]);setChoice(null)}}/></label>
     </div>
     {!manual&&<div className="actions">
-     <button type="button" className="primary" disabled={searching} onClick={async()=>{if(searchLock.current)return;searchLock.current=true;setSearching(true);try{const r=await api('/flights/search',{method:'POST',body:JSON.stringify({number:editing.number,date:editing.date,flight_id:attachId,search_anyway:existingMatch})});setMessage(r.matches?.length?'':localizeServiceMessage(r.message));setMatches(r.matches);setExistingMatch(!!r.existing);setLookupSource(r.source||'mock');setChoice(null)}catch(e){setMessage(localizeServiceMessage((e as Error).message))}finally{searchLock.current=false;setSearching(false);void refreshProviderWarnings()}}}>{searching?'搜尋中…':entryMode==='historical'?'搜尋歷史航班':'搜尋航班'}</button>
+     <button type="button" className="primary" disabled={searching||providerStopped||!providerWarnings.banners||!online} onClick={async()=>{if(searchLock.current||providerStopped||!providerWarnings.banners||!online)return;searchLock.current=true;setSearching(true);try{const r=await api('/flights/search',{method:'POST',body:JSON.stringify({number:editing.number,date:editing.date,flight_id:attachId,search_anyway:existingMatch})});setMessage(r.matches?.length?'':localizeServiceMessage(r.message));setMatches(r.matches);setExistingMatch(!!r.existing);setLookupSource(r.source||'mock');setChoice(null)}catch(e){setMessage(localizeServiceMessage((e as Error).message))}finally{searchLock.current=false;setSearching(false);void refreshProviderWarnings()}}}>{providerStopped?'查詢服務暫停':searching?'搜尋中…':!providerWarnings.banners?'查詢狀態未確認':entryMode==='historical'?'搜尋歷史航班':'搜尋航班'}</button>
      {entryMode==='upcoming'&&!attachId&&<button type="submit" className="secondary-action">先儲存，稍後確認</button>}
     </div>}
+    {!manual&&online&&!providerWarnings.banners&&<button type="button" onClick={()=>void refreshProviderWarnings()}>重新確認查詢狀態</button>}
     {searching&&<p role="status">正在確認航空公司有沒有騙你⋯</p>}
     {!manual&&matches.map((match,i)=>{const calculated=calculateFlightTimes(match),hint=completionHint(match,match.operational);const tone=(hint||isPastUnconfirmed(match))?'unknown':match.operational==='cancelled'?'cancelled':match.operational==='diverted'?'diverted':match.operational==='landed'?(diaryDeparture(match.departure_delay,match).minutes===null?'landed':departureTone(diaryDeparture(match.departure_delay,match).minutes)):match.operational==='scheduled'&&!isPastUnconfirmed(match)?'upcoming':['departed','in_flight'].includes(match.operational)?'inflight':'unknown';const approximate=match.time_provenance==='approximate_historical';const difference=match.actual_departure?timeDifference(match.scheduled_departure,match.actual_departure):match.estimated_departure?`${approximate?'約':'預估'}${timeDifference(match.scheduled_departure,match.estimated_departure)}`:null;return <div className={`ticket provider-result flight-tone-${tone} ${choice===i?'provider-result-selected':''}`} key={i}><div><div className="kicker">{match.date} · {match.number}</div><p className="result-airline">{airlineIdentity(match.airline,match.date)||'航空公司待確認'}</p><div className="route">{match.origin||'?'} <span aria-hidden="true">✈</span> {match.destination||'?'}</div><p>{localizeAirportCity(airports[match.origin]?.city)||'城市待確認'} → {localizeAirportCity(airports[match.destination]?.city)||'城市待確認'}</p><p>預定出發：{displayTime(match.scheduled_departure,match.origin_timezone,match.departure_movement?.scheduled_local)}<br/>預定抵達：{displayTime(match.scheduled_arrival,match.destination_timezone,match.arrival_movement?.scheduled_local)}</p>{calculated.calculatedArrival&&<p>推算抵達：{displayTime(calculated.calculatedArrival,match.destination_timezone)}</p>}{difference&&<p>{difference}</p>}</div><div className="result-selection"><span className={`badge operational-${hint||isPastUnconfirmed(match)?'unknown':match.operational||'unknown'}`}>{hint??operationalStatus(match.operational,match.actual_arrival,match.date)}</span><button type="button" aria-pressed={choice===i} onClick={()=>{if(lookupSource!=='mock'){setChoice(i)}else{setEditing({...editing,...match});setManual(true);setEntryMode('manual');setMatches([])}}}>{choice===i?'已選取':'選取此航班'}</button></div></div>})}
     {lookupSource==='aerodatabox'&&matches.length>0&&<AeroDataBoxAttribution/>}

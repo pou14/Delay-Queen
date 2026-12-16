@@ -158,11 +158,14 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
   if(url.pathname==='/api/provider-warnings'&&request.method==='GET'){
    const flight=env.FLIGHTAWARE_ENABLED==='true'&&env.FLIGHT_PROVIDER==='flightaware'?await usage(env.DB,env):null;
    const historical=env.AERODATABOX_ENABLED==='true'?await historicalUsage(env):null;
+   const controls=await env.DB.prepare('SELECT provider,disabled FROM provider_controls').all<{provider:string;disabled:number}>();
+   const stopped=(provider:string)=>controls.results.some(row=>row.provider===provider&&row.disabled===1);
    return json({
     flightaware:flight?.warning_level??0,
     aerodatabox:historical?.warning_level??0,
     banners:{
      flightaware:{
+      stopped:stopped('flightaware'),
       level:bannerWarning(
        flight?.consumption_ratio,
        flight?.remaining
@@ -170,6 +173,7 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
       remaining:null,
      },
      aerodatabox:{
+      stopped:stopped('aerodatabox'),
       level:bannerWarning(
        historical?.consumption_ratio,
        historical?.remaining
