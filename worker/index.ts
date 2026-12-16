@@ -1,3 +1,4 @@
+import {monitoringFlights,monitoringTimeline} from './monitoring-history';
 import {bannerWarning} from './provider-warning';
 import {syncAffectedAchievements} from './achievement-sync';
 import {
@@ -61,6 +62,19 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
   if(url.pathname==='/api/admin/providers/aerodatabox/approve-revalidation'&&request.method==='POST'){if(user.role!=='admin')return json({error:'Administrator access required.'},403);const b=await request.json() as Record<string,unknown>;if(b.confirm!=='APPROVE STORED QUOTA' || typeof b.observation_id!=='string')return json({error:'Explicit quota approval is required.'},400);try{return json({ok:true,observation:await approveQuotaRevalidation(env.DB,b.observation_id,user.id)})}catch(e){return json({error:e instanceof Error?e.message:'Quota approval unavailable.'},409)}}
   if(url.pathname==='/api/admin/providers/aerodatabox/bootstrap'&&request.method==='POST'){if(user.role!=='admin')return json({error:'Administrator access required.'},403);const b=await request.json() as Record<string,unknown>;if(b.confirm!=='APPROVE ONE AERODATABOX REQUEST'||!Number.isSafeInteger(b.external_requests)||!Number.isSafeInteger(b.external_units))return json({error:'Explicit one-request approval and external usage are required.'},400);const f=validate({...b,operational:'unknown'});try{return json(await bootstrapHistorical(env,user,f.number,f.date,b.external_requests as number,b.external_units as number))}catch(e){return providerError(e,'Bootstrap unavailable.')}}
   const kill=url.pathname.match(/^\/api\/admin\/providers\/(flightaware|aerodatabox)\/disable$/);if(kill&&request.method==='POST'){if(user.role!=='admin')return json({error:'Administrator access required.'},403);await env.DB.prepare('INSERT INTO provider_controls VALUES (?,1) ON CONFLICT(provider) DO UPDATE SET disabled=1').bind(kill[1]).run();return json({ok:true})}
+  const resume=url.pathname.match(/^\/api\/admin\/providers\/(flightaware|aerodatabox)\/enable$/);
+  if(resume&&request.method==='POST'){
+   if(user.role!=='admin')return json({error:'Administrator access required.'},403);
+   const body=await request.json().catch(()=>null) as {confirm?:unknown}|null;
+   if(body?.confirm!=='RESUME PROVIDER')return json({error:'Explicit confirmation required.'},400);
+   await env.DB.prepare('UPDATE provider_controls SET disabled=0 WHERE provider=?').bind(resume[1]).run();
+   return json({ok:true});
+  }
+  if(url.pathname==='/api/admin/monitoring'&&request.method==='GET'){
+   if(user.role!=='admin')return json({error:'Administrator access required.'},403);
+   const id=url.searchParams.get('flight_id');
+   return json(id?await monitoringTimeline(env.DB,id):await monitoringFlights(env.DB));
+  }
   if(url.pathname==='/api/admin/usage'&&request.method==='GET'){if(user.role!=='admin')return json({error:'Administrator access required.'},403);const data=await usage(env.DB,env);const historical=await historicalUsage(env);const active=await env.DB.prepare("SELECT COUNT(*) n FROM tracking_jobs WHERE monitoring_state='active' AND next_check_at IS NOT NULL").first<{n:number}>();return json({...data,config_enabled:env.FLIGHTAWARE_ENABLED==='true',provider_selected:env.FLIGHT_PROVIDER==='flightaware',manual_authorized:liveAllowed(env,user),automatic_enabled:env.AUTOMATIC_MONITORING_ENABLED==='true',active_jobs:active?.n??0,aerodatabox:{...historical,config_enabled:env.AERODATABOX_ENABLED==='true'}})}
   const member=await membership(request,env,user);if(member)return member;
   if(!user.role)return json({error:'Invitation required.'},403);

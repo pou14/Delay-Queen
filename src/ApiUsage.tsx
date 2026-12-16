@@ -122,15 +122,19 @@ export function ApiUsage() {
   }
   useEffect(load, []);
 
-  async function disable(provider: string) {
-    if (!confirm(`確定要停止 ${provider} 的外部要求嗎？`)) return;
-    try {
-      const response = await fetch(`/api/admin/providers/${provider}/disable`, {method: 'POST'});
-      if (!response.ok) throw Error();
-      load();
-    } catch {
-      setError(true);
-    }
+  const [changingProvider,setChangingProvider]=useState(false);
+  async function changeProvider(provider:string,killed:boolean){
+    if(changingProvider||!confirm(killed?`確定解除 ${provider} 緊急停用？原有額度與授權限制仍然有效。`:`確定停止 ${provider} 的新外部要求？`))return;
+    setChangingProvider(true);
+    try{
+      const response=await fetch(`/api/admin/providers/${provider}/${killed?'enable':'disable'}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:'RESUME PROVIDER'})});
+      if(!response.ok)throw Error();
+      const updated=await fetch('/api/admin/usage',{cache:'no-store'});
+      if(!updated.ok)throw Error();
+      setUsage(await updated.json());
+      setNotice('服務控制已更新。');
+    }catch{setNotice('無法確認服務控制狀態，請重新整理頁面。');}
+    finally{setChangingProvider(false);}
   }
 
   async function reconcile() {
@@ -214,17 +218,17 @@ export function ApiUsage() {
      <div className="usage-allowance"><small>目前可用查詢</small><strong>{fa.usable?`${usage.remaining} 次`:'暫不可用'}</strong></div><Progress value={fa}/>
      {usage.period_configured?<p>保守計入 {usage.requests} 次 · 已設定上限 {usage.request_limit} 次</p>:<p>本地累積保留 {usage.recorded_requests??0} 次；尚未驗證可用週期。</p>}
      <p>保守估計 ${usage.period_configured?usage.reserved_dollars.toFixed(3):(usage.recorded_dollars??0).toFixed(3)} · 設定上限 {usage.cost_ceiling_dollars>0?`$${usage.cost_ceiling_dollars.toFixed(2)}`:'尚未設定'}</p><p>航班要求設定上限：{usage.flight_request_limit?`${usage.flight_request_limit} 次`:'尚未設定'}；應用安全上限最多 800 次 · $4。</p>
-     <dl className="usage-facts"><div><dt>伺服器設定</dt><dd>{usage.config_enabled?'已啟用':'已停用'}</dd></div><div><dt>查詢來源</dt><dd>{usage.provider_selected?'FlightAware':'其他或測試模式'}</dd></div><div><dt>緊急停用</dt><dd>{usage.kill_switch?'已啟用':'未啟用'}</dd></div><div><dt>額度驗證</dt><dd>{usage.period_configured?'已確認':'尚未確認'}</dd></div><div><dt>帳單週期結束</dt><dd>{usage.period_configured?reset(usage.period_end):'尚未確認'}</dd></div><div><dt>連線狀態</dt><dd>查詢時確認</dd></div><div><dt>自動監控</dt><dd>{usage.automatic_enabled?status(usage.monitoring):'已關閉'}</dd></div></dl>
+     <button disabled={changingProvider} onClick={()=>void changeProvider('flightaware',usage.kill_switch)}>{usage.kill_switch?'解除緊急停用':'緊急停用'}</button><dl className="usage-facts"><div><dt>伺服器設定</dt><dd>{usage.config_enabled?'已啟用':'已停用'}</dd></div><div><dt>查詢來源</dt><dd>{usage.provider_selected?'FlightAware':'其他或測試模式'}</dd></div><div><dt>緊急停用</dt><dd>{usage.kill_switch?'已啟用':'未啟用'}</dd></div><div><dt>額度驗證</dt><dd>{usage.period_configured?'已確認':'尚未確認'}</dd></div><div><dt>帳單週期結束</dt><dd>{usage.period_configured?reset(usage.period_end):'尚未確認'}</dd></div><div><dt>連線狀態</dt><dd>查詢時確認</dd></div><div><dt>自動監控</dt><dd>{usage.automatic_enabled?status(usage.monitoring):'已關閉'}</dd></div></dl>
      {!usage.period_configured?<p role="alert">執行要求前，必須先驗證帳單週期、價格與近期的全帳戶用量。</p>:usage.kill_switch?<p>緊急停用已啟用，新的要求已暫停。</p>:!usage.config_enabled||!usage.provider_selected?<p>伺服器目前未啟用 FlightAware；已保留的用量仍會計入。</p>:!usage.manual_authorized?<p>授權設定尚未就緒，請檢查管理員設定。</p>:fa.exhausted?<p role="alert">可用額度已用完；仍可手動新增航班。</p>:usage.warning_level?<p role="status">有效額度已使用達 {usage.warning_level}%。</p>:null}
     </section>
     <section className="admin-provider"><div className="usage-card-heading"><div><h3>AeroDataBox</h3><p>歷史航班查詢</p></div><span className="usage-state">{adb.usable?(adb.exhausted?'額度已用完':'可查詢'):'暫不可用'}</span></div>
      <div className="usage-allowance"><small>目前可用查詢</small><strong>{adb.usable?`${historical.remaining} 次`:'暫不可用'}</strong></div><Progress value={adb}/>
      <p>保守查詢期間計入 {historical.requests} 次 · 已設定上限 {historical.request_limit?`${historical.request_limit} 次`:'尚未設定'}</p><p>所有週期本地保留 {historical.recorded_requests??0} 次 · {historical.recorded_units??0} 單位</p><p>保守計入 {historical.units} 單位 · 已設定上限 {historical.unit_limit?`${historical.unit_limit} 單位`:'尚未設定'}</p><p>安全緩衝：{historical.unit_buffer===null||historical.unit_buffer===undefined?'尚未確認':`${historical.unit_buffer} 單位`}；設定上限最多 380 單位。</p>
-     <dl className="usage-facts"><div><dt>伺服器設定</dt><dd>{historical.config_enabled?'已啟用':'已停用'}</dd></div><div><dt>緊急停用</dt><dd>{historical.kill_switch?'已啟用':'未啟用'}</dd></div><div><dt>額度驗證</dt><dd>{historical.period_configured?'已確認':historical.verification_state==='expired'?'已過期':'尚未確認'}</dd></div><div><dt>連線狀態</dt><dd>查詢時確認</dd></div><div><dt>驗證到期</dt><dd>{historical.period_configured?reset(historical.period_end):'尚未確認'}</dd></div></dl>
+     <button disabled={changingProvider} onClick={()=>void changeProvider('aerodatabox',historical.kill_switch)}>{historical.kill_switch?'解除緊急停用':'緊急停用'}</button><dl className="usage-facts"><div><dt>伺服器設定</dt><dd>{historical.config_enabled?'已啟用':'已停用'}</dd></div><div><dt>緊急停用</dt><dd>{historical.kill_switch?'已啟用':'未啟用'}</dd></div><div><dt>額度驗證</dt><dd>{historical.period_configured?'已確認':historical.verification_state==='expired'?'已過期':'尚未確認'}</dd></div><div><dt>連線狀態</dt><dd>查詢時確認</dd></div><div><dt>驗證到期</dt><dd>{historical.period_configured?reset(historical.period_end):'尚未確認'}</dd></div></dl>
      {!historical.period_configured?<p role="alert">{historical.verification_state==='expired'?'已儲存的額度驗證已過期。':'執行要求前，必須先取得已驗證的目前額度標頭。'}請先重新驗證已儲存的額度，或在允許時進行初始化。</p>:historical.kill_switch?<p>緊急停用已啟用，新的要求已暫停。</p>:!historical.config_enabled?<p>伺服器目前未啟用 AeroDataBox；已保留的用量仍會計入。</p>:historical.status!=='configured'?<p>服務或授權設定尚未就緒。</p>:adb.exhausted?<p role="alert">可用額度已用完；仍可手動新增航班。</p>:historical.warning_level?<p role="status">有效額度已使用達 {historical.warning_level}%。</p>:null}
     </section>
    </div>
-   <section className="usage-controls"><h3>管理操作</h3><p>對帳 FlightAware 會聯絡服務商；額度重新驗證只讀取本機已儲存資料。緊急停用不會取消已開始的要求。</p><div className="usage-control-buttons"><button onClick={reconcile}>對帳 FlightAware 用量</button><button disabled={revalidating||!historical.quota} onClick={()=>void revalidateQuota()}>{revalidating?'重新驗證中…':'重新驗證 AeroDataBox 額度'}</button>{approvableQuota&&<button disabled={revalidating} onClick={()=>void approveStoredQuota()}>核准已驗證的額度資料</button>}<button disabled={usage.kill_switch} onClick={()=>void disable('flightaware')}>緊急停用 FlightAware</button><button disabled={historical.kill_switch} onClick={()=>void disable('aerodatabox')}>緊急停用 AeroDataBox</button></div><small>解除緊急停用不支援於此介面；啟用服務仍需伺服器設定與授權。</small></section>
+   <section className="usage-controls"><h3>管理操作</h3><p>對帳 FlightAware 會聯絡服務商；額度重新驗證只讀取本機已儲存資料。緊急停用不會取消已開始的要求。</p><div className="usage-control-buttons"><button onClick={reconcile}>對帳 FlightAware 用量</button><button disabled={revalidating||!historical.quota} onClick={()=>void revalidateQuota()}>{revalidating?'重新驗證中…':'重新驗證 AeroDataBox 額度'}</button>{approvableQuota&&<button disabled={revalidating} onClick={()=>void approveStoredQuota()}>核准已驗證的額度資料</button>}</div><small>解除緊急停用不會略過伺服器設定、授權或額度限制。</small></section>
    <MemberUsage flight={usage.users} historical={historical.users}/>
    <details className="usage-technical"><summary>進階設定與技術資訊</summary><h3>FlightAware</h3><p>本週期本地保留 {usage.local_requests??0} 次 · 所有週期本地保留 {usage.recorded_requests??0} 次 · 外部要求 {usage.external_requests??'尚未設定'} 次 · 外部費用 {usage.external_dollars===null||usage.external_dollars===undefined?'尚未設定':`$${usage.external_dollars.toFixed(3)}`}</p><p>服務商已報告 {usage.reported_requests??'尚未確認'} 次 · 已報告費用 {usage.reported_dollars===null||usage.reported_dollars===undefined?'尚未確認':`$${usage.reported_dollars.toFixed(3)}`} · 週期開始 {reset(usage.period_start??null)} · 結束 {reset(usage.period_end)}</p><p>結果集 {usage.reserved_result_sets} · 快取命中 {usage.cache_hits} · 對帳次數 {usage.usage_checks} · 最後對帳 {reset(usage.reconciliation_at)} · 自動要求 {usage.automatic} · 監控中 {usage.active_jobs} 班 · {status(usage.monitoring_reason??'paused')}</p>
     <h3>AeroDataBox</h3><p>本期本地保留 {historical.reserved_requests} 次、{historical.reserved_units} 單位 · 所有週期本地保留 {historical.recorded_requests??0} 次、{historical.recorded_units??0} 單位 · 外部 {historical.external_requests??'尚未設定'} 次、{historical.external_units??'尚未設定'} 單位 · 快取命中 {historical.cache_hits} · 最後觀察 {reset(historical.reconciliation_at)}</p>{historical.quota&&<><p>要求餘額 {historical.quota.request_remaining??'—'}/{historical.quota.request_limit??'—'} · 單位餘額 {historical.quota.unit_remaining??'—'}/{historical.quota.unit_limit??'—'} · 免費方案要求 {historical.quota.hard_remaining??'—'}/{historical.quota.hard_limit??'—'} · 最早重設 {reset(historical.quota.reset_at)}</p>{historical.quota.details&&<details><summary>檢視上游額度回應標頭與時間</summary><pre>{historical.quota.details}</pre></details>}</>}

@@ -1,3 +1,4 @@
+import {AdminMonitoring} from './AdminMonitoring';
 import {useEffect, useState} from 'react';
 import {paginateItems} from './Pagination';
 import {ApiUsage} from './ApiUsage';
@@ -263,6 +264,7 @@ export function Admin({airports={}}:{airports?:Record<string,AirportInfo>}) {
       </section>
       <AdminHistory members={activeMembers} airports={airports}/>
       <ApiUsage />
+      <AdminMonitoring />
       {error && <p role="alert">{error}</p>}
     </div>
   );
