@@ -22,6 +22,9 @@ export function ProviderQuotaBanner({
  if(info?.stopped)return <div role="status" className="provider-quota-banner quota-level-100">
   <strong>🛑 女王暫停營業！</strong>
   <span>{provider==='flightaware'?'FlightAware':'AeroDataBox'} 查詢已由管理員暫停，仍可使用手動輸入。</span>
+  {typeof info.remaining==='number'&&
+   <span>本期預估剩餘 <b>{info.remaining}</b> 次查詢，目前暫停使用。</span>
+  }
  </div>;
  if(!info||![75,90,95,100].includes(info.level))
   return null;
