@@ -5,6 +5,7 @@ import {createRoot} from 'react-dom/client';
 import {Plane,BarChart3,House,Map as MapIcon,Award,Plus,X,Percent,PlaneTakeoff,PlaneLanding,Clock3,ChartNoAxesCombined,Timer,RotateCcw} from 'lucide-react';
 import {Flight,stats,punctuality,withLiveSnapshot,independentFlight,exportableFlights} from './model';
 import './style.css';
+import {ProviderQuotaBanner,type ProviderWarnings} from './ProviderQuotaBanner';
 import {AeroDataBoxAttribution,FlightCard} from './FlightCard';
 import {FlightTimes,displayTime,operationalStatus,timeDifference} from './FlightTimes';
 import {calculateFlightTimes,completionHint,diaryDeparture} from './smart-flight';
@@ -41,10 +42,25 @@ function App(){
  const [online,setOnline]=useState(navigator.onLine);
  useEffect(()=>{const update=()=>setOnline(navigator.onLine);window.addEventListener('online',update);window.addEventListener('offline',update);return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update)}},[]);
  const [auth,setAuth]=useState<boolean|null>(null),[user,setUser]=useState<{id?:string;name:string;role:string|null}|null>(null),[code,setCode]=useState(''),[error,setError]=useState(''),[flights,setFlights]=useState<Flight[]>([]),[page,setPageState]=useState<string>('Home'),[editing,setEditing]=useState<Flight|null>(null),[manual,setManual]=useState(false),[entryMode,setEntryMode]=useState<'upcoming'|'historical'|'manual'>('upcoming'),[message,setMessage]=useState(''),[filter,setFilter]=useState<HistoryFilter>('All'),[search,setSearch]=useState(''),[historyMode,setHistoryMode]=useState<'month'|'all'>('month'),[historyYear,setHistoryYear]=useState('all'),[sort,setSort]=useState('newest'),[month,setMonth]=useState(new Date().toLocaleDateString('en-CA').slice(0,7)),[airports,setAirports]=useState<Airports>({}),[focus,setFocus]=useState<{code:string}|null>(null),[matches,setMatches]=useState<(Flight & import('./model').FlightSnapshot)[]>([]),[lookupSource,setLookupSource]=useState('mock'),[choice,setChoice]=useState<number|null>(null),[attachId,setAttachId]=useState<string|null>(null),[existingMatch,setExistingMatch]=useState(false),[sample,setSample]=useState<Flight[]|null>(null);
- const [providerWarnings,setProviderWarnings]=useState<{flightaware:number;aerodatabox:number}>({flightaware:0,aerodatabox:0});
- useEffect(()=>{if(editing&&!manual&&user?.role)api('/provider-warnings').then(setProviderWarnings).catch(()=>setProviderWarnings({flightaware:0,aerodatabox:0}))},[!!editing,manual,user?.role]);
- const lookupAge=editing?(Date.now()-Date.parse(editing.date+'T12:00:00Z'))/86400000:NaN;
- const providerWarning=lookupAge>8&&lookupAge<=365?providerWarnings.aerodatabox:providerWarnings.flightaware;
+ const [providerWarnings,setProviderWarnings]=useState<ProviderWarnings>({flightaware:0,aerodatabox:0});
+ const warningRequest=useRef(0);
+ async function refreshProviderWarnings(){
+  const request=++warningRequest.current;
+  try{
+   const result=await api('/provider-warnings',{cache:'no-store'});
+   if(request===warningRequest.current)setProviderWarnings(result);
+  }catch{
+   if(request===warningRequest.current)
+    setProviderWarnings({flightaware:0,aerodatabox:0});
+  }
+ }
+ useEffect(()=>{
+  setProviderWarnings({flightaware:0,aerodatabox:0});
+  if(editing&&!manual&&user?.role&&online)
+   void refreshProviderWarnings();
+  return ()=>{warningRequest.current++};
+ },[!!editing,manual,user?.role,user?.id,online]);
+ const bannerProvider=entryMode==='historical'?'aerodatabox':'flightaware';
  const [checking,setChecking]=useState<string[]>([]);
  const [notice,setNotice]=useState('');
  const checkLock=useRef(new Set<string>());
@@ -257,7 +273,12 @@ function App(){
     <button type="button" aria-pressed={entryMode==='historical'} className={entryMode==='historical'?'chosen':''} onClick={()=>{setEntryMode('historical');setManual(false);setMatches([]);setChoice(null);setMessage('')}}>歷史航班</button>
     <button type="button" aria-pressed={entryMode==='manual'} className={entryMode==='manual'?'chosen':''} onClick={()=>{setEntryMode('manual');setManual(true);setMatches([]);setChoice(null);setMessage('')}}>手動輸入</button>
    </div>}
-   {!manual&&(providerWarning>=80)&&<p role="status" className={providerWarning>=90?'notice quota-warning-high':'notice'}>{providerWarning>=90?'省著點用，快沒了啦！航班查詢額度已使用達九成，可能即將無法查詢；您仍可手動輸入。':'欸，額度快被飛光了！航班查詢額度已使用達八成；您仍可手動輸入。'}</p>}
+    {!manual&&entryMode!=='manual'&&online&&
+     <ProviderQuotaBanner
+      provider={bannerProvider}
+      info={providerWarnings.banners?.[bannerProvider]}
+     />
+    }
    <p className="mode-hint">{entryMode==='upcoming'?'FlightAware 即時與近期航班查詢。實際資料來源依日期及伺服器規則決定。':entryMode==='historical'?'近期歷史航班可能由 FlightAware 查詢；較早的航班依涵蓋範圍使用 AeroDataBox。':'手動輸入不會發出航班資料 API 要求。'}</p>
    <form onSubmit={save}>
     <div className="fields">
@@ -265,7 +286,7 @@ function App(){
      <label>當地出發日期<input required type="date" value={editing.date} onChange={e=>{setEditing({...editing,date:e.target.value});setExistingMatch(false);setMatches([]);setChoice(null)}}/></label>
     </div>
     {!manual&&<div className="actions">
-     <button type="button" className="primary" disabled={searching} onClick={async()=>{if(searchLock.current)return;searchLock.current=true;setSearching(true);try{const r=await api('/flights/search',{method:'POST',body:JSON.stringify({number:editing.number,date:editing.date,flight_id:attachId,search_anyway:existingMatch})});setMessage(r.matches?.length?'':localizeServiceMessage(r.message));setMatches(r.matches);setExistingMatch(!!r.existing);setLookupSource(r.source||'mock');setChoice(null)}catch(e){setMessage(localizeServiceMessage((e as Error).message))}finally{searchLock.current=false;setSearching(false);api('/provider-warnings').then(setProviderWarnings).catch(()=>{})}}}>{searching?'搜尋中…':entryMode==='historical'?'搜尋歷史航班':'搜尋航班'}</button>
+     <button type="button" className="primary" disabled={searching} onClick={async()=>{if(searchLock.current)return;searchLock.current=true;setSearching(true);try{const r=await api('/flights/search',{method:'POST',body:JSON.stringify({number:editing.number,date:editing.date,flight_id:attachId,search_anyway:existingMatch})});setMessage(r.matches?.length?'':localizeServiceMessage(r.message));setMatches(r.matches);setExistingMatch(!!r.existing);setLookupSource(r.source||'mock');setChoice(null)}catch(e){setMessage(localizeServiceMessage((e as Error).message))}finally{searchLock.current=false;setSearching(false);void refreshProviderWarnings()}}}>{searching?'搜尋中…':entryMode==='historical'?'搜尋歷史航班':'搜尋航班'}</button>
      {entryMode==='upcoming'&&!attachId&&<button type="submit" className="secondary-action">先儲存，稍後確認</button>}
     </div>}
     {searching&&<p role="status">正在確認航空公司有沒有騙你⋯</p>}

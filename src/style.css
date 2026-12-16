@@ -410,7 +410,6 @@ input,select,textarea{font-size:16px;min-height:44px}
 .flight-delay-details p { margin:8px 0; }
 @media (max-width:480px) { .provider-result { align-items:flex-start; flex-direction:column; } .flight-times th,.flight-times td { padding:6px 4px; } }
 
-.quota-warning-high{background:#fff0f2;border:1px solid #e7a8bd;color:#88405c;font-weight:700;padding:10px 12px;border-radius:12px}
 
 .summary-grid,.streak-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.summary-grid>div,.streak-grid>div{display:grid;gap:6px;padding:14px;border-radius:16px;background:#fff0f6}.summary-grid>div:nth-child(2){background:#f0eafb}.summary-grid>div:nth-child(3){background:#fff2dd}.summary-grid>div:nth-child(4){background:#e5f4ed}.summary-grid span,.streak-grid span{font-size:14px}.summary-grid strong,.streak-grid strong{font-size:25px}.summary-grid small,.streak-grid small{font-size:13px}.streak-grid .streak-current{grid-column:1/-1;background:#ffe4ef}.streak-current p{margin:0}.streak-grid{margin-bottom:12px}
 
@@ -1242,4 +1241,47 @@ input,select,textarea{font-size:16px;min-height:44px}
   .friend-recent-icon {
     font-size: 24px;
   }
+}
+
+
+/* Add Flight quota warnings */
+.provider-quota-banner{
+ display:grid;
+ gap:4px;
+ margin:12px 0;
+ padding:11px 13px;
+ border:1px solid #f1d9b6;
+ border-radius:13px;
+ background:#fff3df;
+ color:#946321;
+ line-height:1.5;
+ overflow-wrap:anywhere;
+}
+.provider-quota-banner strong{
+ font-size:14px;
+ font-weight:700;
+}
+.provider-quota-banner span{
+ font-size:12px;
+}
+.provider-quota-banner.quota-level-90{
+ background:#fce5e5;
+ border-color:#efc6cc;
+ color:#a44451;
+}
+.provider-quota-banner.quota-level-95{
+ background:#f9dce2;
+ border-color:#e9b5c2;
+ color:#963747;
+}
+.provider-quota-banner.quota-level-100{
+ background:#f3e8ef;
+ border-color:#e3cddd;
+ color:#80516e;
+}
+@media(max-width:480px){
+ .provider-quota-banner{
+  padding:10px 12px;
+  margin:10px 0;
+ }
 }

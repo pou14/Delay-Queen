@@ -1,3 +1,4 @@
+import {bannerWarning} from './provider-warning';
 import {syncAffectedAchievements} from './achievement-sync';
 import {
   syncAchievementUnlocks,
@@ -143,7 +144,27 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
   if(url.pathname==='/api/provider-warnings'&&request.method==='GET'){
    const flight=env.FLIGHTAWARE_ENABLED==='true'&&env.FLIGHT_PROVIDER==='flightaware'?await usage(env.DB,env):null;
    const historical=env.AERODATABOX_ENABLED==='true'?await historicalUsage(env):null;
-   return json({flightaware:flight?.warning_level??0,aerodatabox:historical?.warning_level??0});
+   return json({
+    flightaware:flight?.warning_level??0,
+    aerodatabox:historical?.warning_level??0,
+    banners:{
+     flightaware:{
+      level:bannerWarning(
+       flight?.consumption_ratio,
+       flight?.remaining
+      ),
+      remaining:null,
+     },
+     aerodatabox:{
+      level:bannerWarning(
+       historical?.consumption_ratio,
+       historical?.remaining
+      ),
+      remaining:historical?.period_configured
+       ?historical.remaining:null,
+     },
+    },
+   });
   }
 
   if(url.pathname==='/api/preferences'&&request.method==='GET'){const x=await env.DB.prepare('SELECT value FROM user_dashboard_preferences WHERE user_id=?').bind(user.id).first<{value:string}>();return json(x?JSON.parse(x.value):null)}

@@ -16,7 +16,7 @@ const cityNames: Record<string, string> = {
   Boston: '波士頓',
   Chicago: '芝加哥',
   Copenhagen: '哥本哈根',
-  'Dallas-Fort Worth': '達拉斯－沃斯堡',
+  'Dallas-Fort Worth': '達拉斯',
   Delhi: '德里',
   Dallas: '達拉斯',
   Denver: '丹佛',
