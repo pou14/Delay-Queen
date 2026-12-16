@@ -1,8 +1,8 @@
 export const achievementTiers = [
   {name:'青銅', icon:'🥉', color:'#ae7958', background:'#f8e9df'},
-  {name:'白銀', icon:'🥈', color:'#8595aa', background:'#edf1f7'},
+  {name:'白銀', icon:'🥈', color:'#647b98', background:'#dce5f0'},
   {name:'黃金', icon:'🥇', color:'#bc9844', background:'#fff5d9'},
-  {name:'鑽石', icon:'💎', color:'#7799c3', background:'#e9f5ff'},
+  {name:'鑽石', icon:'💎', color:'#279caa', background:'#e0f7fa'},
   {name:'女王', icon:'👑', color:'#b66ba4', background:'#f8e5f4'},
 ] as const;
 

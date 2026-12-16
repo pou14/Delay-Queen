@@ -755,12 +755,13 @@ input,select,textarea{font-size:16px;min-height:44px}
 }
 
 .ac-locked {
-  border-color:#ded5e0;
-  color:#796c7d;
+  border-color:#d5d5d5;
+  border-style:dashed;
+  color:#888888;
 }
 
 .ac-locked .ac-card-icon {
-  filter:saturate(.35);
+  filter:grayscale(1);
   opacity:.65;
 }
 
@@ -1299,4 +1300,31 @@ button.primary:disabled:active {
   cursor: not-allowed;
   opacity: 1;
   transform: none;
+}
+
+
+.ac-sort {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:10px;
+  flex-wrap:wrap;
+  margin:10px 0;
+}
+
+.ac-sort label {
+  font-size:13px;
+  color:#897d8d;
+}
+
+.ac-sort select {
+  width:auto;
+  max-width:100%;
+  min-width:145px;
+  font-size:13px;
+  padding:8px 12px;
+}
+
+.ac-locked .ac-level {
+  color:#888888;
 }

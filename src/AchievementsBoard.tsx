@@ -30,8 +30,8 @@ type Props = {
 
 function tierStyle(item: AchievementProgress): CSSProperties {
   return {
-    '--ac-color': item.rarity?.color ?? '#a69aa9',
-    '--ac-bg': item.rarity?.background ?? '#f5f1f5',
+    '--ac-color': item.rarity?.color ?? '#999999',
+    '--ac-bg': item.rarity?.background ?? '#f5f5f5',
   } as CSSProperties;
 }
 
@@ -163,6 +163,9 @@ export function AchievementsBoard({
 }: Props) {
   const [filter,setFilter] = useState<Filter>('all');
   const [rarity,setRarity] = useState(0);
+  const [sortOrder,setSortOrder] = useState<
+    'high'|'low'|'progress'|'original'
+  >('high');
   const [selected,setSelected] = useState<string|null>(null);
 
   const {
@@ -212,6 +215,19 @@ export function AchievementsBoard({
     if (filter === 'locked' && item.level > 0) return false;
     if (rarity > 0 && item.level !== rarity) return false;
     return true;
+  }).sort((a,b) => {
+    if (sortOrder === 'original') return 0;
+    if (sortOrder === 'progress') {
+      return Number(a.level === 5) -
+        Number(b.level === 5) ||
+        b.fraction - a.fraction ||
+        b.level - a.level;
+    }
+    return (
+      sortOrder === 'high'
+        ? b.level - a.level
+        : a.level - b.level
+    ) || b.fraction - a.fraction;
   });
 
   const selectedItem = progress.find(
@@ -320,6 +336,22 @@ export function AchievementsBoard({
               {tier.icon} {tier.name}
             </option>
           ))}
+        </select>
+      </div>
+
+      <div className="ac-sort">
+        <label htmlFor="achievement-sort">排序方式</label>
+        <select
+          id="achievement-sort"
+          value={sortOrder}
+          onChange={event => setSortOrder(
+            event.target.value as typeof sortOrder
+          )}
+        >
+          <option value="high">等級由高到低</option>
+          <option value="low">等級由低到高</option>
+          <option value="progress">最接近升級</option>
+          <option value="original">原始順序</option>
         </select>
       </div>
 
