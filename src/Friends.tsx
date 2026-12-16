@@ -58,7 +58,7 @@ export function Friends({compact=false,revision}: {compact?:boolean;airports?:Re
                 >
                   <span className="friend-recent-icon"
                     aria-hidden="true">{award.icon}</span>
-                  <strong>{award.name}</strong>
+                  <strong>{uiText(award.name)}</strong>
                   <small style={{color:'#584655'}}>
                     {tier.icon} Lv.{award.level}
                   </small>
