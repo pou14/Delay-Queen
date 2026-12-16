@@ -1,5 +1,13 @@
 # 抵累Queen V5 audit — December 2026
 
+## Status note — December 16, 2026
+
+This document preserves historical audit findings and test results. It is not a current release checklist, and historical test counts, provider quota observations, feature descriptions and deployment status must not be treated as current verification. See the [current README](README.md) and [operating runbook](docs/production-readiness.md) for the current implementation and operating guidance.
+
+Since the original audit, the repository has added delay-rate rankings with monthly/yearly filters, aggregate friends statistics and permitted achievement badges, administrator-only read-only completed-flight history, historical completion inference, estimated on-time fallback for eligible completed flights, and Achievement System 2.0 with 26 five-level definitions, D1 unlock persistence, monthly awards, legacy preservation and notifications. Shared historical data is gated by provider approvals. Private diary endpoints remain owner-scoped; exports and durable achievement evidence retain their independent-data safeguards. On-demand FlightAware reconciliation now complements manual and due-job scheduled reconciliation; independent idle-period polling is not required. PWA installation and a static offline fallback exist.
+
+This documentation refresh did not execute tests, verify production migrations, inspect live provider accounts, or establish new security or licensing assurances. Remaining verification includes achievement migration and notifications, provider reset boundaries and physical-device behavior. Earlier findings below remain recorded in their original historical context.
+
 **Current retention update:** The administrator reports AeroDataBox permission to retain saved historical snapshots indefinitely. The later permission supersedes the earlier six-day retention assumptions recorded below; it does not expand sharing, exports, image reports, retained achievement state, or backup authorization. Provider activation remains separately gated.
 
 This is a local source review, not a penetration test, deployment, provider verification, or guarantee of production security. One explicitly authorized AeroDataBox lookup is documented below; no additional live request was made for this review. The approved V5 design and existing database records remain the baseline.
