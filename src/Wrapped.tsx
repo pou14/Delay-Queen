@@ -57,7 +57,7 @@ export function annualReport(flights: Flight[], year: string) {
   };
 }
 
-export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];exportFlights?:Flight[]}) {
+export function Wrapped({flights}: {flights: Flight[]}) {
   const years = [...new Set(flights.map(flight => flight.date.slice(0, 4)))].sort().reverse();
   const [year, setYear] = useState(years[0] || String(new Date().getFullYear()));
   const [message, setMessage] = useState('');
@@ -68,129 +68,204 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
   const selectedOutcomeData = outcomeItems.find(item => item.name === selectedOutcome);
   const toggleOutcome = (name: string) => setSelectedOutcome(current => current === name ? null : name);
 
-  function save() {
-    const report=annualReport(exportFlights,year);
-    const outcomeTotal=report.chartOutcomes.reduce((sum,item)=>sum+item.value,0);
+  async function save() {
+    setMessage('');
     const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 1350;
-    const context = canvas.getContext('2d');
-    if (!context) {
-      setMessage(auditText("目前無法產生年度報告圖片。","Unable to generate annual report image."));
-      return;
+    canvas.width = 2160;
+    canvas.height = 2700;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.scale(2, 2);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const tr = auditText;
+    const gradient = ctx.createLinearGradient(0,0,1080,1350);
+    gradient.addColorStop(0,'#fae5ef');
+    gradient.addColorStop(1,'#ece4fa');
+    ctx.fillStyle=gradient;
+    ctx.fillRect(0,0,1080,1350);
+
+    function card(x:number,y:number,w:number,h:number,
+      color='#fffafc') {
+      ctx!.fillStyle=color;
+      ctx!.beginPath();
+      ctx!.roundRect(x,y,w,h,28);
+      ctx!.fill();
     }
 
-    const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
-    gradient.addColorStop(0, '#f9e1eb');
-    gradient.addColorStop(1, '#eee5fa');
-    context.fillStyle = '#fffdfd';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.fillStyle = gradient;
-    context.fillRect(38, 38, 1004, 1274);
-    context.fillStyle = '#a66094';
-    context.font = '700 26px system-ui, sans-serif';
-    context.fillText(auditText("抵累Queen","Delay Queen"), 92, 112);
-    context.fillStyle = '#44344d';
-    context.font = '700 62px system-ui, sans-serif';
-    context.fillText(auditText(`${year} 年度倒楣報告`,`${year} Annual flight report`), 92, 194);
+    function text(value:string,x:number,y:number,size=28,
+      bold=false,color='#49364f',maxWidth=940,
+      align:CanvasTextAlign='left') {
+      ctx!.fillStyle=color;
+      ctx!.textAlign=align;
+      let fontSize=size;
+      do {
+        ctx!.font=`${bold?'700':'400'} ${fontSize}px system-ui, sans-serif`;
+        if(ctx!.measureText(value).width<=maxWidth)break;
+        fontSize--;
+      } while(fontSize>14);
+      ctx!.fillText(value,x,y,maxWidth);
+    }
 
-    const metrics = [
-      [auditText("已完成航班","Completed flights"), countLabel(report.completed,"班","flight")],
-      [auditText("延誤航班","Delayed flights"), countLabel(report.delayed,"班","flight")],
-      [auditText("已確認出發延誤","Confirmed departure delay"), report.knownDeparture ? auditText(`${report.totalDelay.toLocaleString()} 分鐘`,`${report.totalDelay.toLocaleString("en-US")} min`) : auditText("尚無資料","No data")],
+    const completedRecords=flights.filter(f=>
+      f.date.slice(0,4)===year && f.operational==='landed');
+    const known=completedRecords.filter(f=>
+      typeof f.departure_delay==='number' &&
+      Number.isFinite(f.departure_delay));
+    const minutes=report.totalDelay;
+    const hours=Math.floor(minutes/60);
+    const remainder=minutes%60;
+    const rate=known.length
+      ? `${Math.round(report.delayed/known.length*100)}%`:'—';
+    const average=known.length
+      ? String(Math.round(minutes/known.length)):'—';
+    const longest=known.length
+      ? String(Math.max(0,...known.map(f=>f.departure_delay??0))):'—';
+
+    text(tr('抵累Queen','DELAY QUEEN'),54,68,30,true,'#a66a9a');
+    text(tr(`${year} 年度倒楣報告`,`${year} Flight Wrapped`),
+      54,151,66,true);
+
+    // Main delay card
+    card(48,188,984,250);
+    text(tr('今年累積浪費生命','TOTAL TIME LOST'),
+      88,244,30,true,'#a66a9a');
+
+    if(report.knownDeparture){
+      text(tr(`${hours} 小時 ${remainder} 分鐘`,
+        `${hours}h ${remainder}m`),
+        88,350,92,true,'#49364f',904);
+      text(tr(`相當於 ${(minutes/1440).toFixed(1)} 天`,
+        `Equivalent to ${(minutes/1440).toFixed(1)} days`),
+        88,401,28,false,'#88758b');
+    }else{
+      text(tr('尚無資料','No data'),88,350,64,true);
+    }
+
+    const metrics=[
+      [tr('完成航班','Completed'),String(report.completed)],
+      [tr('延誤航班','Delayed'),String(report.delayed)],
+      [tr('延誤機率','Delay rate'),rate],
     ];
-    metrics.forEach(([label, value], index) => {
-      const x = 92 + index * 300;
-      context.fillStyle = '#fffdfde8';
-      context.beginPath();
-      context.roundRect(x, 236, 280, 142, 20);
-      context.fill();
-      context.fillStyle = '#88788e';
-      context.font = '22px system-ui, sans-serif';
-      context.fillText(label, x + 20, 280);
-      context.fillStyle = '#44344d';
-      context.font = '700 32px system-ui, sans-serif';
-      context.fillText(value, x + 20, 334, 245);
+    metrics.forEach(([label,value],i)=>{
+      const x=48+i*332;
+      card(x,460,320,140);
+      text(value,x+160,526,58,true,'#49364f',280,'center');
+      text(label,x+160,570,27,false,'#88758b',280,'center');
     });
 
-    context.fillStyle = '#44344d';
-    context.font = '700 27px system-ui, sans-serif';
-    context.fillText(auditText("延誤最多的航空公司","Airline with most delays"), 92, 452);
-    context.font = '600 25px system-ui, sans-serif';
-    context.fillText(report.topAirline ? `${report.topAirline.name} · ${countLabel(report.topAirline.delayed,"班","flight")}` : auditText("尚無延誤資料","No delay data"), 92, 492);
+    // Additional statistics
+    const extra=[
+      [tr('平均出發延誤','Average delay'),
+        known.length?tr(`${average} 分鐘`,`${average} min`):'—'],
+      [tr('最慘的一次','Longest delay'),
+        known.length?tr(`${longest} 分鐘`,`${longest} min`):'—'],
+    ];
+    extra.forEach(([label,value],i)=>{
+      const x=48+i*498;
+      card(x,622,486,122,i===0?'#e9f5ef':'#fff5e4');
+      text(label,x+26,661,25,false,'#88758b',434);
+      text(value,x+26,714,43,true,'#49364f',434);
+    });
 
-    context.fillText(auditText("航班結果","Flight outcomes"), 92, 554);
-    const centerX = 270;
-    const centerY = 704;
-    let start = -Math.PI / 2;
-    if (outcomeTotal > 0) {
-      report.chartOutcomes.forEach((item, index) => {
-        const end = start + item.value / outcomeTotal * Math.PI * 2;
-        context.beginPath();
-        context.arc(centerX, centerY, 92, start, end);
-        context.strokeStyle = outcomeColor(item.name);
-        context.lineWidth = 36;
-        context.stroke();
-        start = end;
-      });
-    } else {
-      context.beginPath();
-      context.arc(centerX, centerY, 92, 0, Math.PI * 2);
-      context.strokeStyle = '#e9dfea';
-      context.lineWidth = 36;
-      context.stroke();
+    card(48,766,984,112);
+    text(tr('延誤最多的航空公司','AIRLINE WITH MOST DELAYS'),
+      78,804,24,true,'#a66a9a');
+    text(report.topAirline
+      ? `${report.topAirline.name} · ${countLabel(report.topAirline.delayed,'班','flight')}`
+      : tr('尚無延誤資料','No delay data'),
+      78,850,38,true,'#49364f',924);
+
+    // Compact outcome chart
+    const outcomeHeight=108+Math.ceil(
+      Math.max(1,report.chartOutcomes.length)/3)*29;
+    card(48,900,984,outcomeHeight);
+    text(tr('航班結果','Flight outcomes'),78,938,30,true);
+    let offset=78;
+    ctx.fillStyle='#e9dfea';
+    ctx.fillRect(78,956,924,22);
+
+    for(const item of report.chartOutcomes){
+      const width=item.value/Math.max(1,outcomeTotal)*924;
+      ctx.fillStyle=outcomeColor(item.name);
+      ctx.fillRect(offset,956,width,22);
+      offset+=width;
     }
-    context.fillStyle = '#44344d';
-    context.font = '700 30px system-ui, sans-serif';
-    context.textAlign = 'center';
-    context.fillText(`${outcomeTotal}`, centerX, centerY + 10);
-    context.font = '18px system-ui, sans-serif';
-    context.fillText(auditText("班航班"," flights"), centerX, centerY + 40);
-    context.textAlign = 'left';
-    report.chartOutcomes.forEach((item, index) => {
-      const y = 604 + index * 36;
-      context.fillStyle = outcomeColor(item.name);
-      context.beginPath();
-      context.arc(432, y - 6, 7, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = '#65576a';
-      context.font = '19px system-ui, sans-serif';
-      const percentage = outcomeTotal ? Math.round(item.value / outcomeTotal * 100) : 0;
-      context.fillText(`${outcomeLabel(item.name)} · ${countLabel(item.value,"班","flight")} · ${percentage}%`, 450, y);
+
+    report.chartOutcomes.forEach((item,i)=>{
+      const x=78+(i%3)*308;
+      const y=1007+Math.floor(i/3)*29;
+      ctx.fillStyle=outcomeColor(item.name);
+      ctx.beginPath();
+      ctx.arc(x+7,y-7,7,0,Math.PI*2);
+      ctx.fill();
+      text(`${outcomeLabel(item.name)} ${item.value}`,
+        x+22,y,22,false,'#49364f',278);
     });
 
-    context.fillStyle = '#44344d';
-    context.font = '700 27px system-ui, sans-serif';
-    context.fillText(auditText("每月浪費生命","Monthly delay minutes"), 92, 918);
-    const maxMinutes = Math.max(0, ...report.monthlyDelay.map(item => item.minutes));
-    const barTop = 970;
-    const barHeight = 210;
-    const barWidth = report.monthlyDelay.length ? Math.min(46, 760 / report.monthlyDelay.length - 8) : 0;
-    report.monthlyDelay.forEach((item, index) => {
-      const x = 120 + index * (barWidth + 18);
-      const height = maxMinutes > 0 ? item.minutes / maxMinutes * barHeight : 0;
-      context.fillStyle = '#d293bd';
-      context.fillRect(x, barTop + barHeight - height, barWidth, height);
-      context.fillStyle = '#65576a';
-      context.font = '16px system-ui, sans-serif';
-      context.fillText(auditText(`${Number(item.month)}月`,new Intl.DateTimeFormat("en-US",{month:"short",timeZone:"UTC"}).format(new Date(Date.UTC(2000,Number(item.month)-1,1)))), x - 5, barTop + barHeight + 28);
-      context.font = '13px system-ui, sans-serif';
-      context.fillText(String(item.minutes), x - 2, barTop + barHeight - height - 8);
+    // Monthly chart
+    const monthlyTop=900+outcomeHeight+18;
+    card(48,monthlyTop,984,1296-monthlyTop);
+    text(tr('每月延誤分鐘','Monthly delay minutes'),
+      78,monthlyTop+37,28,true);
+
+    const months=Array.from({length:12},(_,i)=>
+      report.monthlyDelay.find(m=>Number(m.month)===i+1)?.minutes??0);
+    const max=Math.max(1,...months);
+
+    months.forEach((value,i)=>{
+      const x=80+i*77;
+      const h=value/max*Math.max(20,1247-monthlyTop-76);
+      ctx.fillStyle='#d293bd';
+      ctx.beginPath();
+      ctx.roundRect(x,1247-Math.max(2,h),46,Math.max(2,h),4);
+      ctx.fill();
+
+      if(value>0)text(String(value),x+23,1239-h,
+        19,true,'#65576a',72,'center');
+
+      const label=tr(`${i+1}月`,
+        new Intl.DateTimeFormat('en-US',{
+          month:'short',timeZone:'UTC'
+        }).format(new Date(Date.UTC(2000,i,1))));
+
+      text(label,x+23,1278,20,false,'#65576a',72,'center');
     });
-    if (!report.monthlyDelay.length) {
-      context.fillStyle = '#88788e';
-      context.font = '20px system-ui, sans-serif';
-      context.fillText(auditText("尚無已知的出發延誤資料","No known departure delay data"), 92, 1020);
-    }
+
+    text(tr('明年加油，但不要繼續延誤！','Better luck next year!'),
+      540,1330,23,false,'#9a7899',960,'center');
 
     try {
-      const link = document.createElement('a');
-      link.download = auditText(`抵累Queen-Delay-Wrapped-${year}.png`,`Delay-Queen-Wrapped-${year}.png`);
-      link.href = canvas.toDataURL('image/png');
+      const blob=await new Promise<Blob>((resolve,reject)=>{
+        canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG export failed')),
+          'image/png');
+      });
+      const filename=`Delay-Queen-Wrapped-${year}.png`;
+      const file=new File([blob],filename,{type:'image/png'});
+
+      if(navigator.share && navigator.canShare?.({files:[file]})) {
+        try {
+          await navigator.share({files:[file]});
+          setMessage(tr('圖片已分享。','Image shared.'));
+          return;
+        } catch(error) {
+          if(error instanceof Error && error.name==='AbortError')return;
+        }
+      }
+
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement('a');
+      link.href=url;
+      link.download=filename;
+      document.body.appendChild(link);
       link.click();
-      setMessage(auditText("年度報告圖片已匯出。","Annual report image exported."));
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),60000);
+      setMessage(tr('已送出圖片下載請求。','Image download requested.'));
     } catch {
-      setMessage(auditText("無法匯出年度報告圖片。","Unable to export annual report image."));
+      setMessage(tr('無法匯出年度報告圖片。',
+        'Unable to export annual report image.'));
     }
   }
 
@@ -300,7 +375,7 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
           ) : <p className="empty">{uiText("尚無已知的出發延誤資料。")}</p>}
         </section>
       </div>
-      <div className="wrapped-export"><small>{auditText("匯出圖片不包含 AeroDataBox 歷史服務資料，因此數字可能不同。","Exported images exclude AeroDataBox historical service data, so totals may differ.")}</small><p>{auditText("這麼倒楣，當然要分享一下。","Share your annual report.")}</p><button onClick={save}><Download size={16} aria-hidden="true"/> {uiText("匯出年度報告圖片")}</button><small>{auditText("保存你這一年浪費生命的證據","Save a record of your year in flight delays.")}</small></div>
+      <div className="wrapped-export"><p>{auditText("這麼倒楣，當然要分享一下。","Share your annual report.")}</p><button onClick={save}><Download size={16} aria-hidden="true"/> {auditText("儲存／分享圖片","Save / Share image")}</button><small>{auditText("保存你這一年浪費生命的證據","Save a record of your year in flight delays.")}</small></div>
       {message && <p role="status">{message}</p>}
     </section>
   );

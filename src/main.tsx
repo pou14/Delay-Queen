@@ -272,7 +272,7 @@ function App(){
     </Suspense>
     <div className="statistics-full-width statistics-friends"><Friends airports={airports} revision={flights}/></div>
     <Suspense fallback={<p className="statistics-full-width">{uiText("正在載入年度報告…")}</p>}>
-     <div className="statistics-full-width statistics-wrapped"><Wrapped flights={visibleFlights} exportFlights={exportableFlights(currentFlights)}/></div>
+     <div className="statistics-full-width statistics-wrapped"><Wrapped flights={visibleFlights}/></div>
     </Suspense>
    </div>
   )}
