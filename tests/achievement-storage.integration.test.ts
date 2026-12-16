@@ -634,7 +634,7 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')(
       expect(new Set(keys).size).toBe(keys.length);
     });
 
-    it('does not award medals from temporary historical snapshots',async()=>{
+    it('awards permanent medals from saved historical snapshots',async()=>{
       await addUser('auto-historical');
       await addFlight('auto-historical','auto-history-1');
 
@@ -669,9 +669,109 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')(
         achievementEnv(),['auto-historical'],now.getTime()
       );
 
-      expect(
-        await readAchievementUnlocks(db,'auto-historical')
-      ).toEqual([]);
+      const earned = await readAchievementUnlocks(
+        db,'auto-historical'
+      );
+
+      const walking = earned.filter(
+        r=>r.achievement_id==='Walking Might Be Faster'
+      );
+
+      expect(walking.map(r=>r.level)).toEqual([1,2,3,4,5]);
+      expect(walking.every(r=>r.notified_at===null)).toBe(true);
+
+      // Repeated synchronization must not duplicate medals.
+      expect(await sync('auto-historical')).toEqual(earned);
+
+      // Historical flights must not award medals to another account.
+      await addUser('historical-isolated');
+      expect(await sync('historical-isolated')).toEqual([]);
+
+      // Deleting the flight must not remove earned medals.
+      await db.prepare(
+        'DELETE FROM flights WHERE id=?'
+      ).bind('auto-history-1').run();
+
+      expect(await sync('auto-historical')).toEqual(earned);
+    });
+
+
+    it('respects historical departure delay overrides',async()=>{
+      await addUser('historical-override');
+      await addFlight('historical-override','historical-override-1');
+
+      await db.prepare(
+        'INSERT INTO historical_provider_snapshots VALUES (?,?,?,?)'
+      ).bind(
+        'historical-override-1',
+        JSON.stringify({
+          operational:'landed',
+          departure_delay:1440,
+          arrival_delay:0,
+          airline:'EVA',
+          origin:'TPE',
+          destination:'IAH',
+        }),
+        now.getTime(),
+        now.getTime()+86400000
+      ).run();
+
+      await db.prepare(`
+        INSERT INTO flight_field_overrides
+          (flight_id,field,kind,value_json)
+        VALUES (?,?,?,?)
+        ON CONFLICT(flight_id,field)
+        DO UPDATE SET kind=excluded.kind,
+                      value_json=excluded.value_json
+      `).bind(
+        'historical-override-1',
+        'departure_delay','manual','0'
+      ).run();
+
+      const earned=await sync('historical-override');
+
+      expect(earned.some(
+        r=>r.achievement_id==='Walking Might Be Faster'
+      )).toBe(false);
+    });
+
+    it('silently awards historical baseline medals',async()=>{
+      await addUser('historical-baseline');
+      await addFlight('historical-baseline','historical-baseline-1');
+
+      await db.prepare(
+        'INSERT INTO historical_provider_snapshots VALUES (?,?,?,?)'
+      ).bind(
+        'historical-baseline-1',
+        JSON.stringify({
+          operational:'landed',
+          departure_delay:1440,
+          arrival_delay:0,
+          airline:'EVA',
+          origin:'TPE',
+          destination:'IAH',
+        }),
+        now.getTime(),
+        now.getTime()+86400000
+      ).run();
+
+      await db.prepare(`
+        INSERT INTO achievement_legacy_accounts
+          (user_id,migrated_at)
+        VALUES (?,NULL)
+      `).bind('historical-baseline').run();
+
+      const earned=await sync('historical-baseline');
+
+      expect(earned.filter(
+        r=>r.achievement_id==='Walking Might Be Faster'
+      ).map(r=>r.level)).toEqual([1,2,3,4,5]);
+
+      expect(earned.every(
+        r=>r.notified_at!==null
+      )).toBe(true);
+
+      expect(await sync('historical-baseline')).toEqual(earned);
     });
 
     it('recovers when the airport dataset becomes available again',async()=>{

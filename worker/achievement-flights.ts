@@ -1,4 +1,4 @@
-import {withLiveSnapshot,type Flight} from '../src/model';
+import {withLiveSnapshot,type Flight,type FlightSnapshot} from '../src/model';
 import {
   effectiveFields,
   readOwnerOverrides,
@@ -20,6 +20,38 @@ export async function readAchievementFlights(
 
   
   const overrides = await readOwnerOverrides(db,userId);
+
+  const historicalRows = await db.prepare(`
+    SELECT h.flight_id,h.payload,h.received_at
+    FROM historical_provider_snapshots h
+    JOIN flights f ON f.id=h.flight_id
+    WHERE f.owner_id=?
+      AND f.development_seed IS NULL
+  `).bind(userId).all<{
+    flight_id:string;
+    payload:string;
+    received_at:number;
+  }>();
+
+  const historical = new Map(
+    historicalRows.results.map(row=>[row.flight_id,row])
+  );
+
+  const manualRows = await db.prepare(`
+    SELECT m.flight_id,m.actual_departure,m.actual_arrival
+    FROM flight_manual_times m
+    JOIN flights f ON f.id=m.flight_id
+    WHERE f.owner_id=?
+      AND f.development_seed IS NULL
+  `).bind(userId).all<{
+    flight_id:string;
+    actual_departure:string|null;
+    actual_arrival:string|null;
+  }>();
+
+  const manuals = new Map(
+    manualRows.results.map(row=>[row.flight_id,row])
+  );
 
   const retained = new Map<
     string,{minutes:number;estimated:number}
@@ -55,11 +87,30 @@ export async function readAchievementFlights(
 
   return rows.results.map(row => {
     const id = String(row.id);
-    const fields = overrides.get(id) ?? {};
+    const fields = {...(overrides.get(id) ?? {})};
+    const history = historical.get(id);
+    const manual = manuals.get(id);
+
+    for(const field of ['actual_departure','actual_arrival'] as const){
+      const value=manual?.[field];
+      if(value && fields[field]?.kind!=='cleared')
+        fields[field]={kind:'manual',value};
+    }
+
+    const snapshot = history
+      ? JSON.parse(history.payload) as FlightSnapshot
+      : null;
+
+    if(snapshot){
+      for(const field of ['actual_departure','actual_arrival'] as const){
+        if(fields[field]?.kind==='cleared')
+          snapshot[field]=null;
+      }
+    }
 
     const effective = effectiveFields(
       row,
-      null,
+      snapshot,
       fields
     );
 
@@ -85,6 +136,15 @@ export async function readAchievementFlights(
           : null,
       notes: '',
       field_overrides:fields,
+      ...(history && snapshot ? {
+        provenance:'aerodatabox',
+        tracking:{
+          source:'aerodatabox',
+          state:'historical',
+          last_checked_at:history.received_at,
+          snapshot,
+        },
+      } : {}),
     },now);
   });
 }
