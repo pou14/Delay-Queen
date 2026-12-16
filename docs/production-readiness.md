@@ -1,5 +1,19 @@
 # Production readiness and operating runbook
 
+## Current operating context — December 16, 2026
+
+The application has moved beyond initial launch preparation. The staged activation instructions below are retained for controlled setup and testing, not as a statement that production providers are currently disabled. Actual production bindings, usage observations and account billing boundaries must be checked separately.
+
+- FlightAware supports manual, on-demand and due-job scheduled usage reconciliation. Keep demand-driven reconciliation: idle-period polling is not required and consumes the conservative outbound-request allowance even when the usage endpoint is free.
+- Automatic UTC billing rollover is available only after the account's actual UTC billing boundary is confirmed. Otherwise maintain explicit verified period boundaries. AeroDataBox pauses when verified quota evidence expires; renew only through the approved needed-flight lookup process.
+- Friends see aggregate statistics and permitted unlocked achievement badges, not other members' individual flight records. Administrators have a separate read-only completed-flight history view. Ordinary diary endpoints remain owner-scoped.
+- Shared historical statistics/history are subject to explicit provider sharing approvals. Independent-data restrictions still apply to exports, report images and durable achievement evidence.
+- Achievement System 2.0 includes 26 definitions, five levels each, durable D1 unlock records, legacy preservation and notifications. Review pending migrations and verify production behavior before declaring an achievement release complete.
+- Back up the production database privately before applying new migrations; do not commit database exports, provider credentials or private production configuration.
+- For current features and remaining development work, see [README](../README.md#current-status-december-16-2026).
+
+If Worker upload succeeds but activation fails, inspect `wrangler deployments list` and `wrangler versions list` using the private production configuration. An already-uploaded, verified version can be activated with `wrangler versions deploy '<version-id>@100%'`. Confirm active traffic allocation afterward. Do not delete the Worker or database to resolve an activation failure. A prior error 10013 was resolved by activating the uploaded version; this does not guarantee the same remedy for every future failure.
+
 This is preparation only. No deployment, cloud account changes, provider calls, repository push, or paid-plan activation is authorized by this document. Confirm all account settings and provider terms again before launch. Keep AeroDataBox, both provider enable flags, bootstrap, monitoring, and scheduled reconciliation disabled during the initial deployment.
 
 ## Provider retention and D1 Time Travel
