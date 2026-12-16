@@ -73,7 +73,9 @@ function App(){
  },[!!editing,manual,user?.role,user?.id,online]);
  const actualProvider=searchProvider(editing?.date??'');
  const bannerProvider=entryMode==='historical'?'aerodatabox':'flightaware';
- const providerStopped=providerWarnings.banners?.[actualProvider]?.stopped===true;
+ const providerStopped=
+  providerWarnings.banners?.[actualProvider]?.stopped===true||
+  providerWarnings.banners?.[bannerProvider]?.stopped===true;
  const [checking,setChecking]=useState<string[]>([]);
  const [notice,setNotice]=useState('');
  const checkLock=useRef(new Set<string>());

@@ -1287,3 +1287,16 @@ input,select,textarea{font-size:16px;min-height:44px}
 }
 
 .monitor-flight{margin-top:12px;padding:12px;border:1px solid #e8dce8;border-radius:12px;overflow-wrap:anywhere}.monitor-flight summary{cursor:pointer;font-weight:700}.monitor-events{padding-left:22px}.monitor-events li{padding:8px 0;border-bottom:1px solid #e8dce8}.monitor-events small{line-height:1.5}
+
+/* Disabled primary buttons */
+button.primary:disabled,
+button.primary:disabled:hover,
+button.primary:disabled:active {
+  background: #e9e6eb;
+  color: #938b99;
+  border-color: #ded9e2;
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 1;
+  transform: none;
+}
