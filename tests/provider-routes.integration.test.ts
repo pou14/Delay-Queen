@@ -8,14 +8,122 @@ const safeBudget={FLIGHTAWARE_MONTHLY_REQUEST_LIMIT:'800',FLIGHTAWARE_FLIGHT_REQ
 describe.skipIf(process.env.DQ_D1_TEST!=='1')('provider routes on isolated D1',()=>{
  let mf:MiniflareType,db:D1Database,env:Env;const admin='test-admin-token',member='test-member-token',email='licensee@example.test',day=new Date().toISOString().slice(0,10);
  const request=(path:string,token:string,body?:unknown)=>worker.fetch(new Request('http://localhost'+path,{method:body?'POST':'GET',headers:{Cookie:'dq_session='+token,Origin:'http://localhost','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}) as never,env);
- beforeAll(async()=>{const {Miniflare,convertV4MiniflareOptions}=await import('miniflare');mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'export default {fetch(){return new Response("ok")}}',d1Databases:['DB']}));db=await mf.getD1Database('DB') as unknown as D1Database;const schema=["CREATE TABLE users (id TEXT PRIMARY KEY,email TEXT,name TEXT,role TEXT,revoked INTEGER)","CREATE TABLE sessions (token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at INTEGER)","CREATE TABLE flights (id TEXT PRIMARY KEY,number TEXT,date TEXT,airline TEXT,origin TEXT,destination TEXT,operational TEXT,departure_delay INTEGER,arrival_delay INTEGER,notes TEXT,created_at TEXT,updated_at TEXT)"];const migration=['migrations/0003_flight_tracking.sql','migrations/0005_provider_history.sql','migrations/0006_aerodatabox.sql','migrations/0007_provider_claims.sql','migrations/0008_usage_detail.sql','migrations/0009_personal_diaries.sql','migrations/0012_provider_reconciliation.sql','migrations/0014_development_flight_marker.sql'].map(p=>readFileSync(p,'utf8')).join('\n').replace(/^--.*$/gm,'').split(';').map(x=>x.trim()).filter(Boolean);await db.batch([...schema,...migration,'CREATE TABLE privacy_review_pending (user_id TEXT PRIMARY KEY)'].map(sql=>db.prepare(sql)));await db.prepare('INSERT INTO users VALUES (?,?,?,?,0),(?,?,?,?,0)').bind('admin',email,'Admin','admin','member','member@example.test','Member','owner').run();await db.prepare('INSERT INTO sessions VALUES (?,?,?),(?,?,?)').bind(await digest(admin),'admin',Date.now()+1000000,await digest(member),'member',Date.now()+1000000).run();env={DB:db,FLIGHTAWARE_PERIOD_START:new Date(Date.now()-86400000).toISOString(),FLIGHTAWARE_PERIOD_END:new Date(Date.now()+86400000).toISOString(),AERODATABOX_PERIOD_START:new Date(Date.now()-86400000).toISOString(),AERODATABOX_PERIOD_END:new Date(Date.now()+86400000).toISOString(),FLIGHTAWARE_PRICE_VERIFIED:'true',FLIGHTAWARE_RECONCILIATION_ENABLED:'true',FLIGHT_PROVIDER:'flightaware',...safeBudget,FLIGHTAWARE_ENABLED:'true',FLIGHTAWARE_LICENSE_CONFIRMED:'true',FLIGHTAWARE_LICENSEE_EMAIL:email,ADMIN_GOOGLE_EMAIL:email,FLIGHTAWARE_API_KEY:'fake-test-key'} as Env;const start=Date.parse(env.FLIGHTAWARE_PERIOD_START!),end=Date.parse(env.FLIGHTAWARE_PERIOD_END!);await db.prepare("INSERT INTO provider_usage_observations VALUES ('flightaware',?,?,?,?,?,?,?)").bind(start,end,Date.now(),0,0,end,'{}').run()});
+ beforeAll(async()=>{const {Miniflare,convertV4MiniflareOptions}=await import('miniflare');mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'export default {fetch(){return new Response("ok")}}',d1Databases:['DB']}));db=await mf.getD1Database('DB') as unknown as D1Database;const schema=["CREATE TABLE users (id TEXT PRIMARY KEY,email TEXT,name TEXT,role TEXT,revoked INTEGER)","CREATE TABLE sessions (token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at INTEGER)","CREATE TABLE flights (id TEXT PRIMARY KEY,number TEXT,date TEXT,airline TEXT,origin TEXT,destination TEXT,operational TEXT,departure_delay INTEGER,arrival_delay INTEGER,notes TEXT,created_at TEXT,updated_at TEXT)"];const migration=['migrations/0003_flight_tracking.sql','migrations/0005_provider_history.sql','migrations/0006_aerodatabox.sql','migrations/0007_provider_claims.sql','migrations/0008_usage_detail.sql','migrations/0009_personal_diaries.sql','migrations/0012_provider_reconciliation.sql','migrations/0014_development_flight_marker.sql','migrations/0015_manual_flight_times.sql','migrations/0016_flight_field_overrides.sql','migrations/0020_achievement_unlocks.sql','migrations/0021_achievement_legacy.sql','migrations/0022_achievement_notifications.sql'].map(p=>readFileSync(p,'utf8')).join('\n').replace(/^--.*$/gm,'').split(';').map(x=>x.trim()).filter(Boolean);await db.batch([...schema,...migration,'CREATE TABLE privacy_review_pending (user_id TEXT PRIMARY KEY)'].map(sql=>db.prepare(sql)));await db.prepare('INSERT INTO users VALUES (?,?,?,?,0),(?,?,?,?,0)').bind('admin',email,'Admin','admin','member','member@example.test','Member','owner').run();await db.prepare('INSERT INTO sessions VALUES (?,?,?),(?,?,?)').bind(await digest(admin),'admin',Date.now()+1000000,await digest(member),'member',Date.now()+1000000).run();env={DB:db,ASSETS:{fetch:async()=>Response.json({TPE:{country:'TW',city:'Taipei',lat:1,lon:1},IAH:{country:'US',city:'Houston',lat:2,lon:2},SFO:{country:'US',city:'San Francisco',lat:3,lon:3}})} as unknown as Fetcher,FLIGHTAWARE_PERIOD_START:new Date(Date.now()-86400000).toISOString(),FLIGHTAWARE_PERIOD_END:new Date(Date.now()+86400000).toISOString(),AERODATABOX_PERIOD_START:new Date(Date.now()-86400000).toISOString(),AERODATABOX_PERIOD_END:new Date(Date.now()+86400000).toISOString(),FLIGHTAWARE_PRICE_VERIFIED:'true',FLIGHTAWARE_RECONCILIATION_ENABLED:'true',FLIGHT_PROVIDER:'flightaware',...safeBudget,FLIGHTAWARE_ENABLED:'true',FLIGHTAWARE_LICENSE_CONFIRMED:'true',FLIGHTAWARE_LICENSEE_EMAIL:email,ADMIN_GOOGLE_EMAIL:email,FLIGHTAWARE_API_KEY:'fake-test-key'} as Env;const start=Date.parse(env.FLIGHTAWARE_PERIOD_START!),end=Date.parse(env.FLIGHTAWARE_PERIOD_END!);await db.prepare("INSERT INTO provider_usage_observations VALUES ('flightaware',?,?,?,?,?,?,?)").bind(start,end,Date.now(),0,0,end,'{}').run()});
  afterAll(async()=>{vi.unstubAllGlobals();await mf?.dispose()});
+
+ async function seedAchievementHistory(
+   owner:string,id:string,delay:number
+ ){
+   await db.prepare(`
+     INSERT INTO flights (
+       id,number,date,airline,origin,destination,
+       operational,departure_delay,arrival_delay,
+       notes,created_at,updated_at,owner_id
+     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+   `).bind(
+     id,id,'2024-01-01','BR','TPE','SFO',
+     'landed',delay,0,'','now','now',owner
+   ).run();
+ }
+
+ async function walkingBronze(owner:string){
+   return db.prepare(`
+     SELECT achievement_id,level,source
+     FROM achievement_unlocks
+     WHERE user_id=?
+       AND achievement_id='Walking Might Be Faster'
+       AND level=1
+   `).bind(owner).first();
+ }
+
+
  it('confirms a fake match without sharing provider data with other members',async()=>{let calls=0;vi.stubGlobal('fetch',vi.fn(async()=>{calls++;return new Response(JSON.stringify({num_pages:1,flights:[{fa_flight_id:'fake-instance',operator_iata:'BR',origin:{code_iata:'TPE',timezone:'UTC'},destination:{code_iata:'SFO',timezone:'UTC'},scheduled_out:day+'T12:00:00Z',scheduled_in:day+'T20:00:00Z'}]}),{status:200})}));const search=await request('/api/flights/search',admin,{number:'BR52',date:day});expect(search.status).toBe(200);expect((await search.json() as {matches:unknown[]}).matches).toHaveLength(1);expect(calls).toBe(1);const denied=await request('/api/flights/provider-confirm',member,{number:'BR52',date:day,index:0});expect(denied.status).toBe(400);const saved=await request('/api/flights/provider-confirm',admin,{number:'BR52',date:day,index:0});expect(saved.status).toBe(201);const mine=await (await request('/api/flights',admin)).json() as {tracking:{snapshot:{origin:string}}}[];expect(mine[0].tracking.snapshot.origin).toBe('TPE');const shared=await (await request('/api/flights',member)).json() as {origin:string;tracking?:unknown}[];expect(shared).toHaveLength(0);expect((await request('/api/flights/provider-confirm',admin,{number:'BR52',date:day,index:0})).status).toBe(409);const off={...env,FLIGHTAWARE_ENABLED:'false'};const hidden=await worker.fetch(new Request('http://localhost/api/flights',{headers:{Cookie:'dq_session='+admin}}) as never,off);expect((await hidden.json() as {tracking?:unknown}[])[0].tracking).toBeUndefined();expect(calls).toBe(1)});
  it('attaches a selected match to an existing waiting flight without replacing manual fields',async()=>{const now=Date.now(),id='11111111-1111-4111-8111-111111111111',selected={number:'BR53',date:day,instance_id:'other-fake-instance',airline:'BR',origin:'TPE',destination:'SFO',operational:'scheduled',departure_delay:null,arrival_delay:null,notes:'',scheduled_departure:new Date(now+3600000).toISOString()};await db.prepare('INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,'BR53',day,'Manual Airline','','','unknown',null,null,'my note','now','now','admin').run();await db.prepare("INSERT INTO tracking_jobs (flight_id,owner_id,provider,next_check_at,monitoring_state) VALUES (?,?,?,?,'needs_confirmation')").bind(id,'admin','flightaware',null).run();await db.prepare('INSERT INTO provider_cache VALUES (?,?,?,?,?)').bind('admin:BR53:'+day,'admin',JSON.stringify([selected]),now,now+3600000).run();const pending=await request('/api/flights/'+id+'/pending-cache',admin);expect(pending.status).toBe(200);expect((await pending.json() as {matches:unknown[]}).matches).toHaveLength(1);expect((await request('/api/flights/'+id+'/pending-cache',member)).status).toBe(404);await db.prepare('UPDATE provider_cache SET expires_at=? WHERE cache_key=?').bind(now-1,'admin:BR53:'+day).run();expect((await (await request('/api/flights/'+id+'/pending-cache',admin)).json() as {expired:boolean}).expired).toBe(true);await db.prepare('UPDATE provider_cache SET expires_at=? WHERE cache_key=?').bind(now+3600000,'admin:BR53:'+day).run();const response=await request('/api/flights/provider-confirm',admin,{number:'BR53',date:day,index:0,flight_id:id});expect(response.status).toBe(200);const row=await db.prepare('SELECT airline,notes FROM flights WHERE id=?').bind(id).first<{airline:string;notes:string}>();expect(row).toEqual({airline:'Manual Airline',notes:'my note'});const job=await db.prepare('SELECT instance_id,monitoring_state FROM tracking_jobs WHERE flight_id=?').bind(id).first<{instance_id:string;monitoring_state:string}>();expect(job?.instance_id).toBe('other-fake-instance');expect(job?.monitoring_state).toBe('active')});
 
- it('shares a confirmed completed flight and keeps approved history after snapshots expire',async()=>{let calls=0;vi.stubGlobal('fetch',vi.fn(async()=>{calls++;return new Response(JSON.stringify({num_pages:1,flights:[{fa_flight_id:'shared-instance',operator_iata:'BR',origin:{code_iata:'TPE',timezone:'UTC'},destination:{code_iata:'SFO',timezone:'UTC'},scheduled_out:day+'T12:00:00Z',actual_out:day+'T12:30:00Z',scheduled_in:day+'T20:00:00Z',actual_in:day+'T20:00:00Z'}]}),{status:200})}));const shared={...env,FLIGHTAWARE_SHARED_APPROVED:'true',FLIGHTAWARE_HISTORY_APPROVED:'true'};const run=(path:string,token:string,body?:unknown)=>worker.fetch(new Request('http://localhost'+path,{method:body?'POST':'GET',headers:{Cookie:'dq_session='+token,Origin:'http://localhost','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}) as never,shared);expect((await run('/api/flights/search',member,{number:'BR54',date:day})).status).toBe(200);expect((await run('/api/flights/search',admin,{number:'BR54',date:day})).status).toBe(200);expect(calls).toBe(1);const saved=await run('/api/flights/provider-confirm',member,{number:'BR54',date:day,index:0});expect(saved.status).toBe(201);const id=(await saved.json() as {id:string}).id;await purgeExpired(db,Date.now()+86400001);expect((await (await run('/api/flights',admin)).json() as {id:string}[]).some(x=>x.id===id)).toBe(false);const rows=await (await run('/api/flights',member)).json() as {id:string;origin:string;operational:string;departure_delay:number}[];const flight=rows.find(x=>x.id===id);expect(flight?.origin).toBe('TPE');expect(flight?.operational).toBe('landed');expect(flight?.departure_delay).toBe(30);expect((await db.prepare('SELECT source FROM flight_provenance WHERE flight_id=?').bind(id).first<{source:string}>())?.source).toBe('flightaware')});
+ it('shares a confirmed completed flight and keeps approved history after snapshots expire',async()=>{let calls=0;vi.stubGlobal('fetch',vi.fn(async()=>{calls++;return new Response(JSON.stringify({num_pages:1,flights:[{fa_flight_id:'shared-instance',operator_iata:'BR',origin:{code_iata:'TPE',timezone:'UTC'},destination:{code_iata:'SFO',timezone:'UTC'},scheduled_out:day+'T12:00:00Z',actual_out:day+'T17:00:00Z',scheduled_in:day+'T20:00:00Z',actual_in:day+'T20:00:00Z'}]}),{status:200})}));const shared={...env,FLIGHTAWARE_SHARED_APPROVED:'true',FLIGHTAWARE_HISTORY_APPROVED:'true'};const run=(path:string,token:string,body?:unknown)=>worker.fetch(new Request('http://localhost'+path,{method:body?'POST':'GET',headers:{Cookie:'dq_session='+token,Origin:'http://localhost','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}) as never,shared);expect((await run('/api/flights/search',member,{number:'BR54',date:day})).status).toBe(200);expect((await run('/api/flights/search',admin,{number:'BR54',date:day})).status).toBe(200);expect(calls).toBe(1);
+await seedAchievementHistory(
+  'member','achievement-confirm-history',0
+);
+expect(await walkingBronze('member')).toBeNull();
+const saved=await run('/api/flights/provider-confirm',member,{number:'BR54',date:day,index:0});expect(saved.status).toBe(201);const id=(await saved.json() as {id:string}).id;
+expect(await walkingBronze('member')).toMatchObject({
+  achievement_id:'Walking Might Be Faster',
+  level:1,
+  source:'earned',
+});
+expect(calls).toBe(1);
 
- it('reuses one provider result and monitoring update for two independent diaries',async()=>{const now=Date.now(),shared={...env,AUTOMATIC_MONITORING_ENABLED:'true',FLIGHTAWARE_SHARED_APPROVED:'true',FLIGHTAWARE_HISTORY_APPROVED:'true'};let calls=0,landed=false;vi.stubGlobal('fetch',vi.fn(async()=>{calls++;return new Response(JSON.stringify({num_pages:1,flights:[{fa_flight_id:'same-instance',operator_iata:'BR',origin:{code_iata:'TPE',timezone:'UTC'},destination:{code_iata:'SFO',timezone:'UTC'},scheduled_out:day+'T12:00:00Z',scheduled_in:day+'T20:00:00Z',...(landed?{actual_out:day+'T12:30:00Z',actual_in:day+'T20:00:00Z'}:{})}]}),{status:200})}));const run=(path:string,token:string,method:string,body?:unknown)=>worker.fetch(new Request('http://localhost'+path,{method,headers:{Cookie:'dq_session='+token,Origin:'http://localhost','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}) as never,shared);expect((await run('/api/flights/search',member,'POST',{number:'BR55',date:day})).status).toBe(200);expect((await run('/api/flights/search',admin,'POST',{number:'BR55',date:day})).status).toBe(200);expect(calls).toBe(1);const first=await run('/api/flights/provider-confirm',member,'POST',{number:'BR55',date:day,index:0}),second=await run('/api/flights/provider-confirm',admin,'POST',{number:'BR55',date:day,index:0});expect(first.status).toBe(201);expect(second.status).toBe(201);const id1=(await first.json() as {id:string}).id,id2=(await second.json() as {id:string}).id;await db.prepare('DELETE FROM provider_cache').run();await db.prepare("UPDATE flights SET departure_delay=52,airline='Manual Airline',notes='my correction' WHERE id=?").bind(id1).run();await db.prepare('UPDATE tracking_jobs SET next_check_at=? WHERE flight_id IN (?,?)').bind(now-1,id1,id2).run();landed=true;await runScheduled(shared,now+61000);expect(calls).toBe(2);const jobs=await db.prepare('SELECT monitoring_state FROM tracking_jobs WHERE flight_id IN (?,?) ORDER BY flight_id').bind(id1,id2).all<{monitoring_state:string}>();expect(jobs.results.map(x=>x.monitoring_state)).toEqual(['complete','complete']);const saved=await db.prepare('SELECT COUNT(*) n FROM flights WHERE id IN (?,?) AND operational=\'landed\' AND departure_delay=30').bind(id1,id2).first<{n:number}>();expect(saved?.n).toBe(1);expect(await db.prepare('SELECT departure_delay,airline,notes FROM flights WHERE id=?').bind(id1).first()).toEqual({departure_delay:52,airline:'Manual Airline',notes:'my correction'});expect((await run('/api/flights/'+id1,member,'DELETE')).status).toBe(200);expect((await db.prepare('SELECT id FROM flights WHERE id=?').bind(id2).first())).not.toBeNull();vi.unstubAllGlobals()});
+await db.prepare(
+  'DELETE FROM flights WHERE id=?'
+).bind('achievement-confirm-history').run();
+
+await purgeExpired(db,Date.now()+86400001);expect((await (await run('/api/flights',admin)).json() as {id:string}[]).some(x=>x.id===id)).toBe(false);const rows=await (await run('/api/flights',member)).json() as {id:string;origin:string;operational:string;departure_delay:number}[];const flight=rows.find(x=>x.id===id);expect(flight?.origin).toBe('TPE');expect(flight?.operational).toBe('landed');expect(flight?.departure_delay).toBe(300);expect((await db.prepare('SELECT source FROM flight_provenance WHERE flight_id=?').bind(id).first<{source:string}>())?.source).toBe('flightaware')});
+
+ it('reuses one provider result and monitoring update for two independent diaries',async()=>{const now=Date.now(),shared={...env,AUTOMATIC_MONITORING_ENABLED:'true',FLIGHTAWARE_SHARED_APPROVED:'true',FLIGHTAWARE_HISTORY_APPROVED:'true'};let calls=0,landed=false;vi.stubGlobal('fetch',vi.fn(async()=>{calls++;return new Response(JSON.stringify({num_pages:1,flights:[{fa_flight_id:'same-instance',operator_iata:'BR',origin:{code_iata:'TPE',timezone:'UTC'},destination:{code_iata:'SFO',timezone:'UTC'},scheduled_out:day+'T12:00:00Z',scheduled_in:day+'T20:00:00Z',...(landed?{actual_out:day+'T12:45:00Z',actual_in:day+'T20:00:00Z'}:{})}]}),{status:200})}));const run=(path:string,token:string,method:string,body?:unknown)=>worker.fetch(new Request('http://localhost'+path,{method,headers:{Cookie:'dq_session='+token,Origin:'http://localhost','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}) as never,shared);expect((await run('/api/flights/search',member,'POST',{number:'BR55',date:day})).status).toBe(200);expect((await run('/api/flights/search',admin,'POST',{number:'BR55',date:day})).status).toBe(200);expect(calls).toBe(1);const first=await run('/api/flights/provider-confirm',member,'POST',{number:'BR55',date:day,index:0}),second=await run('/api/flights/provider-confirm',admin,'POST',{number:'BR55',date:day,index:0});expect(first.status).toBe(201);expect(second.status).toBe(201);const id1=(await first.json() as {id:string}).id,id2=(await second.json() as {id:string}).id;await db.prepare('DELETE FROM provider_cache').run();const currentResponse=await run('/api/flights',member,'GET');
+expect(currentResponse.status).toBe(200);
+const currentFlights=await currentResponse.json() as Record<string,unknown>[];
+const current=currentFlights.find(f=>f.id===id1);
+expect(current).toBeDefined();
+const correction=await run('/api/flights/'+id1,member,'PATCH',{
+ ...current,
+ departure_delay:52,
+ airline:'Manual Airline',
+ notes:'my correction'
+});
+expect(correction.status).toBe(200);
+const overrides=await db.prepare(
+ "SELECT field,kind,value_json FROM flight_field_overrides WHERE flight_id=?"
+).bind(id1).all();
+expect(overrides.results).toEqual(expect.arrayContaining([
+ expect.objectContaining({
+  field:'departure_delay',kind:'manual',value_json:'52'
+ }),
+ expect.objectContaining({
+  field:'airline',kind:'manual',value_json:JSON.stringify('Manual Airline')
+ })
+]));await db.prepare('UPDATE tracking_jobs SET next_check_at=? WHERE flight_id IN (?,?)').bind(now-1,id1,id2).run();
+await seedAchievementHistory(
+  'member','achievement-monitor-member',280
+);
+await seedAchievementHistory(
+  'admin','achievement-monitor-admin',330
+);
+
+
+for(const owner of ['member','admin']){
+  await seedAchievementHistory(
+    owner,'achievement-extra-'+owner,90
+  );
+}
+
+const readBronze=async(owner:string)=>db.prepare(`
+  SELECT achievement_id,level,source
+  FROM achievement_unlocks
+  WHERE user_id=?
+    AND achievement_id='Déjà Vu'
+    AND level=1
+`).bind(owner).first();
+
+expect(await readBronze('member')).toBeNull();
+expect(await readBronze('admin')).toBeNull();
+landed=true;await runScheduled(shared,now+61000);expect(calls).toBe(2);
+
+for(const owner of ['member','admin']){
+  expect(await readBronze(owner)).toMatchObject({
+    achievement_id:'Déjà Vu',
+    level:1,
+    source:'earned',
+  });
+}
+
+await db.prepare(
+  'DELETE FROM flights WHERE id IN (?,?)'
+).bind(
+  'achievement-monitor-member',
+  'achievement-monitor-admin'
+).run();
+
+const jobs=await db.prepare('SELECT monitoring_state FROM tracking_jobs WHERE flight_id IN (?,?) ORDER BY flight_id').bind(id1,id2).all<{monitoring_state:string}>();expect(jobs.results.map(x=>x.monitoring_state)).toEqual(['complete','complete']);const saved=await db.prepare('SELECT COUNT(*) n FROM flights WHERE id IN (?,?) AND operational=\'landed\' AND departure_delay=45').bind(id1,id2).first<{n:number}>();expect(saved?.n).toBe(1);expect(await db.prepare('SELECT departure_delay,airline,notes FROM flights WHERE id=?').bind(id1).first()).toEqual({departure_delay:52,airline:'Manual Airline',notes:'my correction'});expect((await run('/api/flights/'+id1,member,'DELETE')).status).toBe(200);expect((await db.prepare('SELECT id FROM flights WHERE id=?').bind(id2).first())).not.toBeNull();vi.unstubAllGlobals()});
  it('monitors a future flight, persists a pending choice, and attaches only a cached owner-selected match',async()=>{
   const base=Date.now(),date=new Date(base+7*86400000).toISOString().slice(0,10),later=base+5*86400000,periodStart=base-86400000,periodEnd=base+30*86400000;const shared={...env,AUTOMATIC_MONITORING_ENABLED:'true',FLIGHTAWARE_PERIOD_START:new Date(periodStart).toISOString(),FLIGHTAWARE_PERIOD_END:new Date(periodEnd).toISOString()};
   await db.prepare("INSERT INTO provider_usage_observations VALUES ('flightaware',?,?,?,?,?,?,?)").bind(periodStart,periodEnd,later,0,0,periodEnd,'{}').run();

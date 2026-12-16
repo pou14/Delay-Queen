@@ -4,7 +4,8 @@ import {sharedAllowed} from './tracking';
 import {overrideTableExists} from './field-overrides';
 import {completedDeparture,diaryDeparture,historicalCompletion,type TimingInput,type DepartureSource} from '../src/smart-flight';
 import {estimateTableExists} from './retained-delay';
-import {stats,achievements,type Flight,type AirportInfo} from '../src/model';
+import {stats,type Flight} from '../src/model';
+import {achievementDefinitions} from '../src/achievement-levels';
 
 type Profile = {user_id: string; display_name: string; avatar: string; leaderboard: number; share_history: number};
 type Entry = {owner_id: string; number: string; date: string; airline: string; origin: string; destination: string; operational: string; departure_delay: number | null};
@@ -103,16 +104,70 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
     };
     const rows = await env.DB.prepare(`SELECT f.owner_id,f.id,f.date,${effective('airline')} AS airline,${effective('origin')} AS origin,${effective('operational')} AS operational,${effective('departure_delay')} AS departure_delay,${delaySql.fields} FROM flights f JOIN user_profiles p ON p.user_id=f.owner_id LEFT JOIN flight_provenance fp ON fp.flight_id=f.id ${historicalJoin} ${delaySql.join} WHERE p.leaderboard=1 AND f.development_seed IS NULL AND f.date<=date('now') AND (${effective('operational')} IN ('landed','cancelled') OR h.flight_id IS NOT NULL) AND (fp.source IS NULL OR (fp.source='flightaware' AND ?=1))`)
       .bind(sharedAllowed(env) ? 1 : 0).all<LeaderboardFlight>();
-    // Airport metadata is a static asset, never a flight provider request.
-    let airports:Record<string,AirportInfo>={};
-    try {const response=await env.ASSETS.fetch(new Request(new URL('/airports.json',request.url)));if(response.ok)airports=await response.json() as Record<string,AirportInfo>} catch {/* country-based awards need available airport metadata */}
+    const definitions = new Map(
+      achievementDefinitions
+        .map(item=>[item.id,item])
+    );
+
+    type SharedAward = {
+      id:string;
+      icon:string;
+      name:string;
+      level:number;
+    };
+
+    const recentAwards = new Map<string,SharedAward[]>();
+
+    const unlockTable = await env.DB.prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='achievement_unlocks'"
+    ).first();
+
+    if (unlockTable) {
+      const medals = await env.DB.prepare(`
+        SELECT m.user_id,m.achievement_id,
+               MAX(m.level) AS level,
+               MAX(m.unlocked_at) AS recent_at
+        FROM achievement_unlocks m
+        JOIN user_profiles p ON p.user_id=m.user_id
+        JOIN users u ON u.id=m.user_id
+        WHERE p.leaderboard=1
+          AND u.revoked=0
+          AND u.role IN ('admin','owner','viewer')
+        GROUP BY m.user_id,m.achievement_id
+        ORDER BY recent_at DESC,level DESC,m.achievement_id ASC
+      `).all<{
+        user_id:string;
+        achievement_id:string;
+        level:number;
+        recent_at:number;
+      }>();
+
+      for (const medal of medals.results) {
+        const definition = definitions.get(medal.achievement_id);
+        if (!definition || !Number.isInteger(medal.level) ||
+            medal.level<1 || medal.level>5) continue;
+
+        const list = recentAwards.get(medal.user_id) ?? [];
+        if (list.length>=6) continue;
+
+        list.push({
+          id:definition.id,
+          name:definition.name,
+          icon:definition.icon,
+          level:medal.level,
+        });
+
+        recentAwards.set(medal.user_id,list);
+      }
+    }
+
     const entries = profiles.results.map(profile => {
       const all:Flight[]=rows.results.filter(flight=>flight.owner_id===profile.user_id).map(resolveShared)
         .filter(flight=>['landed','cancelled'].includes(flight.operational))
         .map(flight=>({id:flight.id,date:flight.date,number:'',airline:flight.airline??'',origin:flight.origin??'',destination:'',operational:flight.operational,departure_delay:flight.departure_delay,arrival_delay:null,notes:''}));
       const period=all.filter(flight=>(year==='all'||flight.date.slice(0,4)===year)&&(!month||flight.date.slice(0,7)===month));
       const summary=stats(period);
-      const awards=achievements(all,airports).filter(award=>award[2]>=award[3]).map(([icon,name])=>({icon,name}));
+      const awards=recentAwards.get(profile.user_id)??[];
       return {
         id:profile.user_id,name:profile.display_name||'Traveler',avatar:profile.avatar,
         completed:summary.done,waiting:summary.total,delayed:summary.delayed,

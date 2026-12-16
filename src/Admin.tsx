@@ -1,6 +1,8 @@
 import {useEffect, useState} from 'react';
 import {paginateItems} from './Pagination';
 import {ApiUsage} from './ApiUsage';
+import {AdminHistory} from './AdminHistory';
+import type {AirportInfo} from './model';
 import {localizeServiceMessage} from './localization';
 
 type Invitation = {id: string; role: string; uses: number; max_uses: number; expires_at: number; revoked: number};
@@ -17,7 +19,7 @@ async function request(path: string, options: RequestInit = {}) {
   return value;
 }
 
-export function Admin() {
+export function Admin({airports={}}:{airports?:Record<string,AirportInfo>}) {
   const [invites, setInvites] = useState<Invitation[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [unassigned, setUnassigned] = useState<Unassigned[]>([]);
@@ -259,6 +261,7 @@ export function Admin() {
           </p>
         )) : <p className="empty">沒有待指派的航班。</p>}
       </section>
+      <AdminHistory members={activeMembers} airports={airports}/>
       <ApiUsage />
       {error && <p role="alert">{error}</p>}
     </div>

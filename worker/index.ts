@@ -1,3 +1,9 @@
+import {syncAffectedAchievements} from './achievement-sync';
+import {
+  syncAchievementUnlocks,
+  acknowledgeAchievementNotifications
+} from './achievement-storage';
+import type {AirportInfo} from '../src/model';
 import {editableFields,overrideTableExists,readOverrides,readOwnerOverrides,effectiveFields,changeStatements,type EditableField} from './field-overrides';
 /// <reference types="@cloudflare/workers-types" />
 import {auth,currentUser,membership,json,type Env} from './auth';
@@ -57,6 +63,83 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
   if(url.pathname==='/api/admin/usage'&&request.method==='GET'){if(user.role!=='admin')return json({error:'Administrator access required.'},403);const data=await usage(env.DB,env);const historical=await historicalUsage(env);const active=await env.DB.prepare("SELECT COUNT(*) n FROM tracking_jobs WHERE monitoring_state='active' AND next_check_at IS NOT NULL").first<{n:number}>();return json({...data,config_enabled:env.FLIGHTAWARE_ENABLED==='true',provider_selected:env.FLIGHT_PROVIDER==='flightaware',manual_authorized:liveAllowed(env,user),automatic_enabled:env.AUTOMATIC_MONITORING_ENABLED==='true',active_jobs:active?.n??0,aerodatabox:{...historical,config_enabled:env.AERODATABOX_ENABLED==='true'}})}
   const member=await membership(request,env,user);if(member)return member;
   if(!user.role)return json({error:'Invitation required.'},403);
+
+  if(url.pathname==='/api/achievements'){
+   if(request.method==='PATCH'){
+    const raw=await request.text();
+
+    if(raw.length>20000)
+     return json({error:'Request too large.'},413);
+
+    let body:any;
+
+    try{
+     body=JSON.parse(raw);
+    }catch{
+     return json({error:'Invalid JSON.'},400);
+    }
+
+    if(!body||!Array.isArray(body.medals)||
+       body.medals.length>130)
+     return json({error:'Invalid medals.'},400);
+
+    const medals:{achievement_id:string;level:number}[]=[];
+
+    for(const medal of body.medals){
+     if(!medal||typeof medal!=='object'||
+        typeof medal.achievement_id!=='string'||
+        !medal.achievement_id.length||
+        medal.achievement_id.length>100||
+        !Number.isInteger(medal.level)||
+        medal.level<1||medal.level>5)
+      return json({error:'Invalid medal.'},400);
+
+     medals.push({
+      achievement_id:medal.achievement_id,
+      level:medal.level
+     });
+    }
+
+    try{
+     await acknowledgeAchievementNotifications(
+      env.DB,user.id,medals
+     );
+     return json({ok:true});
+    }catch{
+     return json({error:'Acknowledgement failed.'},503);
+    }
+   }
+
+   if(request.method!=='POST')
+    return json({error:'Method not allowed.'},405);
+
+   try {
+    const airportResponse = await env.ASSETS.fetch(
+      new Request(new URL('/airports.json', request.url))
+    );
+
+    if(!airportResponse.ok)
+     throw new Error('Airport dataset unavailable.');
+
+    const airports = await airportResponse.json() as Record<string, AirportInfo>;
+
+    const unlocks = await syncAchievementUnlocks(
+      env.DB,
+      user.id,
+      airports,
+      new Date(),
+      sharedAllowed(env)
+    );
+
+    return json({unlocks});
+   } catch(e) {
+    console.error('Achievement synchronization failed', e);
+    return json({
+      error:'Achievement synchronization unavailable.'
+    },503);
+   }
+  }
+
   if(url.pathname==='/api/provider-warnings'&&request.method==='GET'){
    const flight=env.FLIGHTAWARE_ENABLED==='true'&&env.FLIGHT_PROVIDER==='flightaware'?await usage(env.DB,env):null;
    const historical=env.AERODATABOX_ENABLED==='true'?await historicalUsage(env):null;
@@ -67,7 +150,7 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
   if(url.pathname==='/api/preferences'&&request.method==='PATCH'){const v=await request.json() as {order?:unknown;hidden?:unknown};const allowed=['metrics','recent','summary','friends'];if(!Array.isArray(v.order)||![3,4].includes(v.order.length)||new Set(v.order).size!==v.order.length||!v.order.every(x=>allowed.includes(x))||!Array.isArray(v.hidden)||v.hidden.length>allowed.length||new Set(v.hidden).size!==v.hidden.length||!v.hidden.every(x=>allowed.includes(x)))return json({error:'Invalid dashboard preferences.'},400);await env.DB.prepare('INSERT INTO user_dashboard_preferences VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET value=excluded.value').bind(user.id,JSON.stringify({order:v.order,hidden:v.hidden})).run();return json({ok:true})}
   const socialResponse=await social(request,env,user);if(socialResponse)return socialResponse;
   if(url.pathname==='/api/admin/unassigned'&&request.method==='GET'){if(user.role!=='admin')return json({error:'Administrator access required.'},403);return json((await env.DB.prepare('SELECT id,number,date,origin,destination FROM flights WHERE owner_id IS NULL ORDER BY date DESC').all()).results)}
-  const assign=url.pathname.match(/^\/api\/admin\/unassigned\/([0-9a-f-]+)$/);if(assign&&request.method==='POST'){if(user.role!=='admin')return json({error:'Administrator access required.'},403);const b=await request.json() as {owner_id?:unknown};if(typeof b.owner_id!=='string')return json({error:'Choose a member.'},400);const member=await env.DB.prepare("SELECT id FROM users WHERE id=? AND revoked=0 AND role IN ('admin','owner','viewer')").bind(b.owner_id).first();if(!member)return json({error:'Member unavailable.'},400);const exists=await env.DB.prepare('SELECT id FROM flights WHERE id=? AND owner_id IS NULL').bind(assign[1]).first();if(!exists)return json({error:'Unassigned flight not found.'},404);const changed=await env.DB.batch([env.DB.prepare('UPDATE flights SET owner_id=? WHERE id=? AND owner_id IS NULL').bind(b.owner_id,assign[1]),env.DB.prepare('UPDATE tracking_jobs SET owner_id=? WHERE flight_id=? AND EXISTS (SELECT 1 FROM flights WHERE id=? AND owner_id=?)').bind(b.owner_id,assign[1],assign[1],b.owner_id),env.DB.prepare('UPDATE provider_instance_claims SET owner_id=? WHERE flight_id=? AND EXISTS (SELECT 1 FROM flights WHERE id=? AND owner_id=?)').bind(b.owner_id,assign[1],assign[1],b.owner_id)]);return changed[0].meta.changes?json({ok:true}):json({error:'Unassigned flight not found.'},404)}
+  const assign=url.pathname.match(/^\/api\/admin\/unassigned\/([0-9a-f-]+)$/);if(assign&&request.method==='POST'){if(user.role!=='admin')return json({error:'Administrator access required.'},403);const b=await request.json() as {owner_id?:unknown};if(typeof b.owner_id!=='string')return json({error:'Choose a member.'},400);const member=await env.DB.prepare("SELECT id FROM users WHERE id=? AND revoked=0 AND role IN ('admin','owner','viewer')").bind(b.owner_id).first();if(!member)return json({error:'Member unavailable.'},400);const exists=await env.DB.prepare('SELECT id FROM flights WHERE id=? AND owner_id IS NULL').bind(assign[1]).first();if(!exists)return json({error:'Unassigned flight not found.'},404);if(!await preserveAchievements(request,env,b.owner_id,true))return json({error:'Achievement synchronization unavailable. Please try again.'},503);const changed=await env.DB.batch([env.DB.prepare('UPDATE flights SET owner_id=? WHERE id=? AND owner_id IS NULL').bind(b.owner_id,assign[1]),env.DB.prepare('UPDATE tracking_jobs SET owner_id=? WHERE flight_id=? AND EXISTS (SELECT 1 FROM flights WHERE id=? AND owner_id=?)').bind(b.owner_id,assign[1],assign[1],b.owner_id),env.DB.prepare('UPDATE provider_instance_claims SET owner_id=? WHERE flight_id=? AND EXISTS (SELECT 1 FROM flights WHERE id=? AND owner_id=?)').bind(b.owner_id,assign[1],assign[1],b.owner_id)]);if(changed[0].meta.changes)await syncAffectedAchievements(env,[b.owner_id]);return changed[0].meta.changes?json({ok:true}):json({error:'Unassigned flight not found.'},404)}
   if(user.role==='viewer'&&!['GET','HEAD'].includes(request.method))return json({error:'Viewers cannot modify the diary.'},403);
   if(url.pathname==='/api/export'&&request.method==='GET'){
    const hasManualTimes=!!await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='flight_manual_times'").first();
@@ -84,15 +167,15 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
    if(records.some(r=>r.departure||r.arrival)&&!await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='flight_manual_times'").first())return json({error:'Enter actual times after the local database is updated.'},400);
    const now=new Date().toISOString(),statements:D1PreparedStatement[]=[],indexes:number[]=[];
    for(const r of records){const f=r.flight,id=crypto.randomUUID();indexes.push(statements.length);statements.push(env.DB.prepare("INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM flights WHERE owner_id=? AND number=? AND date=? AND origin=? AND destination=?)").bind(id,f.number,f.date,f.airline,f.origin,f.destination,f.operational,f.departure_delay,f.arrival_delay,f.notes,now,now,user.id,user.id,f.number,f.date,f.origin,f.destination));if(r.source==='flightaware')statements.push(env.DB.prepare("INSERT INTO flight_provenance SELECT ?, 'flightaware', ? WHERE EXISTS (SELECT 1 FROM flights WHERE id=?)").bind(id,Date.now(),id));if(r.departure||r.arrival)statements.push(env.DB.prepare('INSERT INTO flight_manual_times SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM flights WHERE id=?)').bind(id,r.departure,r.arrival,id));for(const [field,override] of Object.entries(r.fields))statements.push(env.DB.prepare('INSERT INTO flight_field_overrides (flight_id,field,kind,value_json) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM flights WHERE id=?)').bind(id,field,override.kind,JSON.stringify(override.value),id));}
-   const result=statements.length?await env.DB.batch(statements):[];const added=indexes.reduce((n,i)=>n+(result[i]?.meta.changes??0),0);return json({added,skipped:records.length-added});
+   if(statements.length){if(!await preserveAchievements(request,env,user.id,true))return json({error:'Achievement synchronization unavailable. Please try again.'},503);}const result=statements.length?await env.DB.batch(statements):[];const added=indexes.reduce((n,i)=>n+(result[i]?.meta.changes??0),0);if(added>0)await syncAffectedAchievements(env,[user.id]);return json({added,skipped:records.length-added});
   }
   if(url.pathname==='/api/flights/search'&&request.method==='POST'){const b=await request.json() as Record<string,unknown>,f=validate({...b,operational:'unknown'});const existing=await env.DB.prepare('SELECT COUNT(*) n FROM flights WHERE owner_id=? AND number=? AND date=? AND id<>?').bind(user.id,f.number,f.date,typeof b.flight_id==='string'?b.flight_id:'').first<{n:number}>();if((existing?.n??0)>0&&b.search_anyway!==true)return json({matches:[],source:'existing',existing:true,message:'A flight with this number and date is already saved in your diary.'});try{return json(await lookup(env,user,f.number,f.date))}catch(e){return providerError(e,'Lookup unavailable.')}}
   if(url.pathname==='/api/flights/provider-confirm'&&request.method==='POST'){
    const b=await request.json() as {number?:string;date?:string;index?:number;flight_id?:string;source?:string},f=validate({...b,operational:'unknown'});if(!Number.isInteger(b.index)||b.index!<0||b.index!>99)return json({error:'Invalid selection.'},400);const now=Date.now(),stamp=new Date(now).toISOString();
    if(b.source==='aerodatabox'){if(env.AERODATABOX_ENABLED!=='true'||env.AERODATABOX_BACKFILL_APPROVED!=='true'||!historicalWindow(f.date)||b.flight_id)return json({error:'Historical selection is unavailable.'},400);const key=`aerodatabox:${f.number}:${f.date}`,cache=await env.DB.prepare('SELECT payload,received_at FROM provider_cache WHERE cache_key=? AND owner_id=? AND expires_at>?').bind(key,'shared',now).first<{payload:string;received_at:number}>();if(!cache)return json({error:'Search results expired. Search again.'},400);const selected=(JSON.parse(cache.payload) as import('./provider').FlightMatch[])[b.index!];if(!selected)return json({error:'Invalid selection.'},400);const duplicate=await env.DB.prepare("SELECT f.id FROM flights f JOIN historical_provider_snapshots h ON h.flight_id=f.id WHERE f.owner_id=? AND json_extract(h.payload,'$.number')=? AND json_extract(h.payload,'$.date')=? AND json_extract(h.payload,'$.origin')=? AND json_extract(h.payload,'$.destination')=? AND COALESCE(json_extract(h.payload,'$.scheduled_departure'),'')=?").bind(user.id,selected.number,selected.date,selected.origin,selected.destination,selected.scheduled_departure??'').first();if(duplicate)return json({error:'This flight is already in your diary.'},409);const id=crypto.randomUUID();await env.DB.batch([env.DB.prepare('INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,f.number,f.date,'','','','unknown',null,null,'',stamp,stamp,user.id),env.DB.prepare('INSERT INTO historical_provider_snapshots VALUES (?,?,?,?)').bind(id,JSON.stringify(selected),cache.received_at,null),env.DB.prepare('INSERT INTO historical_instance_claims VALUES (?,?,?)').bind(user.id,JSON.stringify([selected.number,selected.date,selected.origin,selected.destination,selected.scheduled_departure??'']),id)]);return json({id},201)}
    if(!liveAllowed(env,user)||b.index!>14)return json({error:'Invalid selection.'},400);const providerOwner=sharedAllowed(env)?'shared':user.id,key=`${providerOwner}:${f.number}:${f.date}`,cached=await env.DB.prepare('SELECT payload,received_at FROM provider_cache WHERE cache_key=? AND owner_id=? AND expires_at>?').bind(key,providerOwner,now).first<{payload:string;received_at:number}>();if(!cached)return json({error:'Search results expired. Search again.'},400);const selected=(JSON.parse(cached.payload) as import('./provider').FlightMatch[])[b.index!];if(!selected?.instance_id)return json({error:'This result cannot be uniquely identified. Add it manually.'},400);const exists=await env.DB.prepare('SELECT flight_id FROM tracking_jobs WHERE owner_id=? AND instance_id=? AND flight_id<>?').bind(user.id,selected.instance_id,b.flight_id??'').first();if(exists)return json({error:'This flight is already in your diary.'},409);const next=nextCheck(now,selected.scheduled_departure??null,monitoringArrival(selected),selected.operational,0,selected.actual_arrival,selected.estimated_departure),terminal=finalized(selected.operational,selected.actual_arrival);
-   if(b.flight_id){const confirmationFields=await overrideTableExists(env.DB)?editableFields.map(field=>`${field}=CASE WHEN EXISTS (SELECT 1 FROM flight_field_overrides WHERE flight_id=flights.id AND field='${field}') THEN ${field} ELSE ? END`).join(','):"airline=CASE WHEN airline='' THEN ? ELSE airline END,origin=CASE WHEN origin='' THEN ? ELSE origin END,destination=CASE WHEN destination='' THEN ? ELSE destination END,operational=?,departure_delay=COALESCE(departure_delay,?),arrival_delay=COALESCE(arrival_delay,?)";const existing=await env.DB.prepare("SELECT f.id FROM flights f JOIN tracking_jobs j ON j.flight_id=f.id WHERE f.id=? AND f.owner_id=? AND f.number=? AND f.date=? AND j.owner_id=? AND j.provider='flightaware'").bind(b.flight_id,user.id,f.number,f.date,user.id).first();if(!existing)return json({error:'Saved flight does not match this search.'},404);const operations=[env.DB.prepare('DELETE FROM provider_instance_claims WHERE flight_id=? AND owner_id=?').bind(b.flight_id,user.id),env.DB.prepare('INSERT INTO provider_instance_claims VALUES (?,?,?)').bind(user.id,selected.instance_id,b.flight_id),env.DB.prepare("UPDATE tracking_jobs SET instance_id=?,instance_expires_at=?,next_check_at=?,last_checked_at=?,monitoring_state=?,snapshot=?,snapshot_expires_at=? WHERE flight_id=? AND owner_id=?").bind(selected.instance_id,now+29*86400000,next,cached.received_at,next===null?(terminal?'complete':'unavailable'):'active',JSON.stringify(selected),now+86400000,b.flight_id,user.id)];if(sharedAllowed(env))operations.push(env.DB.prepare(`UPDATE flights SET ${confirmationFields},updated_at=? WHERE id=? AND owner_id=?`).bind(selected.airline,selected.origin,selected.destination,terminal?selected.operational:'unknown',terminal?selected.departure_delay:null,terminal?selected.arrival_delay:null,stamp,b.flight_id,user.id),env.DB.prepare("INSERT INTO flight_provenance VALUES (?, 'flightaware', ?) ON CONFLICT(flight_id) DO UPDATE SET source=excluded.source,recorded_at=excluded.recorded_at").bind(b.flight_id,now));if(sharedAllowed(env)&&terminal&&selected.operational==='landed'&&await estimateTableExists(env.DB))operations.push(...retainEstimate(env.DB,b.flight_id,selected,'SELECT 1 FROM flights WHERE id=? AND owner_id=?',[b.flight_id,user.id]));await env.DB.batch(operations);return json({id:b.flight_id})}
-   const id=crypto.randomUUID(),commands=[env.DB.prepare('INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,f.number,f.date,sharedAllowed(env)?selected.airline:'',sharedAllowed(env)?selected.origin:'',sharedAllowed(env)?selected.destination:'',sharedAllowed(env)&&terminal?selected.operational:'unknown',sharedAllowed(env)&&terminal?selected.departure_delay:null,sharedAllowed(env)&&terminal?selected.arrival_delay:null,'',stamp,stamp,user.id),env.DB.prepare('INSERT INTO provider_instance_claims VALUES (?,?,?)').bind(user.id,selected.instance_id,id),env.DB.prepare("INSERT INTO tracking_jobs (flight_id,owner_id,provider,instance_id,instance_expires_at,next_check_at,last_checked_at,monitoring_state,snapshot,snapshot_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id,user.id,'flightaware',selected.instance_id,now+29*86400000,next,cached.received_at,next===null?(terminal?'complete':'unavailable'):'active',JSON.stringify(selected),now+86400000)];if(sharedAllowed(env))commands.push(env.DB.prepare("INSERT INTO flight_provenance VALUES (?, 'flightaware', ?)").bind(id,now));if(sharedAllowed(env)&&terminal&&selected.operational==='landed'&&await estimateTableExists(env.DB))commands.push(...retainEstimate(env.DB,id,selected,'SELECT 1 FROM flights WHERE id=? AND owner_id=?',[id,user.id]));await env.DB.batch(commands);return json({id},201)
+   if(b.flight_id){const confirmationFields=await overrideTableExists(env.DB)?editableFields.map(field=>`${field}=CASE WHEN EXISTS (SELECT 1 FROM flight_field_overrides WHERE flight_id=flights.id AND field='${field}') THEN ${field} ELSE ? END`).join(','):"airline=CASE WHEN airline='' THEN ? ELSE airline END,origin=CASE WHEN origin='' THEN ? ELSE origin END,destination=CASE WHEN destination='' THEN ? ELSE destination END,operational=?,departure_delay=COALESCE(departure_delay,?),arrival_delay=COALESCE(arrival_delay,?)";const existing=await env.DB.prepare("SELECT f.id FROM flights f JOIN tracking_jobs j ON j.flight_id=f.id WHERE f.id=? AND f.owner_id=? AND f.number=? AND f.date=? AND j.owner_id=? AND j.provider='flightaware'").bind(b.flight_id,user.id,f.number,f.date,user.id).first();if(!existing)return json({error:'Saved flight does not match this search.'},404);const operations=[env.DB.prepare('DELETE FROM provider_instance_claims WHERE flight_id=? AND owner_id=?').bind(b.flight_id,user.id),env.DB.prepare('INSERT INTO provider_instance_claims VALUES (?,?,?)').bind(user.id,selected.instance_id,b.flight_id),env.DB.prepare("UPDATE tracking_jobs SET instance_id=?,instance_expires_at=?,next_check_at=?,last_checked_at=?,monitoring_state=?,snapshot=?,snapshot_expires_at=? WHERE flight_id=? AND owner_id=?").bind(selected.instance_id,now+29*86400000,next,cached.received_at,next===null?(terminal?'complete':'unavailable'):'active',JSON.stringify(selected),now+86400000,b.flight_id,user.id)];if(sharedAllowed(env))operations.push(env.DB.prepare(`UPDATE flights SET ${confirmationFields},updated_at=? WHERE id=? AND owner_id=?`).bind(selected.airline,selected.origin,selected.destination,terminal?selected.operational:'unknown',terminal?selected.departure_delay:null,terminal?selected.arrival_delay:null,stamp,b.flight_id,user.id),env.DB.prepare("INSERT INTO flight_provenance VALUES (?, 'flightaware', ?) ON CONFLICT(flight_id) DO UPDATE SET source=excluded.source,recorded_at=excluded.recorded_at").bind(b.flight_id,now));if(sharedAllowed(env)&&terminal&&selected.operational==='landed'&&await estimateTableExists(env.DB))operations.push(...retainEstimate(env.DB,b.flight_id,selected,'SELECT 1 FROM flights WHERE id=? AND owner_id=?',[b.flight_id,user.id]));if(!await preserveAchievements(request,env,user.id))return json({error:'Achievement synchronization unavailable. Please try again.'},503);await env.DB.batch(operations);await syncAffectedAchievements(env,[user.id],now);return json({id:b.flight_id})}
+   const id=crypto.randomUUID(),commands=[env.DB.prepare('INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,f.number,f.date,sharedAllowed(env)?selected.airline:'',sharedAllowed(env)?selected.origin:'',sharedAllowed(env)?selected.destination:'',sharedAllowed(env)&&terminal?selected.operational:'unknown',sharedAllowed(env)&&terminal?selected.departure_delay:null,sharedAllowed(env)&&terminal?selected.arrival_delay:null,'',stamp,stamp,user.id),env.DB.prepare('INSERT INTO provider_instance_claims VALUES (?,?,?)').bind(user.id,selected.instance_id,id),env.DB.prepare("INSERT INTO tracking_jobs (flight_id,owner_id,provider,instance_id,instance_expires_at,next_check_at,last_checked_at,monitoring_state,snapshot,snapshot_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id,user.id,'flightaware',selected.instance_id,now+29*86400000,next,cached.received_at,next===null?(terminal?'complete':'unavailable'):'active',JSON.stringify(selected),now+86400000)];if(sharedAllowed(env))commands.push(env.DB.prepare("INSERT INTO flight_provenance VALUES (?, 'flightaware', ?)").bind(id,now));if(sharedAllowed(env)&&terminal&&selected.operational==='landed'&&await estimateTableExists(env.DB))commands.push(...retainEstimate(env.DB,id,selected,'SELECT 1 FROM flights WHERE id=? AND owner_id=?',[id,user.id]));if(!await preserveAchievements(request,env,user.id,true))return json({error:'Achievement synchronization unavailable. Please try again.'},503);await env.DB.batch(commands);await syncAffectedAchievements(env,[user.id],now);return json({id},201)
   }
   const pendingCache=url.pathname.match(/^\/api\/flights\/([0-9a-f-]+)\/pending-cache$/);if(pendingCache&&request.method==='GET'){
    const pending=await env.DB.prepare("SELECT f.number,f.date FROM flights f JOIN tracking_jobs j ON j.flight_id=f.id AND j.owner_id=f.owner_id WHERE f.id=? AND f.owner_id=? AND j.provider='flightaware' AND j.monitoring_state='needs_confirmation'").bind(pendingCache[1],user.id).first<{number:string;date:string}>();
@@ -114,7 +197,7 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
     const overrides=overrideMap.get(id)??{};for(const field of ['actual_departure','actual_arrival'] as const){const value=manual?.[field];if(value&&overrides[field]?.kind!=='cleared')overrides[field]={kind:'manual',value}}const effective=effectiveFields(base,tracking?.snapshot as Record<string,unknown>|null,overrides);if(tracking?.snapshot){const snapshot={...(tracking.snapshot as Record<string,unknown>)};for(const field of ['actual_departure','actual_arrival'] as const)if(overrides[field]?.kind==='cleared')snapshot[field]=null;tracking={...tracking,snapshot}}const independent=effectiveFields(base,null,overrides);const independent_fields=h?Object.fromEntries(editableFields.map(field=>[field,independent[field]])):undefined;return {...effective,field_overrides:overrides,...(independent_fields?{independent_fields}:{}),provenance:h?'aerodatabox':source||'manual',...(tracking?{tracking}:{})};
    })));
   }
-  if(url.pathname==='/api/flights'&&request.method==='POST'){const f=validate(await request.json() as Record<string,unknown>),id=crypto.randomUUID(),now=new Date().toISOString();const statement=env.DB.prepare("INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM flights WHERE owner_id=? AND number=? AND date=? AND origin=? AND destination=? AND origin<>'' AND destination<>'')").bind(id,f.number,f.date,f.airline,f.origin,f.destination,f.operational,f.departure_delay,f.arrival_delay,f.notes,now,now,user.id,user.id,f.number,f.date,f.origin,f.destination);const hasOverrides=await overrideTableExists(env.DB),initial:Partial<Record<EditableField,string|number|null>>={};if(hasOverrides)for(const field of editableFields){const v=f[field];if(v!==null&&v!==''&&!(field==='operational'&&v==='unknown'))initial[field]=v}const inserted=(await env.DB.batch([statement,...(hasOverrides?changeStatements(env.DB,id,user.id,initial):[])]))[0];if(!inserted.meta.changes)return json({error:'This route is already saved for this flight and date.'},409);if(f.date>=now.slice(0,10)&&['scheduled','unknown'].includes(f.operational)&&(env.FLIGHT_PROVIDER!=='flightaware'||liveAllowed(env,user))){const next=Math.max(Date.now()+3600000,Date.parse(f.date+'T00:00:00Z')-36*3600000);await env.DB.prepare('INSERT INTO tracking_jobs (flight_id,owner_id,provider,next_check_at,monitoring_state) VALUES (?,?,?,?,?)').bind(id,user.id,env.FLIGHT_PROVIDER==='flightaware'?'flightaware':'mock',next,'awaiting').run()}return json({id},201)}
+  if(url.pathname==='/api/flights'&&request.method==='POST'){const f=validate(await request.json() as Record<string,unknown>),id=crypto.randomUUID(),now=new Date().toISOString();const statement=env.DB.prepare("INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM flights WHERE owner_id=? AND number=? AND date=? AND origin=? AND destination=? AND origin<>'' AND destination<>'')").bind(id,f.number,f.date,f.airline,f.origin,f.destination,f.operational,f.departure_delay,f.arrival_delay,f.notes,now,now,user.id,user.id,f.number,f.date,f.origin,f.destination);const hasOverrides=await overrideTableExists(env.DB),initial:Partial<Record<EditableField,string|number|null>>={};if(hasOverrides)for(const field of editableFields){const v=f[field];if(v!==null&&v!==''&&!(field==='operational'&&v==='unknown'))initial[field]=v}if(!await preserveAchievements(request,env,user.id,true))return json({error:'Achievement synchronization unavailable. Please try again.'},503);const inserted=(await env.DB.batch([statement,...(hasOverrides?changeStatements(env.DB,id,user.id,initial):[])]))[0];if(!inserted.meta.changes)return json({error:'This route is already saved for this flight and date.'},409);if(f.date>=now.slice(0,10)&&['scheduled','unknown'].includes(f.operational)&&(env.FLIGHT_PROVIDER!=='flightaware'||liveAllowed(env,user))){const next=Math.max(Date.now()+3600000,Date.parse(f.date+'T00:00:00Z')-36*3600000);await env.DB.prepare('INSERT INTO tracking_jobs (flight_id,owner_id,provider,next_check_at,monitoring_state) VALUES (?,?,?,?,?)').bind(id,user.id,env.FLIGHT_PROVIDER==='flightaware'?'flightaware':'mock',next,'awaiting').run()}await syncFlightAchievements(request,env,user.id).catch(e=>console.error('Achievement sync failed',e));return json({id},201)}
   const resetMatch=url.pathname.match(/^\/api\/flights\/([0-9a-f-]+)\/overrides\/([a-z_]+)\/reset$/);
   if(resetMatch&&request.method==='POST'){
    const id=resetMatch[1],field=resetMatch[2],isTime=field==='actual_departure'||field==='actual_arrival';if((!isTime&&!editableFields.includes(field as EditableField))||!await overrideTableExists(env.DB))return json({error:'Override unavailable.'},404);
@@ -126,15 +209,28 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
    const fallback=field==='operational'?'unknown':['airline','origin','destination'].includes(field)?'':null;
    const gate=historical?"EXISTS (SELECT 1 FROM historical_provider_snapshots WHERE flight_id=? AND payload=?)":"EXISTS (SELECT 1 FROM tracking_jobs WHERE flight_id=? AND owner_id=? AND provider='flightaware' AND snapshot=? AND snapshot_expires_at>?)";
    const gateValues=historical?[id,historical.payload]:[id,user.id,live?.snapshot,Date.now()];
+   if(!await preserveAchievements(request,env,user.id))return json({error:'Achievement synchronization unavailable. Please try again.'},503);
    if(isTime){
     const result=await env.DB.batch([env.DB.prepare(`UPDATE flight_manual_times SET ${field}=NULL WHERE flight_id=? AND ${field} IS NOT NULL AND EXISTS (SELECT 1 FROM flights WHERE id=? AND owner_id=?) AND ${gate}`).bind(id,id,user.id,...gateValues),env.DB.prepare(`DELETE FROM flight_field_overrides WHERE flight_id=? AND field=? AND EXISTS (SELECT 1 FROM flights WHERE id=? AND owner_id=?) AND ${gate}`).bind(id,field,id,user.id,...gateValues)]);
-    return result.some(r=>r.meta.changes)?json({ok:true}):json({error:'Override unavailable or provider data expired. Refresh before resetting.'},409);
+    if(result.some(r=>r.meta.changes)){
+      await syncAffectedAchievements(env,[user.id]);
+      return json({ok:true});
+    }
+    return json({error:'Override unavailable or provider data expired. Refresh before resetting.'},409);
    }
    const result=await env.DB.batch([env.DB.prepare(`UPDATE flights SET ${field}=?,updated_at=? WHERE id=? AND owner_id=? AND EXISTS (SELECT 1 FROM flight_field_overrides WHERE flight_id=? AND field=?) AND ${gate}`).bind(fallback,new Date().toISOString(),id,user.id,id,field,...gateValues),env.DB.prepare(`DELETE FROM flight_field_overrides WHERE flight_id=? AND field=? AND EXISTS (SELECT 1 FROM flights WHERE id=? AND owner_id=?) AND ${gate}`).bind(id,field,id,user.id,...gateValues)]);
-   return result[0].meta.changes?json({ok:true}):json({error:'Override unavailable.'},404);
+   if(result[0].meta.changes){
+     await syncAffectedAchievements(env,[user.id]);
+     return json({ok:true});
+    }
+    return json({error:'Override unavailable.'},404);
   }
   const refreshMatch=url.pathname.match(/^\/api\/flights\/([0-9a-f-]+)\/refresh$/);if(refreshMatch&&request.method==='POST'){const job=await getJob(env.DB,refreshMatch[1],user.id,false);if(!job)return json({error:'Monitoring is not configured for this flight.'},404);try{return json(await checkFlight(env,job,Date.now(),true,user))}catch(e){return providerError(e,'Flight check unavailable.')}}
-  const match=url.pathname.match(/^\/api\/flights\/([0-9a-f-]+)$/);if(match&&request.method==='DELETE'){const r=await env.DB.prepare('DELETE FROM flights WHERE id=? AND owner_id=?').bind(match[1],user.id).run();return r.meta.changes?json({ok:true}):json({error:'Flight not found.'},404)}
+  const match=url.pathname.match(/^\/api\/flights\/([0-9a-f-]+)$/);if(match&&request.method==='DELETE'){const owner=await env.DB.prepare(
+      'SELECT id FROM flights WHERE id=? AND owner_id=?'
+    ).bind(match[1],user.id).first();
+    if(!owner)return json({error:'Flight not found.'},404);
+    if(!await preserveAchievements(request,env,user.id))return json({error:'Achievement synchronization unavailable. Please try again.'},503);const r=await env.DB.prepare('DELETE FROM flights WHERE id=? AND owner_id=?').bind(match[1],user.id).run();return r.meta.changes?json({ok:true}):json({error:'Flight not found.'},404)}
   if(match&&request.method==='PATCH'){const body=await request.json() as Record<string,unknown>,f=validate(body);const previous=await env.DB.prepare('SELECT number,date,airline,origin,destination,operational,departure_delay,arrival_delay,updated_at FROM flights WHERE id=? AND owner_id=?').bind(match[1],user.id).first<Record<string,unknown>>();if(!previous)return json({error:'Flight not found or duplicates an existing route.'},409);const submitted=body.tracking as {source?:unknown;last_checked_at?:unknown}|null|undefined;if(submitted?.source==='aerodatabox'){const saved=await env.DB.prepare('SELECT received_at FROM historical_provider_snapshots WHERE flight_id=?').bind(match[1]).first<{received_at:number}>();if(!saved||saved.received_at!==submitted.last_checked_at)return json({error:'Historical flight data changed. Reopen the flight before editing.'},409)}const hasOverrides=await overrideTableExists(env.DB);let priorEffective=previous;
    if(previous&&hasOverrides){const historical=await env.DB.prepare('SELECT payload FROM historical_provider_snapshots WHERE flight_id=?').bind(match[1]).first<{payload:string}>();const live=!historical&&liveAllowed(env,user)?await env.DB.prepare('SELECT snapshot FROM tracking_jobs WHERE flight_id=? AND owner_id=? AND snapshot_expires_at>?').bind(match[1],user.id,Date.now()).first<{snapshot:string|null}>():null;let snapshot:Record<string,unknown>|null=null;try{snapshot=JSON.parse(historical?.payload||live?.snapshot||'null')}catch{snapshot=null}priorEffective=effectiveFields(previous,snapshot,await readOverrides(env.DB,match[1],user.id))}
    const changes:Partial<Record<EditableField,string|number|null>>={};if(priorEffective&&hasOverrides)for(const field of editableFields)if(f[field]!==priorEffective[field])changes[field]=f[field];
@@ -143,8 +239,53 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
    const duplicate=await env.DB.prepare("SELECT id FROM flights WHERE owner_id=? AND id<>? AND number=? AND date=? AND origin=? AND destination=? AND origin<>'' AND destination<>''").bind(user.id,match[1],f.number,f.date,f.origin,f.destination).first();if(!previous||duplicate)return json({error:'Flight not found or duplicates an existing route.'},409);
    const updates=hasOverrides?changeStatements(env.DB,match[1],user.id,changes,{updatedAt:previous.updated_at,number:f.number,date:f.date,origin:f.origin,destination:f.destination}):[];
    const timeUpdates:D1PreparedStatement[]=[];for(const [field,key,clearKey] of [['actual_departure','manual_actual_departure','clear_actual_departure'],['actual_arrival','manual_actual_arrival','clear_actual_arrival']] as const){if(body[clearKey]!==undefined&&typeof body[clearKey]!=='boolean')throw Error('Enter a valid timestamp choice.');if(body[clearKey]===true){if(!Object.hasOwn(body,key))throw Error('Enter an empty actual time to clear it.');if(!hasOverrides)throw Error('Enter actual times after the local database is updated.');if(manualTime(body[key])!==null)throw Error('Enter an empty actual time to clear it.');timeUpdates.push(env.DB.prepare("INSERT INTO flight_field_overrides (flight_id,field,kind,value_json) SELECT ?,?,'cleared','null' WHERE EXISTS (SELECT 1 FROM flights WHERE id=? AND owner_id=? AND updated_at=? AND NOT EXISTS (SELECT 1 FROM flights d WHERE d.owner_id=? AND d.id<>? AND d.number=? AND d.date=? AND d.origin=? AND d.destination=? AND d.origin<>'' AND d.destination<>'')) ON CONFLICT(flight_id,field) DO UPDATE SET kind='cleared',value_json='null'").bind(match[1],field,match[1],user.id,previous.updated_at,user.id,match[1],f.number,f.date,f.origin,f.destination))}else if(hasOverrides&&Object.hasOwn(body,key)&&manualTime(body[key])!==null){timeUpdates.push(env.DB.prepare("DELETE FROM flight_field_overrides WHERE flight_id=? AND field=? AND kind='cleared' AND EXISTS (SELECT 1 FROM flights WHERE id=? AND owner_id=? AND updated_at=? AND NOT EXISTS (SELECT 1 FROM flights d WHERE d.owner_id=? AND d.id<>? AND d.number=? AND d.date=? AND d.origin=? AND d.destination=? AND d.origin<>'' AND d.destination<>''))").bind(match[1],field,match[1],user.id,previous.updated_at,user.id,match[1],f.number,f.date,f.origin,f.destination))}}
-   const results=await env.DB.batch([...updates,...timeUpdates,statement]);if(!results[results.length-1].meta.changes)return json({error:'Flight not found or duplicates an existing route.'},409);if(manual&&(manual.departure||manual.arrival))await env.DB.prepare('INSERT INTO flight_manual_times VALUES (?,?,?) ON CONFLICT(flight_id) DO UPDATE SET actual_departure=excluded.actual_departure,actual_arrival=excluded.actual_arrival').bind(match[1],manual.departure,manual.arrival).run();else if(manual)await env.DB.prepare('DELETE FROM flight_manual_times WHERE flight_id=?').bind(match[1]).run().catch(()=>{});if(!identityUnchanged){await env.DB.prepare('DELETE FROM flight_manual_times WHERE flight_id=?').bind(match[1]).run().catch(()=>{});await env.DB.batch([env.DB.prepare('DELETE FROM provider_instance_claims WHERE flight_id=? AND owner_id=?').bind(match[1],user.id),env.DB.prepare('DELETE FROM tracking_jobs WHERE flight_id=? AND owner_id=?').bind(match[1],user.id),env.DB.prepare('DELETE FROM historical_provider_snapshots WHERE flight_id=?').bind(match[1]),env.DB.prepare('DELETE FROM historical_instance_claims WHERE flight_id=? AND owner_id=?').bind(match[1],user.id)]);}return json({ok:true})}
+   if(!await preserveAchievements(request,env,user.id))return json({error:'Achievement synchronization unavailable. Please try again.'},503);const results=await env.DB.batch([...updates,...timeUpdates,statement]);if(!results[results.length-1].meta.changes)return json({error:'Flight not found or duplicates an existing route.'},409);if(manual&&(manual.departure||manual.arrival))await env.DB.prepare('INSERT INTO flight_manual_times VALUES (?,?,?) ON CONFLICT(flight_id) DO UPDATE SET actual_departure=excluded.actual_departure,actual_arrival=excluded.actual_arrival').bind(match[1],manual.departure,manual.arrival).run();else if(manual)await env.DB.prepare('DELETE FROM flight_manual_times WHERE flight_id=?').bind(match[1]).run().catch(()=>{});if(!identityUnchanged){await env.DB.prepare('DELETE FROM flight_manual_times WHERE flight_id=?').bind(match[1]).run().catch(()=>{});await env.DB.batch([env.DB.prepare('DELETE FROM provider_instance_claims WHERE flight_id=? AND owner_id=?').bind(match[1],user.id),env.DB.prepare('DELETE FROM tracking_jobs WHERE flight_id=? AND owner_id=?').bind(match[1],user.id),env.DB.prepare('DELETE FROM historical_provider_snapshots WHERE flight_id=?').bind(match[1]),env.DB.prepare('DELETE FROM historical_instance_claims WHERE flight_id=? AND owner_id=?').bind(match[1],user.id)]);}await syncFlightAchievements(request,env,user.id).catch(e=>console.error('Achievement sync failed',e));return json({ok:true})}
   return json({error:'Not found.'},404);
  }catch(e){return json({error:e instanceof SyntaxError?'Invalid JSON.':e instanceof Error&&e.message.startsWith('Enter')?e.message:'Request could not be completed.'},400)}
 }
+
+async function preserveAchievements(
+  request:Request,
+  env:Env,
+  userId:string,
+  baselineOnly=false
+):Promise<boolean>{
+  try{
+    if(baselineOnly){
+      const pending=await env.DB.prepare(`
+        SELECT user_id
+        FROM achievement_legacy_accounts
+        WHERE user_id=? AND migrated_at IS NULL
+      `).bind(userId).first();
+
+      if(!pending)return true;
+    }
+
+    await syncFlightAchievements(request,env,userId);
+    return true;
+  }catch{
+    console.error('Achievement preservation unavailable.');
+    return false;
+  }
+}
+
+async function syncFlightAchievements(
+  request: Request,
+  env: Env,
+  userId: string
+) {
+  const response = await env.ASSETS.fetch(
+    new Request(new URL('/airports.json', request.url))
+  );
+
+  if (!response.ok)
+    throw new Error('Airport dataset unavailable.');
+
+  const airports = await response.json() as Record<string, AirportInfo>;
+
+  await syncAchievementUnlocks(
+    env.DB,userId,airports,new Date(),sharedAllowed(env)
+  );
+}
+
 export default {async fetch(request:Request,env:Env):Promise<Response>{return secureResponse(await handleRequest(request,env),request)},async scheduled(_event:ScheduledController,env:Env,ctx:ExecutionContext){ctx.waitUntil(runScheduled(env))}};

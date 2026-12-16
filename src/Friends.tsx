@@ -1,9 +1,9 @@
 import {Fragment,useEffect,useState} from 'react';
 import {showWinnerJoke} from './leaderboard-copy';
-import {achievementLabels} from './AchievementsBoard';
+import {achievementTiers} from './achievement-levels';
 import type {AirportInfo} from './model';
 
-type Result={id:string;name:string;avatar:string;rank:number;value:number|null;waiting:number;delayed:number;completed:number;onTime:number;rate:number|null;average:number|null;longest:number|null;cancelled:number;awards:{icon:string;name:string}[]};
+type Result={id:string;name:string;avatar:string;rank:number;value:number|null;waiting:number;delayed:number;completed:number;onTime:number;rate:number|null;average:number|null;longest:number|null;cancelled:number;awards:{id:string;icon:string;name:string;level:number}[]};
 
 export function Friends({compact=false,revision}: {compact?:boolean;airports?:Record<string,AirportInfo>;revision?:unknown}){
  const [category,setCategory]=useState<'waiting'|'rate'>('waiting');
@@ -36,7 +36,36 @@ export function Friends({compact=false,revision}: {compact?:boolean;airports?:Re
    {open&&<div className="friend-history friend-summary" role="region" aria-label={`${row.name} 飛行統計`}><h3>{row.name} 的飛行統計</h3><small>{periodLabel}</small>
     <div className="metrics friend-metrics">{[['✈','已完成',row.completed],['☁','延誤',row.delayed],['◷','累積浪費生命',row.rate===null?'—':row.waiting],['✧','準時',row.onTime]].map(([icon,label,n])=><div className="metric card" key={label}><span>{icon}</span><strong>{n}</strong><small>{label}</small></div>)}</div>
     <section className="card"><div className="kicker">好友航班統計</div><h3>看看你到底有多倒楣</h3><div className="summary-grid">{[['☁','被雷機率',row.rate,'%'],['◷','平均浪費生命',row.average,'分鐘'],['⌛','最慘的一次',row.longest,'分鐘'],['✕','白跑一趟',row.cancelled,'班']].map(([icon,label,value,unit])=><div key={label}><span>{icon} {label}</span><strong>{value===null?'—':value} <small>{unit}</small></strong></div>)}</div></section>
-    <section className="card"><h3>已獲得的成就</h3>{row.awards.length?<div className="friend-awards">{row.awards.map(award=><div key={award.name}><span aria-hidden="true">{award.icon}</span><strong>{achievementLabels[award.name]||award.name}</strong><small>已解鎖</small></div>)}</div>:<p className="empty">尚未解鎖成就。</p>}</section>
+      <section className="card friend-recent-section">
+        <h3>✨ 最近解鎖的成就</h3>
+        {row.awards.length ? (
+          <div className="friend-recent-awards">
+            {row.awards.slice(0,6).map(award=>{
+              const tier=achievementTiers[award.level-1];
+              if(!tier)return null;
+              return (
+                <div
+                  key={award.id}
+                  className="friend-recent-award"
+                  style={{
+                    background:tier.background,
+                    borderColor:tier.color,
+                  }}
+                >
+                  <span className="friend-recent-icon"
+                    aria-hidden="true">{award.icon}</span>
+                  <strong>{award.name}</strong>
+                  <small style={{color:'#584655'}}>
+                    {tier.icon} Lv.{award.level}
+                  </small>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="empty">尚未解鎖成就。</p>
+        )}
+      </section>
     <button type="button" onClick={()=>setSelected(null)}>關閉統計</button>
    </div>}
   </Fragment>})}</div>}
@@ -65,7 +94,8 @@ export function ProfileSettings({onSaved}: {onSaved?: () => void}) {
         if (!response.ok) throw Error();
         return response.json();
       })
-      .then(value => setProfile({...value, share_history:!!value.share_history,leaderboard:!!value.leaderboard}))
+      .then(value => setProfile({...value, share_history:!!value.share_history,
+        leaderboard:!!value.leaderboard}))
       .catch(() => setMessage('無法載入個人設定。'));
   }, []);
 
@@ -111,7 +141,7 @@ export function ProfileSettings({onSaved}: {onSaved?: () => void}) {
                 <label className="settings-option" key={key}>
                   <span className="settings-option-copy">
                     <strong>{label}</strong>
-                    <small>關閉後，你的名稱、排行資料與成就不會出現在好友排行榜。</small>
+                    <small>參與排行榜將分享統計資料及最近六個已解鎖的成就，不包含私人航班紀錄。</small>
                   </span>
                   <input
                     className="settings-toggle"

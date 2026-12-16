@@ -1,9 +1,10 @@
+import {calculateAchievementProgress} from '../src/achievement-progress';
 import {expect,it} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {departureTier,isDiaryDelayed} from '../src/punctuality';
 import {FlightCard} from '../src/FlightCard';
-import {stats,achievements,type Flight} from '../src/model';
+import {stats,type Flight} from '../src/model';
 import {matchesHistoryFilter,flightStatus} from '../src/localization';
 import {groupMapRoutes,selectMapFlights} from '../src/mapData';
 import {annualReport} from '../src/Wrapped';
@@ -26,7 +27,7 @@ it('keeps aggregates combined, map groups and chart colors separate, unknowns ex
  expect(selectMapFlights(flights,()=>true,'On time','all',null).matching).toBe(2);
  expect(groupMapRoutes(flights).map(g=>g.status).sort()).toEqual(['Delayed','Minor delay','On time','Unknown']);
  expect(outcomeColor('輕微延誤')).toBe(statusColors.minorDelay);
- expect(achievements(flights).find(a=>a[1]==='Delay Queen')?.[2]).toBe(1);
+ expect(calculateAchievementProgress(flights).find(a=>a.definition.id==='Delay Queen')?.progress).toBe(1);
 });
 it('renders the same orange label and distinct sweat-smile mascot for own and shared cards',()=>{
  for(const departure_source of [undefined,'estimated','approximate_historical'] as const){

@@ -3,7 +3,7 @@ import {airlineSearchText,airlineIdentity} from './airlines';
 import React,{Suspense,lazy,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Plane,BarChart3,House,Map as MapIcon,Award,Plus,X,Percent,PlaneTakeoff,PlaneLanding,Clock3,ChartNoAxesCombined,Timer,RotateCcw} from 'lucide-react';
-import {Flight,stats,achievements,punctuality,withLiveSnapshot,independentFlight,exportableFlights} from './model';
+import {Flight,stats,punctuality,withLiveSnapshot,independentFlight,exportableFlights} from './model';
 import './style.css';
 import {AeroDataBoxAttribution,FlightCard} from './FlightCard';
 import {FlightTimes,displayTime,operationalStatus,timeDifference} from './FlightTimes';
@@ -16,6 +16,8 @@ import {Rankings} from './Rankings';
 import {DataTools} from './DataTools';
 import {Friends,ProfileSettings} from './Friends';
 import {AchievementsBoard} from './AchievementsBoard';
+import {useAchievements} from './useAchievements';
+import {calculateAchievementProgress} from './achievement-progress';
 import {AccountMenu} from './AccountMenu';
 import {FLIGHTS_PER_PAGE,PaginationControls,paginateItems} from './Pagination';
 import type {Airports} from './Map';
@@ -119,10 +121,27 @@ function App(){
  async function remove(id:string){if(!confirm('確定要從航班日記中刪除此筆紀錄嗎？'))return;try{await api('/flights/'+id,{method:'DELETE'});refresh()}catch(e){setMessage(localizeServiceMessage((e as Error).message))}}
  const currentFlights=sample??flights;
  const visibleFlights=currentFlights.map(f=>withLiveSnapshot(f,Date.now())),independentFlights=currentFlights.map(independentFlight);
+ const achievementDemo=!!sample;
+ const achievementUserId=(user?.id||'guest')+(sample?':sample':'');
+ const achievementProgress=calculateAchievementProgress(
+   visibleFlights.filter(f=>achievementDemo||!f.development_seed),
+   {airports}
+ );
+ const persistentAchievementProgress=calculateAchievementProgress(
+   independentFlights.filter(f=>!f.development_seed),
+   {airports}
+ );
+ const achievementState=useAchievements({
+   currentProgress:achievementProgress,
+   persistentProgress:persistentAchievementProgress,
+   userId:achievementUserId,
+   demo:achievementDemo,
+   enabled:auth===true&&!!user?.id&&!!user?.role&&flightsReady&&airportsReady&&online,
+ });
  const pendingFlights=visibleFlights.filter(f=>f.tracking?.state==='needs_confirmation');
  useEffect(()=>{if(flightsReady&&pendingFlights.length&&!pendingShown.current&&user?.role!=='viewer'){pendingShown.current=true;setPendingModal(true)}},[flightsReady,pendingFlights.length,user?.role]);
  async function reviewPending(f:Flight){setPendingModal(false);setEditing(flights.find(saved=>saved.id===f.id)||f);setAttachId(f.id);setManual(false);setEntryMode('upcoming');setMatches([]);setChoice(null);setLookupSource('flightaware');setMessage('正在載入已查詢的航班資料…');try{const r=await api('/flights/'+f.id+'/pending-cache');setMatches(r.matches);setMessage(r.expired?'先前的查詢結果已過期。請按搜尋航班，再選擇正確的航班。':'請選擇正確的航班。')}catch(e){setMessage(localizeServiceMessage((e as Error).message))}}
- const s=stats(visibleFlights),awards=achievements(visibleFlights,airports);
+ const s=stats(visibleFlights);
  const monthFlights=visibleFlights.filter(f=>f.date.slice(0,7)===month);
  const years=[...new Set(visibleFlights.map(f=>f.date.slice(0,4)))].sort((a,b)=>b.localeCompare(a));
  const terms=search.trim().toLocaleLowerCase('zh-TW').split(/\s+/).filter(Boolean);
@@ -136,7 +155,7 @@ function App(){
        <p>下次自動檢查：{new Date(f.tracking.next_check_at).toLocaleString('zh-TW')}（預定）</p>}
        {f.tracking.snapshot&&<FlightTimes snapshot={f.tracking.snapshot} recordedDepartureDelay={f.departure_delay} recordedArrivalDelay={f.arrival_delay} recordedDepartureSource={f.departure_source} departureCleared={f.field_overrides?.departure_delay?.kind==='cleared'}/>}</>}{(f.provenance==='flightaware'||f.tracking?.source==='flightaware')&&<small>包含 AeroAPI 資料，版權所有 © FlightAware LLC {new Date().getUTCFullYear()}。</small>}</details>{user?.role!=='viewer'&&!sample&&<div className="actions">{f.tracking&&f.tracking.source!=='aerodatabox'&&!['cancelled','diverted'].includes(f.operational)&&!(f.tracking.state==='complete'&&f.departure_delay!==null&&f.arrival_delay!==null)&&<button disabled={checking.includes(f.id)} onClick={()=>check(f.id)}>{checking.includes(f.id)?<><span className="refresh-spinner" aria-hidden="true"/> 更新中…</>:'更新航班狀態'}</button>}{f.tracking?.state==='needs_confirmation'&&<button onClick={()=>{void reviewPending(f)}}>尋找航班</button>}<button onClick={()=>{setEditing(flights.find(saved=>saved.id===f.id)||f);setManual(true);setEntryMode('manual');setMessage('')}}>編輯</button><button onClick={()=>remove(f.id)}>刪除</button></div>}</FlightCard>;
  const history=(items:Flight[],list:'monthly'|'recent'=page==='Home'?'recent':'monthly')=>{
-  const allItems=list==='recent'?[...visibleFlights].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)):items;
+  const allItems=list==='recent'?[...visibleFlights].sort((a,b)=>b.date.localeCompare(a.date)):items;
   const slice=paginateItems(allItems,list==='recent'?recentPage:historyPage);
   return <>{slice.items.length?slice.items.map(renderFlight):<p className="empty">{list==='recent'?'目前沒有航班紀錄。':'這個月份沒有符合條件的航班。'}</p>}<PaginationControls slice={slice} onPageChange={list==='recent'?setRecentPage:setHistoryPage}/></>;
  };
@@ -159,6 +178,7 @@ function App(){
     </div>
    </div>
   </header>
+  {achievementState.notification}
   <nav aria-label="主要導覽">{tabs.map(([name,Icon])=><button key={name} className={`${page===name?'active ':''}${name==='Home'?'home':''}`} onClick={()=>setPage(name)} aria-current={page===name?'page':undefined}><Icon size={19}/><span>{{Flights:'航班',Statistics:'統計',Home:'首頁',Map:'地圖',Achievements:'成就'}[name]}</span></button>)}</nav>
   <main>
  {privacyReview&&page!=='Profile'&&<div className="privacy-review-notice" role="status"><span>請重新檢視既有分享設定。</span><button onClick={()=>setPage('Profile')}>檢視設定</button></div>}
@@ -220,7 +240,12 @@ function App(){
   )}
  </>}
  {page==='Map'&&<><div className="kicker">到處抵累的證據</div><h1>我的旅行地圖</h1><p>每條航線，都記錄著一段旅程。</p><section className="card"><Suspense fallback={<p>正在載入地圖…</p>}><TravelMap flights={visibleFlights} airports={airports} focus={focus} flightsReady={!!sample||flightsReady} airportsReady={airportsReady}/></Suspense></section><section className="card"><h2>護照印章</h2><div className="stamp-grid">{[...new Set(visibleFlights.filter(f=>f.operational==='landed').flatMap(f=>[f.origin,f.destination]).filter(x=>airports[x]))].map(code=>{const a=airports[code],trips=visibleFlights.filter(f=>f.operational==='landed'&&(f.origin===code||f.destination===code)).sort((x,y)=>x.date.localeCompare(y.date));return <button className="stamp" key={code} onClick={()=>setFocus({code})}><b>{code}</b><span>{localizeAirportCity(a.city)}, {localizeAirportCountry(a.country)}</span><span>{trips.length} 次造訪</span><small>首次 {trips[0]?.date} · 最近 {trips.at(-1)?.date}</small></button>})}</div></section></>}
- {page==='Achievements'&&<><div className="kicker">收藏旅程成就</div><h1>把等待化為成就。</h1><p>每一段等待，都留下了紀錄。</p><AchievementsBoard awards={awards} persistentAwards={achievements(independentFlights,airports)} userId={(user.id||'guest')+(sample?':sample':'')}/></>}
+ {page==='Achievements'&&<><div className="kicker">收藏旅程成就</div><h1>把等待化為成就。</h1><p>每一段等待，都留下了紀錄。</p><AchievementsBoard
+      progress={achievementProgress}
+      achievementState={achievementState}
+      userId={achievementUserId}
+      demo={achievementDemo}
+    /></>}
  {message&&!editing&&<p role="status" className="notice">{message}</p>}</main>{notice&&<div className="refresh-toast" role="status">{notice}<button aria-label="關閉通知" onClick={()=>{noticeVersion.current++;setNotice('')}}>×</button></div>}{user.role!=='viewer'&&!sample&&!editing&&page!=='Profile'&&page!=='Admin'&&<button className="fab" aria-label="新增航班" onClick={()=>{setEditing(blank());setManual(false);setEntryMode('upcoming');setMessage('');setMatches([]);setChoice(null);setAttachId(null);setExistingMatch(false);setLookupSource('mock')}}><Plus/> <span>新增航班</span></button>}<footer>抵累Queen · 記錄每一段旅程與等待 ✧</footer>
  {pendingModal&&!editing&&<div className="overlay"><div className="dialog" role="dialog" aria-modal="true" aria-labelledby="pending-title"><div className="dialog-head"><h2 id="pending-title">欸！找到你的航班了！</h2><button aria-label="關閉" onClick={()=>setPendingModal(false)}><X/></button></div><p>快來確認一下，才知道這次會不會又抵累。</p><div className="pending-list">{pendingFlights.map(f=><div key={f.id}><span><strong>{f.number}</strong> · {f.date}</span><button onClick={()=>void reviewPending(f)}>確認航班並開始追蹤</button></div>)}</div><button onClick={()=>setPendingModal(false)}>稍後再說</button></div></div>}
  {editing&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setEditing(null)}}>

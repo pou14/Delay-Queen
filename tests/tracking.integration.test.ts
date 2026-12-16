@@ -1,6 +1,7 @@
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
 import {lookup,reserveRequest,runScheduled,usage,purgeExpired,getJob} from '../worker/tracking';
 import type {Env,User} from '../worker/auth';
+import {initializeAchievementBaseline} from '../worker/achievement-sync';
 import type {Miniflare as MiniflareType} from 'miniflare';
 const enabled=process.env.DQ_D1_TEST==='1';
 const safeBudget={FLIGHTAWARE_MONTHLY_REQUEST_LIMIT:'800',FLIGHTAWARE_FLIGHT_REQUEST_LIMIT:'800',FLIGHTAWARE_MONTHLY_COST_LIMIT_CENTS:'400',FLIGHTAWARE_EXTERNAL_REQUESTS:'0',FLIGHTAWARE_EXTERNAL_MICROUSD:'0'};
@@ -193,6 +194,87 @@ describe.skipIf(!enabled)('tracking against isolated D1',()=>{
   } finally {
    vi.unstubAllGlobals();
   }
+ });
+
+
+ describe('achievement baseline monitoring safety',()=>{
+   beforeAll(async()=>{
+     await db.prepare(`
+       CREATE TABLE achievement_legacy_accounts (
+         user_id TEXT PRIMARY KEY,
+         migrated_at INTEGER
+       )
+     `).run();
+
+     await db.prepare(`
+       INSERT INTO achievement_legacy_accounts
+       VALUES ('pending-baseline',NULL),
+              ('finished-baseline',12345)
+     `).run();
+   });
+
+   it('does not load airport assets for new accounts',async()=>{
+     const fetchAssets=vi.fn(async()=>{
+       throw Error('Unexpected asset request');
+     });
+
+     const env={
+       DB:db,
+       ASSETS:{fetch:fetchAssets} as unknown as Fetcher
+     } as Env;
+
+     await initializeAchievementBaseline(
+       env,'new-account',now
+     );
+
+     expect(fetchAssets).not.toHaveBeenCalled();
+   });
+
+   it('does not repeat initialization for migrated accounts',async()=>{
+     const fetchAssets=vi.fn(async()=>{
+       throw Error('Unexpected asset request');
+     });
+
+     const env={
+       DB:db,
+       ASSETS:{fetch:fetchAssets} as unknown as Fetcher
+     } as Env;
+
+     await initializeAchievementBaseline(
+       env,'finished-baseline',now
+     );
+
+     expect(fetchAssets).not.toHaveBeenCalled();
+   });
+
+   it('rejects failed initialization without marking the account migrated',async()=>{
+     const fetchAssets=vi.fn(async()=>
+       new Response('',{status:503})
+     );
+
+     const env={
+       DB:db,
+       ASSETS:{fetch:fetchAssets} as unknown as Fetcher
+     } as Env;
+
+     await expect(
+       initializeAchievementBaseline(
+         env,'pending-baseline',now
+       )
+     ).rejects.toThrow(
+       'Achievement initialization unavailable.'
+     );
+
+     expect(fetchAssets).toHaveBeenCalledTimes(1);
+
+     const row=await db.prepare(`
+       SELECT migrated_at
+       FROM achievement_legacy_accounts
+       WHERE user_id=?
+     `).bind('pending-baseline').first();
+
+     expect(row?.migrated_at).toBeNull();
+   });
  });
 
 });
