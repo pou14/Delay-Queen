@@ -1,3 +1,4 @@
+import {uiText} from './ui-text';
 import {useEffect,useRef,useState} from 'react';
 import {achievementTiers} from './achievement-levels';
 import type {AchievementProgress} from './achievement-progress';
@@ -236,15 +237,15 @@ export function useAchievements({
       {activeCelebrations.length > 0 && (
         <aside
           className={`ac-celebration ${queenCelebration?'ac-queen-celebration':''}`}
-          aria-label="新成就通知"
+          aria-label={uiText("新成就通知")}
         >
           <div className="ac-celebration-header">
             <strong role="status">
-              {queenCelebration?'👑 女王誕生！':'✨ 新成就解鎖！'}
+              {queenCelebration?uiText(uiText("👑 女王誕生！")):uiText(uiText("✨ 新成就解鎖！"))}
             </strong>
             <button
               type="button"
-              aria-label="關閉成就通知"
+              aria-label={uiText("關閉成就通知")}
               onClick={()=>setCelebrations([])}
             >
               <svg
@@ -284,11 +285,11 @@ export function useAchievements({
                   {item.icon}
                 </span>
                 <div>
-                  <strong>{item.name}</strong>
+                  <strong>{uiText(item.name)}</strong>
                   <small>
                     {achievementTiers[item.level-1].icon}
                     {' Lv.'}{item.level}
-                    {' '}{achievementTiers[item.level-1].name}
+                    {' '}{uiText(achievementTiers[item.level-1].name)}
                   </small>
                 </div>
                 <span>+{item.count}</span>
@@ -303,12 +304,12 @@ export function useAchievements({
             margin:'12px 0',
           }}>
             {queenCelebration
-              ? '別人是航空公司的常客，你是航空公司的受害者代表。👑'
-              : '恭喜！你的不幸終於有了回報！'}
+              ? uiText(uiText("別人是航空公司的常客，你是航空公司的受害者代表。👑"))
+              : uiText(uiText("恭喜！你的不幸終於有了回報！"))}
           </p>
 
           <div className="ac-celebration-footer">
-            🎉 收藏進度 +{celebrationCount}
+            {uiText("🎉 收藏進度 +")}{celebrationCount}
           </div>
         </aside>
       )}

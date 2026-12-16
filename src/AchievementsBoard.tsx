@@ -1,3 +1,4 @@
+import {uiText} from './ui-text';
 import type {AchievementState} from './useAchievements';
 import {
   useEffect,
@@ -43,7 +44,7 @@ function ProgressBar({item}: {item: AchievementProgress}) {
   return (
     <progress
       className="ac-progress"
-      aria-label={`${item.definition.name} 進度`}
+      aria-label={`${uiText(item.definition.name)} 進度`}
       value={item.fraction}
       max={1}
     />
@@ -82,10 +83,10 @@ function AchievementDetail({
     >
       <div className="ac-detail-content" style={tierStyle(item)}>
         <div className="ac-detail-top">
-          <span>成就詳情</span>
+          <span>{uiText("成就詳情")}</span>
           <button
             type="button"
-            aria-label="關閉成就詳情"
+            aria-label={uiText("關閉成就詳情")}
             onClick={onClose}
             autoFocus
           >×</button>
@@ -96,21 +97,21 @@ function AchievementDetail({
             {item.definition.icon}
           </span>
 
-          <h2 id="ac-detail-title">{item.definition.name}</h2>
+          <h2 id="ac-detail-title">{uiText(item.definition.name)}</h2>
 
           <span className="ac-level">
             {item.rarity?.icon ?? '🔒'} Lv.{item.level}
             {' · '}
-            {item.rarity?.name ?? '未解鎖'}
+            {uiText(item.rarity?.name ?? '未解鎖')}
           </span>
 
-          <p>{item.definition.description}</p>
+          <p>{uiText(item.definition.description)}</p>
 
           {(
             <>
               <strong>
-                目前進度：{formatValue(item,item.progress)}
-                {' '}{item.definition.unit}
+                {uiText("目前進度：")}{formatValue(item,item.progress)}
+                {' '}{uiText(item.definition.unit)}
               </strong>
               <ProgressBar item={item}/>
             </>
@@ -122,7 +123,7 @@ function AchievementDetail({
             const unlocked = item.level > index;
             return (
               <div
-                key={tier.name}
+                key={uiText(tier.name)}
                 className={`ac-detail-row ${unlocked?'earned':''}`}
                 style={{
                   '--ac-row-color':tier.color,
@@ -131,10 +132,10 @@ function AchievementDetail({
               >
                 <span className="ac-detail-medal">{tier.icon}</span>
                 <div>
-                  <strong>Lv.{index+1} {tier.name}</strong>
+                  <strong>Lv.{index+1} {uiText(tier.name)}</strong>
                   <small>
                     {formatValue(item,item.definition.thresholds[index])}
-                    {' '}{item.definition.unit}
+                    {' '}{uiText(item.definition.unit)}
                   </small>
                 </div>
                 <span aria-label={unlocked?'已解鎖':'未解鎖'}>
@@ -149,7 +150,7 @@ function AchievementDetail({
           type="button"
           className="ac-detail-close"
           onClick={onClose}
-        >返回成就收藏</button>
+        >{uiText("返回成就收藏")}</button>
       </div>
     </dialog>
   );
@@ -239,21 +240,21 @@ export function AchievementsBoard({
     : 0;
 
   return (
-    <section className="ac-collection" aria-label="成就收藏">
+    <section className="ac-collection" aria-label={uiText("成就收藏")}>
       {!demo && syncError && (
         <p role="status">
-          暫時無法同步成就。
+          {uiText("暫時無法同步成就。")}
           <button
             type="button"
             onClick={retrySync}
-          >重新同步</button>
+          >{uiText("重新同步")}</button>
         </p>
       )}
 
       <div className="ac-summary">
         <div className="ac-summary-heading">
           <div>
-            <small>我的成就進度</small>
+            <small>{uiText("我的成就進度")}</small>
             <h2>
               {summary.unlockedLevels}
               <span> / {summary.totalLevels}</span>
@@ -264,15 +265,15 @@ export function AchievementsBoard({
 
         <div className="ac-summary-caption">
           <span>
-            已解鎖 {summary.unlockedAchievements}
-            {' / '}{summary.totalAchievements} 項成就
+            {uiText("已解鎖")} {summary.unlockedAchievements}
+            {' / '}{summary.totalAchievements} {uiText("項成就")}
           </span>
           <strong>{percentage.toFixed(1)}%</strong>
         </div>
 
         <progress
           className="ac-summary-progress"
-          aria-label="成就收藏總進度"
+          aria-label={uiText("成就收藏總進度")}
           value={summary.unlockedLevels}
           max={summary.totalLevels || 1}
         />
@@ -281,9 +282,9 @@ export function AchievementsBoard({
           {achievementTiers.map((tier,index) => (
             <button
               type="button"
-              key={tier.name}
+              key={uiText(tier.name)}
               aria-pressed={rarity === index+1}
-              aria-label={`${tier.name}成就 ${exactRarityCounts[index]} 個`}
+              aria-label={`${uiText(tier.name)}成就 ${exactRarityCounts[index]} 個`}
               className="ac-rarity-counter"
               style={{
                 '--ac-color':tier.color,
@@ -296,14 +297,14 @@ export function AchievementsBoard({
             >
               <span>{tier.icon}</span>
               <strong>{exactRarityCounts[index]}</strong>
-              <small>{tier.name}</small>
+              <small>{uiText(tier.name)}</small>
             </button>
           ))}
         </div>
       </div>
 
       <div className="ac-controls">
-        <div className="ac-filters" role="group" aria-label="解鎖狀態">
+        <div className="ac-filters" role="group" aria-label={uiText("解鎖狀態")}>
           {([
             ['all','全部'],
             ['unlocked','已解鎖'],
@@ -317,12 +318,12 @@ export function AchievementsBoard({
                 setFilter(value);
                 if (value === 'locked') setRarity(0);
               }}
-            >{label}</button>
+            >{uiText(label)}</button>
           ))}
         </div>
 
         <select
-          aria-label="成就稀有度"
+          aria-label={uiText("成就稀有度")}
           value={rarity}
           onChange={event => {
             const next = Number(event.target.value);
@@ -330,17 +331,17 @@ export function AchievementsBoard({
             if (next > 0 && filter === 'locked') setFilter('all');
           }}
         >
-          <option value={0}>所有稀有度</option>
+          <option value={0}>{uiText("所有稀有度")}</option>
           {achievementTiers.map((tier,index) => (
-            <option key={tier.name} value={index+1}>
-              {tier.icon} {tier.name}
+            <option key={uiText(tier.name)} value={index+1}>
+              {tier.icon} {uiText(tier.name)}
             </option>
           ))}
         </select>
       </div>
 
       <div className="ac-sort">
-        <label htmlFor="achievement-sort">排序方式</label>
+        <label htmlFor="achievement-sort">{uiText("排序方式")}</label>
         <select
           id="achievement-sort"
           value={sortOrder}
@@ -348,20 +349,20 @@ export function AchievementsBoard({
             event.target.value as typeof sortOrder
           )}
         >
-          <option value="high">等級由高到低</option>
-          <option value="low">等級由低到高</option>
-          <option value="progress">最接近升級</option>
-          <option value="original">原始順序</option>
+          <option value="high">{uiText("等級由高到低")}</option>
+          <option value="low">{uiText("等級由低到高")}</option>
+          <option value="progress">{uiText("最接近升級")}</option>
+          <option value="original">{uiText("原始順序")}</option>
         </select>
       </div>
 
       <div className="ac-results">
-        <span>顯示 {visible.length} 項成就</span>
+        <span>{uiText("顯示")} {visible.length} {uiText("項成就")}</span>
         {(filter !== 'all' || rarity !== 0) && (
           <button type="button" onClick={() => {
             setFilter('all');
             setRarity(0);
-          }}>清除篩選</button>
+          }}>{uiText("清除篩選")}</button>
         )}
       </div>
 
@@ -378,7 +379,7 @@ export function AchievementsBoard({
               ) ? 'ac-fresh' : '',
             ].join(' ')}
             style={tierStyle(item)}
-            aria-label={`${item.definition.name} 等級 ${item.level}，查看詳情`}
+            aria-label={`${uiText(item.definition.name)} 等級 ${item.level}，查看詳情`}
             onClick={() => setSelected(item.definition.id)}
           >
             <span className="ac-card-top">
@@ -387,16 +388,16 @@ export function AchievementsBoard({
             </span>
 
             <span className="ac-card-icon">{item.definition.icon}</span>
-            <strong className="ac-card-name">{item.definition.name}</strong>
+            <strong className="ac-card-name">{uiText(item.definition.name)}</strong>
 
             <span className="ac-level">
-              {item.rarity?.name ?? '未解鎖'}
+              {uiText(item.rarity?.name ?? '未解鎖')}
             </span>
 
             <span className="ac-level-dots" aria-hidden="true">
               {achievementTiers.map((tier,index) => (
                 <span
-                  key={tier.name}
+                  key={uiText(tier.name)}
                   style={{
                     background:index < item.level
                       ? tier.color
@@ -410,8 +411,8 @@ export function AchievementsBoard({
 
             <span className="ac-card-progress">
               {item.nextTarget === null
-                  ? '已達最高等級'
-                  : `${formatValue(item,item.progress)} / ${formatValue(item,item.nextTarget)} ${item.definition.unit}`}
+                  ? uiText('已達最高等級')
+                  : `${formatValue(item,item.progress)} / ${formatValue(item,item.nextTarget)} ${uiText(item.definition.unit)}`}
             </span>
           </button>
         ))}
@@ -420,8 +421,8 @@ export function AchievementsBoard({
       {!visible.length && (
         <div className="ac-empty">
           <span>🫧</span>
-          <strong>沒有符合條件的成就</strong>
-          <p>試試其他篩選條件吧！</p>
+          <strong>{uiText("沒有符合條件的成就")}</strong>
+          <p>{uiText("試試其他篩選條件吧！")}</p>
         </div>
       )}
 

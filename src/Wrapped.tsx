@@ -1,4 +1,7 @@
-import {airlineKey,airlineLabel} from './airlines';
+import {auditText,outcomeLabel,countLabel} from './ui-text';
+import {displayAirlineLabel as airlineLabel} from './ui-text';
+import {uiText} from './ui-text';
+import {airlineKey} from './airlines';
 import {useState} from 'react';
 import {Download} from 'lucide-react';
 import {
@@ -73,7 +76,7 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
     canvas.height = 1350;
     const context = canvas.getContext('2d');
     if (!context) {
-      setMessage('目前無法產生年度報告圖片。');
+      setMessage(auditText("目前無法產生年度報告圖片。","Unable to generate annual report image."));
       return;
     }
 
@@ -86,15 +89,15 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
     context.fillRect(38, 38, 1004, 1274);
     context.fillStyle = '#a66094';
     context.font = '700 26px system-ui, sans-serif';
-    context.fillText('抵累Queen', 92, 112);
+    context.fillText(auditText("抵累Queen","Delay Queen"), 92, 112);
     context.fillStyle = '#44344d';
     context.font = '700 62px system-ui, sans-serif';
     context.fillText(`${year} 年度倒楣報告`, 92, 194);
 
     const metrics = [
-      ['已完成航班', `${report.completed} 班`],
-      ['延誤航班', `${report.delayed} 班`],
-      ['已確認出發延誤', report.knownDeparture ? `${report.totalDelay.toLocaleString()} 分鐘` : '尚無資料'],
+      [auditText("已完成航班","Completed flights"), `${report.completed} 班`],
+      [auditText("延誤航班","Delayed flights"), `${report.delayed} 班`],
+      [auditText("已確認出發延誤","Confirmed departure delay"), report.knownDeparture ? `${report.totalDelay.toLocaleString()} 分鐘` : auditText("尚無資料","No data")],
     ];
     metrics.forEach(([label, value], index) => {
       const x = 92 + index * 300;
@@ -112,11 +115,11 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
 
     context.fillStyle = '#44344d';
     context.font = '700 27px system-ui, sans-serif';
-    context.fillText('延誤最多的航空公司', 92, 452);
+    context.fillText(auditText("延誤最多的航空公司","Airline with most delays"), 92, 452);
     context.font = '600 25px system-ui, sans-serif';
-    context.fillText(report.topAirline ? `${report.topAirline.name} · ${report.topAirline.delayed} 班` : '尚無延誤資料', 92, 492);
+    context.fillText(report.topAirline ? `${report.topAirline.name} · ${report.topAirline.delayed} 班` : auditText("尚無延誤資料","No delay data"), 92, 492);
 
-    context.fillText('航班結果', 92, 554);
+    context.fillText(auditText("航班結果","Flight outcomes"), 92, 554);
     const centerX = 270;
     const centerY = 704;
     let start = -Math.PI / 2;
@@ -142,7 +145,7 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
     context.textAlign = 'center';
     context.fillText(`${outcomeTotal}`, centerX, centerY + 10);
     context.font = '18px system-ui, sans-serif';
-    context.fillText('班航班', centerX, centerY + 40);
+    context.fillText(auditText("班航班"," flights"), centerX, centerY + 40);
     context.textAlign = 'left';
     report.chartOutcomes.forEach((item, index) => {
       const y = 604 + index * 36;
@@ -158,7 +161,7 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
 
     context.fillStyle = '#44344d';
     context.font = '700 27px system-ui, sans-serif';
-    context.fillText('每月浪費生命', 92, 918);
+    context.fillText(auditText("每月浪費生命","Monthly delay minutes"), 92, 918);
     const maxMinutes = Math.max(0, ...report.monthlyDelay.map(item => item.minutes));
     const barTop = 970;
     const barHeight = 210;
@@ -177,7 +180,7 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
     if (!report.monthlyDelay.length) {
       context.fillStyle = '#88788e';
       context.font = '20px system-ui, sans-serif';
-      context.fillText('尚無已知的出發延誤資料', 92, 1020);
+      context.fillText(auditText("尚無已知的出發延誤資料","No known departure delay data"), 92, 1020);
     }
 
     try {
@@ -185,9 +188,9 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
       link.download = `抵累Queen-Delay-Wrapped-${year}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
-      setMessage('年度報告圖片已匯出。');
+      setMessage(auditText("年度報告圖片已匯出。","Annual report image exported."));
     } catch {
-      setMessage('無法匯出年度報告圖片。');
+      setMessage(auditText("無法匯出年度報告圖片。","Unable to export annual report image."));
     }
   }
 
@@ -195,31 +198,30 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
     <section className="card wrapped">
       <div className="kicker">Delay Wrapped</div>
       <div className="wrapped-heading">
-        <h2>年度倒楣報告</h2>
-        <label>年度
-          <select value={year} onChange={event => setYear(event.target.value)}>
+        <h2>{uiText("年度倒楣報告")}</h2>
+        <label>{auditText("年度 ","Year")}<select value={year} onChange={event => setYear(event.target.value)}>
             {(years.length ? years : [year]).map(value => <option key={value}>{value}</option>)}
           </select>
         </label>
       </div>
       <div className="wrapped-preview">
-        <h3>{year} 年度倒楣報告</h3><p>來看看你今年浪費了多少生命。</p>{flights.some(f=>f.date.slice(0,4)===year&&f.tracking?.source==='aerodatabox')&&<p>歷史航班時間可能包含估算值。航班資料來源：<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a>。</p>}
+        <h3>{year} {auditText("年度倒楣報告","Annual flight report")}</h3><p>{auditText("來看看你今年浪費了多少生命。","See how much time you spent waiting this year.")}</p>{flights.some(f=>f.date.slice(0,4)===year&&f.tracking?.source==='aerodatabox')&&<p>{auditText("歷史航班時間可能包含估算值。航班資料來源：","Historical flight times may include estimates. Flight data source: ")}<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a>。</p>}
         <div className="wrapped-metrics">
-          <div><strong>{report.completed}</strong><span>已完成航班</span></div>
-          <div><strong>{report.delayed}</strong><span>延誤航班</span></div>
-          <div><strong>{report.knownDeparture ? report.totalDelay.toLocaleString() : '—'} <small>分鐘</small></strong><span>累積浪費生命</span></div>
+          <div><strong>{report.completed}</strong><span>{uiText("已完成航班")}</span></div>
+          <div><strong>{report.delayed}</strong><span>{uiText("延誤航班")}</span></div>
+          <div><strong>{report.knownDeparture ? report.totalDelay.toLocaleString() : '—'} <small>{uiText("分鐘")}</small></strong><span>{uiText("累積浪費生命")}</span></div>
         </div>
         <section className="wrapped-airline">
-          <span>延誤最多的航空公司</span>
-          <strong>{report.topAirline?.name ?? '尚無延誤資料'}</strong>
-          {report.topAirline && <small>{report.topAirline.delayed} 班延誤航班</small>}
+          <span>{uiText("延誤最多的航空公司")}</span>
+          <strong>{report.topAirline?.name ?? auditText("尚無延誤資料","No delay data")}</strong>
+          {report.topAirline && <small>{report.topAirline.delayed} {auditText("班延誤航班"," delayed flights")}</small>}
         </section>
       </div>
-      {report.knownDeparture&&report.totalDelay>0&&<p>這些時間你本來可以拿來睡覺、追劇、吃飯，結果你在機場。</p>}
-      <p>明年加油，但不是叫你繼續延誤。</p>
+      {report.knownDeparture&&report.totalDelay>0&&<p>{auditText("這些時間你本來可以拿來睡覺、追劇、吃飯，結果你在機場。","You could have spent this time sleeping, watching shows or eating instead of waiting at the airport.")}</p>}
+      <p>{auditText("明年加油，但不是叫你繼續延誤。","Better luck next year!")}</p>
       <div className="columns wrapped-charts">
         <section className="card">
-          <h3>航班結果</h3>
+          <h3>{uiText("航班結果")}</h3>
           {report.chartOutcomes.length ? (
             <div className="outcome-chart">
               <div className="outcome-chart-visual">
@@ -241,7 +243,7 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
                           opacity={selectedOutcome && selectedOutcome !== item.name ? 0.62 : 1}
                           role="button"
                           tabIndex={0}
-                          aria-label={`${item.label}，${item.value} 班，${item.percentage}%`}
+                          aria-label={`${outcomeLabel(item.label)}，${item.value} 班，${item.percentage}%`}
                           aria-pressed={selectedOutcome === item.name}
                           onClick={() => toggleOutcome(item.name)}
                           onKeyDown={event => {
@@ -258,13 +260,13 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
                 </ResponsiveContainer>
                 <div className="outcome-chart-center" aria-live="polite" aria-atomic="true">
                   {selectedOutcomeData ? (
-                    <><strong>{selectedOutcomeData.label}</strong><span>{selectedOutcomeData.value} 班 · {selectedOutcomeData.percentage}%</span></>
+                    <><strong>{outcomeLabel(selectedOutcomeData.label)}</strong><span>{countLabel(selectedOutcomeData.value,"班","flight")} · {selectedOutcomeData.percentage}%</span></>
                   ) : (
-                    <><strong>{outcomeTotal}</strong><span>班航班</span></>
+                    <><strong>{outcomeTotal}</strong><span>{auditText("班航班"," flights")}</span></>
                   )}
                 </div>
               </div>
-              <div className="outcome-legend" role="group" aria-label="年度航班結果圖例">
+              <div className="outcome-legend" role="group" aria-label={auditText("年度航班結果圖例","Annual flight outcome legend")}>
                 {outcomeItems.map(item => (
                   <button
                     type="button"
@@ -274,31 +276,31 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
                     onClick={() => toggleOutcome(item.name)}
                   >
                     <i aria-hidden="true" style={{backgroundColor: item.color}} />
-                    <span>{item.label}</span>
-                    <b>{item.value} 班</b>
+                    <span>{outcomeLabel(item.label)}</span>
+                    <b>{countLabel(item.value,"班","flight")}</b>
                     <small>{item.percentage}%</small>
                   </button>
                 ))}
               </div>
             </div>
-          ) : <p className="empty">這個年度尚無航班紀錄。</p>}
+          ) : <p className="empty">{uiText("這個年度尚無航班紀錄。")}</p>}
         </section>
         <section className="card">
-          <h3>每月浪費生命</h3><small>單位：分鐘</small>
+          <h3>{uiText("每月浪費生命")}</h3><small>{uiText("單位：分鐘")}</small>
           {report.monthlyDelay.length ? (
             <ResponsiveContainer width="100%" height={270}>
               <BarChart data={report.monthlyDelay}>
                 <CartesianGrid stroke="#eadce9" vertical={false} />
                 <XAxis dataKey="month" tickFormatter={value => `${Number(value)}月`} />
                 <YAxis allowDecimals={false} />
-                <Tooltip formatter={(value, _name, item) => [`${value} 分鐘 · ${item.payload.flights} 班`, '出發延誤']} />
-                <Bar dataKey="minutes" name="出發延誤" fill="#d293bd" radius={[6, 6, 0, 0]} />
+                <Tooltip formatter={(value, _name, item) => [`${value} 分鐘 · ${item.payload.flights} 班`, auditText("出發延誤","Departure delay")]} />
+                <Bar dataKey="minutes" name={auditText("出發延誤","Departure delay")} fill="#d293bd" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
-          ) : <p className="empty">尚無已知的出發延誤資料。</p>}
+          ) : <p className="empty">{uiText("尚無已知的出發延誤資料。")}</p>}
         </section>
       </div>
-      <div className="wrapped-export"><small>匯出圖片不包含 AeroDataBox 歷史服務資料，因此數字可能不同。</small><p>這麼倒楣，當然要分享一下。</p><button onClick={save}><Download size={16} aria-hidden="true"/> 匯出年度報告圖片</button><small>保存你這一年浪費生命的證據</small></div>
+      <div className="wrapped-export"><small>{auditText("匯出圖片不包含 AeroDataBox 歷史服務資料，因此數字可能不同。","Exported images exclude AeroDataBox historical service data, so totals may differ.")}</small><p>{auditText("這麼倒楣，當然要分享一下。","Share your annual report.")}</p><button onClick={save}><Download size={16} aria-hidden="true"/> {uiText("匯出年度報告圖片")}</button><small>{auditText("保存你這一年浪費生命的證據","Save a record of your year in flight delays.")}</small></div>
       {message && <p role="status">{message}</p>}
     </section>
   );

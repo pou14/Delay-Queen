@@ -1,3 +1,5 @@
+import {auditText,outcomeLabel,countLabel} from './ui-text';
+import {uiText} from './ui-text';
 import {useState} from 'react';
 import {Cell, Pie, PieChart, ResponsiveContainer} from 'recharts';
 import {outcomeDetails} from './outcomeChartModel';
@@ -10,7 +12,7 @@ export function OutcomeChart({data}: {data: {name: string; value: number}[]}) {
   const select = (name: string) => setSelected(current => current === name ? null : name);
 
   return (
-    <div className="outcome-chart" role="group" aria-label="航班結果分布">
+    <div className="outcome-chart" role="group" aria-label={auditText("航班結果分布","Flight outcome distribution")}>
       <div className="outcome-chart-visual">
         <ResponsiveContainer width="100%" height={230}>
           <PieChart>
@@ -30,7 +32,7 @@ export function OutcomeChart({data}: {data: {name: string; value: number}[]}) {
                   opacity={selected && selected !== item.name ? 0.62 : 1}
                   role="button"
                   tabIndex={item.value > 0 ? 0 : -1}
-                  aria-label={`${item.label}，${item.value} 班，${item.percentage}%`}
+                  aria-label={`${outcomeLabel(item.label)}，${item.value} 班，${item.percentage}%`}
                   aria-pressed={selected === item.name}
                   onClick={() => select(item.name)}
                   onKeyDown={event => {
@@ -46,15 +48,15 @@ export function OutcomeChart({data}: {data: {name: string; value: number}[]}) {
         </ResponsiveContainer>
         <div className="outcome-chart-center" aria-live="polite" aria-atomic="true">
           {active ? (
-            <><strong>{active.label}</strong><span>{active.value} 班 · {active.percentage}%</span></>
+            <><strong>{outcomeLabel(active.label)}</strong><span>{countLabel(active.value,"班","flight")} · {active.percentage}%</span></>
           ) : total ? (
-            <><strong>{total}</strong><span>班航班</span></>
+            <><strong>{total}</strong><span>{auditText("班航班"," flights")}</span></>
           ) : (
-            <><strong>尚無航班</strong><span>目前沒有圖表資料</span></>
+            <><strong>{uiText("尚無航班")}</strong><span>{uiText("目前沒有圖表資料")}</span></>
           )}
         </div>
       </div>
-      <div className="outcome-legend" role="group" aria-label="航班結果圖例">
+      <div className="outcome-legend" role="group" aria-label={auditText("航班結果圖例","Flight outcome legend")}>
         {items.map(item => (
           <button
             type="button"
@@ -64,8 +66,8 @@ export function OutcomeChart({data}: {data: {name: string; value: number}[]}) {
             onClick={() => select(item.name)}
           >
             <i aria-hidden="true" style={{backgroundColor: item.color}} />
-            <span>{item.label}</span>
-            <b>{item.value} 班</b>
+            <span>{outcomeLabel(item.label)}</span>
+            <b>{countLabel(item.value,"班","flight")}</b>
             <small>{item.percentage}%</small>
           </button>
         ))}

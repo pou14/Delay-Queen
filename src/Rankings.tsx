@@ -1,6 +1,9 @@
+import {auditText,displayCity,countLabel} from './ui-text';
+import {displayAirlineLabel as airlineLabel} from './ui-text';
+import {uiText} from './ui-text';
 import {ChevronRight} from 'lucide-react';
 import {duration} from './duration';
-import {airlineKey,airlineLabel} from './airlines';
+import {airlineKey} from './airlines';
 import {useEffect, useState, type ReactNode} from 'react';
 import type {Flight} from './model';
 import {punctuality} from './model';
@@ -36,9 +39,9 @@ function metricValue(item: Rank, metric: RankingMetric) {
 }
 
 function formatMetric(value: number, metric: RankingMetric) {
-  if (metric === 'minutes') return duration(value);
-  if (metric === 'count') return `${value} 次`;
-  if (metric === 'flights') return `${value} 班`;
+  if (metric === 'minutes') return auditText(duration(value),`${Math.floor(Math.round(value)/60)?Math.floor(Math.round(value)/60)+"h ":""}${Math.round(value)%60?Math.round(value)%60+"m":value<60?"0m":""}`.trim());
+  if (metric === 'count') return countLabel(value,"次","delay");
+  if (metric === 'flights') return countLabel(value,"班","flight");
   return `${Math.round(value * 100)}%`;
 }
 
@@ -82,7 +85,7 @@ function RankingModule({
       <div className="ranking-segments" role="group" aria-label={`${title}分類`}>
         {(Object.keys(labels) as RankingMetric[]).map(value => (
           <button key={value} type="button" aria-pressed={metric === value} onClick={() => {setMetric(value); setPage(1)}}>
-            {labels[value]}
+            {auditText(labels[value],({minutes:"Total delay",count:"Delay count",rate:"Delay rate",flights:"Flight count"})[value])}
           </button>
         ))}
       </div>
@@ -99,7 +102,7 @@ function RankingModule({
               >
                 <span className="ranking-copy">
                   <strong>{getLabel?.(item.name) ?? item.name}</strong>
-                  <small>{item.delayed} 次延誤 · {item.known} 班可判定 · {item.completed} 班完成</small>
+                  <small>{countLabel(item.delayed,"次延誤","delay")} · {countLabel(item.known,"班可判定","known outcome")} · {countLabel(item.completed,"班完成","completed flight")}</small>
                   <span className="ranking-bar" aria-hidden="true">
                     <span style={{width: `${max ? value / max * 100 : 0}%`}} />
                   </span>
@@ -109,7 +112,7 @@ function RankingModule({
             );
           })}
         </div>
-      ) : <p className="empty">目前沒有可排行的已完成航班。</p>}
+      ) : <p className="empty">{uiText("目前沒有可排行的已完成航班。")}</p>}
       <PaginationControls slice={slice} onPageChange={setPage} label={`${title}分頁`}/>
     </section>
   );
@@ -128,13 +131,13 @@ export function Rankings({
   const city = (flight: Flight) => localizeCity(airports[flight.origin]?.city);
   const airportLabel = (code: string) => {
     const info = airports[code];
-    return info ? `${code} · ${localizeCity(info.city)}` : code;
+    return info ? `${code} · ${displayCity(info.city,localizeCity)}` : code;
   };
 
   return (
     <>
       <RankingModule
-        title="浪費我生命的元兇"
+        title={auditText("浪費我生命的元兇","Airlines with most delays")}
         flights={flights}
         kind="airline"
         getKey={flight => airlineKey(flight.airline,flight.date)}
@@ -142,14 +145,14 @@ export function Rankings({
         onSelect={onSelect}
       />
       <RankingModule
-        title="惡夢開始的地方"
+        title={auditText("惡夢開始的地方","Departure locations with most delays")}
         flights={flights}
         kind={grouping}
         getKey={grouping === 'city' ? city : flight => flight.origin}
-        getLabel={grouping === 'airport' ? airportLabel : undefined}
-        groupingControl={<div className="ranking-segments ranking-grouping" role="group" aria-label="出發地分組">
-          <button type="button" aria-pressed={grouping === 'city'} onClick={() => setGrouping('city')}>城市</button>
-          <button type="button" aria-pressed={grouping === 'airport'} onClick={() => setGrouping('airport')}>機場</button>
+        getLabel={grouping === 'airport' ? airportLabel : key=>displayCity(Object.values(airports).find(a=>localizeCity(a.city)===key)?.city??key,localizeCity)}
+        groupingControl={<div className="ranking-segments ranking-grouping" role="group" aria-label={auditText("出發地分組","Departure grouping")}>
+          <button type="button" aria-pressed={grouping === 'city'} onClick={() => setGrouping('city')}>{uiText("城市")}</button>
+          <button type="button" aria-pressed={grouping === 'airport'} onClick={() => setGrouping('airport')}>{uiText("機場")}</button>
         </div>}
         onSelect={onSelect}
       />

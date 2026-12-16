@@ -1357,3 +1357,8 @@ button.primary:disabled:active {
     max-height:420px;
   }
 }
+
+.language-selector{display:flex;gap:4px;padding:4px;background:#f5eff5;border-radius:14px}
+.language-selector button{flex:1;min-width:0;border:1px solid transparent;border-radius:11px;background:transparent;color:#897d8d;padding:12px 8px;box-shadow:none}
+.language-selector button[aria-pressed="true"]{background:#e9c2e1;color:#69465e;font-weight:600}
+.language-selector button:focus-visible{outline:2px solid #a46397;outline-offset:2px}

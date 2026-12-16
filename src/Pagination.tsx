@@ -1,3 +1,5 @@
+import {auditText} from './ui-text';
+import {uiText} from './ui-text';
 export const FLIGHTS_PER_PAGE = 5;
 
 export type PageSlice<T> = {
@@ -25,20 +27,20 @@ export function paginateItems<T>(items: T[], requestedPage: number, pageSize = F
   };
 }
 
-export function PaginationControls({slice, onPageChange, label = '航班紀錄分頁'}: {
+export function PaginationControls({slice, onPageChange, label = auditText("航班紀錄分頁","Flight history pagination")}: {
   slice: PageSlice<unknown>;
   onPageChange: (page: number) => void;
   label?: string;
 }) {
   if (slice.total <= FLIGHTS_PER_PAGE) return null;
   return (
-    <div className="pagination" role="navigation" aria-label={label}>
-      <button type="button" aria-label="上一頁" disabled={slice.page <= 1} onClick={() => onPageChange(slice.page - 1)}>‹</button>
+    <div className="pagination" role="navigation" aria-label={uiText(label)}>
+      <button type="button" aria-label={auditText("上一頁","Previous page")} disabled={slice.page <= 1} onClick={() => onPageChange(slice.page - 1)}>‹</button>
       <span aria-live="polite">
-        <strong>第 {slice.page} / {slice.totalPages} 頁</strong>
-        <small>顯示 {slice.start}–{slice.end} 筆，共 {slice.total} 筆</small>
+        <strong>{auditText("第 ","Page ")}{slice.page} / {slice.totalPages} {auditText("頁"," ")}</strong>
+        <small>{auditText("顯示 ","Showing ")}{slice.start}–{slice.end} {auditText("筆，共 "," of ")}{slice.total} {auditText("筆"," records")}</small>
       </span>
-      <button type="button" aria-label="下一頁" disabled={slice.page >= slice.totalPages} onClick={() => onPageChange(slice.page + 1)}>›</button>
+      <button type="button" aria-label={auditText("下一頁","Next page")} disabled={slice.page >= slice.totalPages} onClick={() => onPageChange(slice.page + 1)}>›</button>
     </div>
   );
 }

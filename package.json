@@ -15,10 +15,12 @@
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
+    "i18next": "^27.2.13",
     "lucide-react": "latest",
     "maplibre-gl": "latest",
     "react": "latest",
     "react-dom": "latest",
+    "react-i18next": "^18.0.3",
     "recharts": "latest",
     "typescript": "latest",
     "vite": "latest"

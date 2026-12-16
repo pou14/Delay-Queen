@@ -340,7 +340,8 @@ export function shiftMonth(month: string, offset: number): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-export function formatMonth(month: string): string {
-  return new Intl.DateTimeFormat('zh-TW', {year: 'numeric', month: 'long', timeZone: 'UTC'})
+export function formatMonth(month: string, locale = 'zh-TW'): string {
+  return new Intl.DateTimeFormat(locale, {year: 'numeric', month: 'long', timeZone: 'UTC'})
     .format(new Date(`${month}-01T00:00:00Z`));
 }
+

@@ -1,3 +1,5 @@
+import {auditText} from './ui-text';
+import {uiText} from './ui-text';
 import {airlineKey} from './airlines';
 import {Fragment, useEffect, useState, type ReactNode} from 'react';
 import {ArrowLeft} from 'lucide-react';
@@ -77,44 +79,41 @@ export function StatisticsDrilldown({
   let lastYear = '';
   return (
     <section className="card statistics-drilldown" aria-label={`${selection.label}航班紀錄`}>
-      <button type="button" className="statistics-back" onClick={onBack}><ArrowLeft size={17}/> 返回統計</button>
-      <div className="kicker">統計明細</div>
+      <button type="button" className="statistics-back" onClick={onBack}><ArrowLeft size={17}/> {uiText("返回統計")}</button>
+      <div className="kicker">{uiText("統計明細")}</div>
       <h2>{selection.label}</h2>
       {selection.kind === 'month' && <p className="statistics-period-label">{selection.value}</p>}
-      {selection.kind === 'year' && <p className="statistics-period-label">{selection.value} 年度</p>}
+      {selection.kind === 'year' && <p className="statistics-period-label">{selection.value} {auditText("年度","Year")}</p>}
       <div className="statistics-number-grid drilldown-summary">
-        <div><strong>{periodFlights.length}</strong><span>符合條件航班</span></div>
-        <div><strong>{delayed}</strong><span>延誤航班</span></div>
-        <div><strong>{delayMinutes.toLocaleString()}</strong><span>浪費生命 · 分鐘</span></div>
+        <div><strong>{periodFlights.length}</strong><span>{uiText("符合條件航班")}</span></div>
+        <div><strong>{delayed}</strong><span>{uiText("延誤航班")}</span></div>
+        <div><strong>{delayMinutes.toLocaleString()}</strong><span>{uiText("浪費生命 · 分鐘")}</span></div>
       </div>
       <div className="drilldown-controls">
         {['airline', 'city', 'airport'].includes(selection.kind) && (
-          <label>年度
-            <select aria-label="統計檢視年度" value={year} onChange={event => {setYear(event.target.value); setPage(1)}}>
-              <option value="all">歷年</option>
+          <label>{auditText("年度 ","Year")}<select aria-label={auditText("統計檢視年度","Statistics year")} value={year} onChange={event => {setYear(event.target.value); setPage(1)}}>
+              <option value="all">{uiText("歷年")}</option>
               {years.map(value => <option key={value} value={value}>{value}</option>)}
             </select>
           </label>
         )}
-        <label>航班狀態
-          <select aria-label="統計明細狀態" value={filter} onChange={event => {setFilter(event.target.value as HistoryFilter); setPage(1)}}>
-            <option value="All">全部</option>
-            <option value="Delayed">延誤</option>
-            <option value="On time">準時</option>
-            <option value="Cancelled">取消</option>
-            <option value="scheduled">待出發</option>
-            <option value="Unknown">待確認</option>
+        <label>{auditText("航班狀態 ","Flight status")}<select aria-label={auditText("統計明細狀態","Statistics detail status")} value={filter} onChange={event => {setFilter(event.target.value as HistoryFilter); setPage(1)}}>
+            <option value="All">{uiText("全部")}</option>
+            <option value="Delayed">{uiText("延誤")}</option>
+            <option value="On time">{uiText("準時")}</option>
+            <option value="Cancelled">{uiText("取消")}</option>
+            <option value="scheduled">{uiText("待出發")}</option>
+            <option value="Unknown">{uiText("待確認")}</option>
           </select>
         </label>
-        <label>排序
-          <select aria-label="統計明細排序" value={sort} onChange={event => {setSort(event.target.value as SortMode); setPage(1)}}>
-            <option value="newest">日期：由新到舊</option>
-            <option value="oldest">日期：由舊到新</option>
-            <option value="delay">延誤時間：由長到短</option>
+        <label>{auditText("排序 ","Sort")}<select aria-label={auditText("統計明細排序","Statistics detail sort")} value={sort} onChange={event => {setSort(event.target.value as SortMode); setPage(1)}}>
+            <option value="newest">{uiText("日期：由新到舊")}</option>
+            <option value="oldest">{uiText("日期：由舊到新")}</option>
+            <option value="delay">{uiText("延誤時間：由長到短")}</option>
           </select>
         </label>
       </div>
-      <p className="statistics-record-count">顯示 {slice.start}–{slice.end} 筆，共 {slice.total} 筆紀錄</p>
+      <p className="statistics-record-count">{auditText("顯示 ","Showing ")}{slice.start}–{slice.end} {auditText("筆，共 "," of ")}{slice.total} {auditText("筆紀錄"," records")}</p>
       {slice.items.length ? (
         <div className="statistics-drilldown-list">
           {slice.items.map(flight => {
@@ -129,9 +128,9 @@ export function StatisticsDrilldown({
             );
           })}
         </div>
-      ) : <p className="empty">沒有符合條件的航班紀錄。</p>}
-      {slice.total > FLIGHTS_PER_PAGE && <PaginationControls slice={slice} onPageChange={setPage} label="統計明細分頁"/>}
-      <button type="button" className="statistics-back bottom-back" onClick={onBack}><ArrowLeft size={17}/> 返回統計</button>
+      ) : <p className="empty">{auditText("沒有符合條件的航班紀錄。","No matching flight records.")}</p>}
+      {slice.total > FLIGHTS_PER_PAGE && <PaginationControls slice={slice} onPageChange={setPage} label={auditText("統計明細分頁","Statistics detail pagination")}/>}
+      <button type="button" className="statistics-back bottom-back" onClick={onBack}><ArrowLeft size={17}/> {uiText("返回統計")}</button>
     </section>
   );
 }

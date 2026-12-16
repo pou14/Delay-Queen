@@ -1,4 +1,6 @@
-import {airlineIdentity} from './airlines';
+import {displayAirlineIdentity as airlineIdentity} from './ui-text';
+import {uiText,displayPhrase,displayCity,displayCountry} from './ui-text';
+
 import type {ReactNode} from 'react';
 import type {AirportInfo} from './model';
 import {flightStatus, isPastUnconfirmed, localizeCity, localizeCountry} from './localization';
@@ -30,7 +32,7 @@ type FlightCardRecord = {
 };
 
 export function AeroDataBoxAttribution() {
-  return <small className="provider-attribution">航班資料來源：<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a></small>;
+  return <small className="provider-attribution">{uiText("航班資料來源：")}<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a></small>;
 }
 
 export function FlightCard({
@@ -50,7 +52,7 @@ export function FlightCard({
   const status = flightStatus(flight), pastUnconfirmed=isPastUnconfirmed(flight);
   const snapshot=flight.tracking?.snapshot;
   const hint=snapshot&&!flight.field_overrides?.operational?completionHint(snapshot,flight.operational):null;
-  const caption = hint?'資料來源尚未確認最終狀態，可手動確認。':pastUnconfirmed?'資料來源尚未確認最終航班狀態':delayReaction(flight);
+  const caption = hint?uiText(uiText("資料來源尚未確認最終狀態，可手動確認。")):pastUnconfirmed?uiText(uiText("資料來源尚未確認最終航班狀態")):delayReaction(flight);
   const early=flight.operational==='landed'&&(!!flight.early_arrival_minutes||!!(snapshot?.actual_arrival&&snapshot.scheduled_arrival&&Date.parse(snapshot.actual_arrival)<Date.parse(snapshot.scheduled_arrival)));
   const minutes=flight.departure_delay;
   const departureKnown=minutes!==null&&['landed','departed','in_flight'].includes(flight.operational??'');
@@ -73,23 +75,23 @@ export function FlightCard({
   return (
     <article className={`ticket flight-tone-${cardTone}`}>
       <div className="flight-card-main">
-        <div className="kicker">{flight.date} · <strong>{flight.number}</strong>{flight.development_seed&&<span className="fictional-flight-label">虛構開發資料</span>}</div>
+        <div className="kicker">{flight.date} · <strong>{flight.number}</strong>{flight.development_seed&&<span className="fictional-flight-label">{uiText("虛構開發資料")}</span>}</div>
         <div className="route">
-          {!flight.origin&&!flight.destination?'航線待確認':<>{flight.origin || '出發地待確認'} <span aria-hidden="true">✈</span> {flight.destination || '目的地待確認'}</>}
+          {!flight.origin&&!flight.destination?uiText(uiText("航線待確認")):<>{flight.origin || uiText(uiText("出發地待確認"))} <span aria-hidden="true">✈</span> {flight.destination || uiText(uiText("目的地待確認"))}</>}
         </div>
         <p className="flight-cities">
-          {localizeCity(airports[flight.origin]?.city) || flight.origin || '尚無資料'}
+          {displayCity(airports[flight.origin]?.city,localizeCity) || flight.origin || uiText(uiText("尚無資料"))}
           {' → '}
-          {localizeCity(airports[flight.destination]?.city) || flight.destination || '尚無資料'}
+          {displayCity(airports[flight.destination]?.city,localizeCity) || flight.destination || uiText(uiText("尚無資料"))}
         </p>
         <p className="flight-airline">
-          {airlineIdentity(flight.airline,flight.date) || '航空公司待確認'}
+          {airlineIdentity(flight.airline,flight.date) || uiText(uiText("航空公司待確認"))}
           {(airports[flight.origin]?.country || airports[flight.destination]?.country) && (
             <small>
               {' · '}
               {[...new Set([
-                localizeCountry(airports[flight.origin]?.country),
-                localizeCountry(airports[flight.destination]?.country),
+                displayCountry(airports[flight.origin]?.country,localizeCountry),
+                displayCountry(airports[flight.destination]?.country,localizeCountry),
               ].filter(Boolean))].join(' · ')}
             </small>
           )}
@@ -97,9 +99,9 @@ export function FlightCard({
         {flight.provenance === 'aerodatabox' && <AeroDataBoxAttribution />}
       </div>
       <div className="flight-card-status">
-        <span className={`badge operational-${(hint||pastUnconfirmed)?'unknown':flight.operational==='landed'?'arrived':flight.operational||'unknown'}`}>{flight.completion_estimated?'已抵達':hint??(flight.operational==='landed'&&flight.arrival_confirmed?'已抵達':operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date))}</span>
-        {delayLabel && <span className={`badge ${delayClass}`}>{delayLabel}</span>}
-        {caption && <p className="flight-reaction-caption">{caption}</p>}
+        <span className={`badge operational-${(hint||pastUnconfirmed)?'unknown':flight.operational==='landed'?'arrived':flight.operational||'unknown'}`}>{displayPhrase(flight.completion_estimated?uiText(uiText("已抵達")):hint??(flight.operational==='landed'&&flight.arrival_confirmed?uiText(uiText("已抵達")):operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date)))}</span>
+        {delayLabel && <span className={`badge ${delayClass}`}>{displayPhrase(delayLabel)}</span>}
+        {caption && <p className="flight-reaction-caption">{uiText(caption)}</p>}
         
         <Reaction kind={reaction} />
       </div>
