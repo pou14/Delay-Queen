@@ -156,7 +156,7 @@ header.site-header{display:block;position:relative;padding:0;background:#fffafc;
 .account-menu-panel button{display:flex;align-items:center;gap:8px;text-align:left;padding:9px 10px}
 .account-menu-panel .account-logout{border-top:1px solid #f0e5ed;border-radius:0 0 10px 10px;margin-top:3px;padding-top:11px}
 .account-menu-panel p{margin:4px 7px;font-size:12px}
-nav[aria-label="主要導覽"]{max-width:1180px;margin:0 auto}
+
 .privacy-review-notice{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;padding:10px 14px;border:1px solid #eddfeb;border-radius:15px;background:#fff6fb;color:#705b74;font-size:13px}
 .privacy-review-notice button{flex:none;padding:7px 11px;font-size:12px}
 .login-logo{display:block;width:min(150px,45vw);height:auto;max-height:130px;object-fit:contain;margin:0 auto 12px}

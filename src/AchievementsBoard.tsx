@@ -285,7 +285,7 @@ export function AchievementsBoard({
               type="button"
               key={uiText(tier.name)}
               aria-pressed={rarity === index+1}
-              aria-label={`${uiText(tier.name)}成就 ${exactRarityCounts[index]} 個`}
+              aria-label={auditText(`${tier.name}成就 ${exactRarityCounts[index]} 個`, `${exactRarityCounts[index]} ${uiText(tier.name)} achievements`)}
               className="ac-rarity-counter"
               style={{
                 '--ac-color':tier.color,
@@ -380,7 +380,7 @@ export function AchievementsBoard({
               ) ? 'ac-fresh' : '',
             ].join(' ')}
             style={tierStyle(item)}
-            aria-label={`${uiText(item.definition.name)} 等級 ${item.level}，查看詳情`}
+            aria-label={auditText(`${item.definition.name} 等級 ${item.level}，查看詳情`, `${uiText(item.definition.name)}, level ${item.level}, view details`)}
             onClick={() => setSelected(item.definition.id)}
           >
             <span className="ac-card-top">

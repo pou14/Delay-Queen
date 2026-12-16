@@ -474,7 +474,17 @@ const finalLabels:Record<string,string> = {
   "尚未確認或暫不可用": "Unconfirmed or unavailable",
   "重新驗證中…": "Revalidating…",
   "重新驗證 AeroDataBox 額度": "Revalidate AeroDataBox quota",
-  "核准已驗證的額度資料": "Approve verified quota data"
+  "核准已驗證的額度資料": "Approve verified quota data",
+  "累積抵達延誤": "Total arrival delay",
+  "出發延誤中位數": "Median departure delay",
+  "最慘的一次": "Longest delay",
+  "白跑一趟": "Cancelled flights",
+  "航班統計": "Flight statistics",
+  "最近航班": "Recent flights",
+  "好友排行榜": "Friends leaderboard",
+  "旅程摘要": "Travel summary",
+  "輕微延誤": "Minor delay",
+  "目前進度：": "Current progress: ",
 };
 export function uiLocale():string{return i18n.language==='en'?'en-US':'zh-TW';}
 export function displayServiceMessage(message:string):string{return i18n.language==='en'?String(uiText(message)):localizeServiceMessage(message);}
