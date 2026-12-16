@@ -233,7 +233,7 @@ export function Admin({airports={}}:{airports?:Record<string,AirportInfo>}) {
             </p>
           ))}
           
-          {revokedMembers.length > 0 && <details><summary>{auditText("已撤銷成員（","Revoked members (")}{revokedMembers.length}）</summary>{revokedMembers.map(member => <p className="admin-list-row" key={member.id}><span className="admin-member-info"><strong>{member.name}</strong><small>{member.email}</small><span>{uiText("已撤銷")}</span></span><button type="button" onClick={() => {if(confirm(`確定永久移除 ${member.name}？此成員的個人航班與設定也會刪除，無法復原。`))void run(async()=>{await request('members/'+member.id+'/permanent',{method:'DELETE',body:JSON.stringify({confirm:'DELETE'})});load()})}}>{uiText("永久移除")}</button></p>)}</details>}
+          {revokedMembers.length > 0 && <details><summary>{auditText("已撤銷成員（","Revoked members (")}{revokedMembers.length}）</summary>{revokedMembers.map(member => <p className="admin-list-row" key={member.id}><span className="admin-member-info"><strong>{member.name}</strong><small>{member.email}</small><span>{uiText("已撤銷")}</span></span><button type="button" onClick={() => {if(confirm(auditText(`確定永久移除 ${member.name}？此成員的個人航班與設定也會刪除，無法復原。`,`Permanently remove ${member.name}? Their personal flights and settings will also be deleted. This cannot be undone.`)))void run(async()=>{await request('members/'+member.id+'/permanent',{method:'DELETE',body:JSON.stringify({confirm:'DELETE'})});load()})}}>{uiText("永久移除")}</button></p>)}</details>}
           </div>
         </section>
       </div>

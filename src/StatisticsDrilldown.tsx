@@ -78,7 +78,7 @@ export function StatisticsDrilldown({
 
   let lastYear = '';
   return (
-    <section className="card statistics-drilldown" aria-label={`${selection.label}航班紀錄`}>
+    <section className="card statistics-drilldown" aria-label={auditText(`${selection.label}航班紀錄`,`${selection.label} flight history`)}>
       <button type="button" className="statistics-back" onClick={onBack}><ArrowLeft size={17}/> {uiText("返回統計")}</button>
       <div className="kicker">{uiText("統計明細")}</div>
       <h2>{selection.label}</h2>

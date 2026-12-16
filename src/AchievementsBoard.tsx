@@ -1,3 +1,4 @@
+import {auditText} from './ui-text';
 import {uiText} from './ui-text';
 import type {AchievementState} from './useAchievements';
 import {
@@ -44,7 +45,7 @@ function ProgressBar({item}: {item: AchievementProgress}) {
   return (
     <progress
       className="ac-progress"
-      aria-label={`${uiText(item.definition.name)} 進度`}
+      aria-label={auditText(`${uiText(item.definition.name)} 進度`,`${uiText(item.definition.name)} progress`)}
       value={item.fraction}
       max={1}
     />
@@ -138,7 +139,7 @@ function AchievementDetail({
                     {' '}{uiText(item.definition.unit)}
                   </small>
                 </div>
-                <span aria-label={unlocked?'已解鎖':'未解鎖'}>
+                <span aria-label={unlocked?auditText("已解鎖","Unlocked"):auditText("未解鎖","Locked")}>
                   {unlocked?'✓':'🔒'}
                 </span>
               </div>

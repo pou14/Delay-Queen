@@ -92,12 +92,12 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
     context.fillText(auditText("抵累Queen","Delay Queen"), 92, 112);
     context.fillStyle = '#44344d';
     context.font = '700 62px system-ui, sans-serif';
-    context.fillText(`${year} 年度倒楣報告`, 92, 194);
+    context.fillText(auditText(`${year} 年度倒楣報告`,`${year} Annual flight report`), 92, 194);
 
     const metrics = [
-      [auditText("已完成航班","Completed flights"), `${report.completed} 班`],
-      [auditText("延誤航班","Delayed flights"), `${report.delayed} 班`],
-      [auditText("已確認出發延誤","Confirmed departure delay"), report.knownDeparture ? `${report.totalDelay.toLocaleString()} 分鐘` : auditText("尚無資料","No data")],
+      [auditText("已完成航班","Completed flights"), countLabel(report.completed,"班","flight")],
+      [auditText("延誤航班","Delayed flights"), countLabel(report.delayed,"班","flight")],
+      [auditText("已確認出發延誤","Confirmed departure delay"), report.knownDeparture ? auditText(`${report.totalDelay.toLocaleString()} 分鐘`,`${report.totalDelay.toLocaleString("en-US")} min`) : auditText("尚無資料","No data")],
     ];
     metrics.forEach(([label, value], index) => {
       const x = 92 + index * 300;
@@ -117,7 +117,7 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
     context.font = '700 27px system-ui, sans-serif';
     context.fillText(auditText("延誤最多的航空公司","Airline with most delays"), 92, 452);
     context.font = '600 25px system-ui, sans-serif';
-    context.fillText(report.topAirline ? `${report.topAirline.name} · ${report.topAirline.delayed} 班` : auditText("尚無延誤資料","No delay data"), 92, 492);
+    context.fillText(report.topAirline ? `${report.topAirline.name} · ${countLabel(report.topAirline.delayed,"班","flight")}` : auditText("尚無延誤資料","No delay data"), 92, 492);
 
     context.fillText(auditText("航班結果","Flight outcomes"), 92, 554);
     const centerX = 270;
@@ -156,7 +156,7 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
       context.fillStyle = '#65576a';
       context.font = '19px system-ui, sans-serif';
       const percentage = outcomeTotal ? Math.round(item.value / outcomeTotal * 100) : 0;
-      context.fillText(`${item.name} · ${item.value} 班 · ${percentage}%`, 450, y);
+      context.fillText(`${outcomeLabel(item.name)} · ${countLabel(item.value,"班","flight")} · ${percentage}%`, 450, y);
     });
 
     context.fillStyle = '#44344d';
@@ -173,7 +173,7 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
       context.fillRect(x, barTop + barHeight - height, barWidth, height);
       context.fillStyle = '#65576a';
       context.font = '16px system-ui, sans-serif';
-      context.fillText(`${Number(item.month)}月`, x - 5, barTop + barHeight + 28);
+      context.fillText(auditText(`${Number(item.month)}月`,new Intl.DateTimeFormat("en-US",{month:"short",timeZone:"UTC"}).format(new Date(Date.UTC(2000,Number(item.month)-1,1)))), x - 5, barTop + barHeight + 28);
       context.font = '13px system-ui, sans-serif';
       context.fillText(String(item.minutes), x - 2, barTop + barHeight - height - 8);
     });
@@ -185,7 +185,7 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
 
     try {
       const link = document.createElement('a');
-      link.download = `抵累Queen-Delay-Wrapped-${year}.png`;
+      link.download = auditText(`抵累Queen-Delay-Wrapped-${year}.png`,`Delay-Queen-Wrapped-${year}.png`);
       link.href = canvas.toDataURL('image/png');
       link.click();
       setMessage(auditText("年度報告圖片已匯出。","Annual report image exported."));
@@ -291,9 +291,9 @@ export function Wrapped({flights,exportFlights=flights}: {flights: Flight[];expo
             <ResponsiveContainer width="100%" height={270}>
               <BarChart data={report.monthlyDelay}>
                 <CartesianGrid stroke="#eadce9" vertical={false} />
-                <XAxis dataKey="month" tickFormatter={value => `${Number(value)}月`} />
+                <XAxis dataKey="month" tickFormatter={value => auditText(`${Number(value)}月`,new Intl.DateTimeFormat("en-US",{month:"short",timeZone:"UTC"}).format(new Date(Date.UTC(2000,Number(value)-1,1))))} />
                 <YAxis allowDecimals={false} />
-                <Tooltip formatter={(value, _name, item) => [`${value} 分鐘 · ${item.payload.flights} 班`, auditText("出發延誤","Departure delay")]} />
+                <Tooltip formatter={(value, _name, item) => [auditText(`${value} 分鐘 · ${item.payload.flights} 班`,`${value} min · ${countLabel(item.payload.flights,"班","flight")}`), auditText("出發延誤","Departure delay")]} />
                 <Bar dataKey="minutes" name={auditText("出發延誤","Departure delay")} fill="#d293bd" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>

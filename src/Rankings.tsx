@@ -82,7 +82,7 @@ function RankingModule({
     <section className={`card statistics-module ranking-module statistics-ranking-${kind}`}>
       <h2>{title}</h2>
       {groupingControl}
-      <div className="ranking-segments" role="group" aria-label={`${title}分類`}>
+      <div className="ranking-segments" role="group" aria-label={auditText(`${title}分類`,`${title} categories`)}>
         {(Object.keys(labels) as RankingMetric[]).map(value => (
           <button key={value} type="button" aria-pressed={metric === value} onClick={() => {setMetric(value); setPage(1)}}>
             {auditText(labels[value],({minutes:"Total delay",count:"Delay count",rate:"Delay rate",flights:"Flight count"})[value])}
@@ -113,7 +113,7 @@ function RankingModule({
           })}
         </div>
       ) : <p className="empty">{uiText("目前沒有可排行的已完成航班。")}</p>}
-      <PaginationControls slice={slice} onPageChange={setPage} label={`${title}分頁`}/>
+      <PaginationControls slice={slice} onPageChange={setPage} label={auditText(`${title}分頁`,`${title} pages`)}/>
     </section>
   );
 }
