@@ -22,4 +22,13 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')('global provider budgets on isolat
   expect(await reserveRequest(db,'long-rate',at+10*61000+2000,800,400,window,0,0,'search')).toBe(false);expect(await manualRetryAfter(db,'long-rate',at+10*61000+2000)).toBeGreaterThan(0);
  });
 
+
+ it('reconciles overlapping historical usage and protects the last two units',async()=>{
+  const at=now+100*86400000, window={start:at-86400000,end:at+86400000};
+  await db.batch(Array.from({length:88},(_,i)=>db.prepare('INSERT INTO aerodatabox_reservations VALUES (?,?,?,?,?)').bind('reconcile-'+i,'seed-'+i,'old',2,at-600000)));
+  await db.prepare('INSERT INTO provider_quota_headers VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind('reconcile',at,window.end,1600,1510,86400,400,220,86400,500000,499910,86400,1,'{}').run();
+  expect(await reserveHistorical(db,'reconcile-user',at+1000,91,182,window,2,4,true)).toBe(true);
+  expect(await reserveHistorical(db,'reconcile-user2',at+3000,91,182,window,2,4,true)).toBe(false);
+  expect(await reserveHistorical(db,'reconcile-user3',at+5000,190,380,window,2,4,true)).toBe(true);
+ });
 });
