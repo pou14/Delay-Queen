@@ -8,7 +8,7 @@ npm run build
 ./scripts/uat.sh
 ```
 
-Open localhost:8792/admin, /member, /viewer or /pending in separate browser profiles. The helper uses fake credentials and disabled live providers; do not use real Google sign-in. Ctrl-C removes the disposable environment. Record Pass/Fail/Not tested and device for each case.
+Open localhost:8792/admin, /member, /viewer or /pending in separate browser profiles. The helper uses fake credentials and disabled live providers; do not use real Google sign-in. Use Ctrl-C to stop the helper; verify its Worker and Python processes and listening ports have actually exited before removing disposable directories. Record Pass/Fail/Not tested and device for each case.
 
 | Case | Expected behavior |
 |---|---|
@@ -19,7 +19,11 @@ Open localhost:8792/admin, /member, /viewer or /pending in separate browser prof
 | Personal history, map, passport, Wrapped | Correct owner data and mobile layout |
 | Achievement collection | 26 cards, five tiers, progress and filters; earned levels persist |
 | Historical achievement baseline | Saved AeroDataBox history counts; baseline does not flood notifications |
-| Friends privacy | Recent six achievements for leaderboard participants; history separately gated; notes/upcoming excluded |
+| Friends privacy | Recent six achievements for leaderboard participants; notes/upcoming excluded; verify complete leaderboard on Home and Statistics |
+| Language and preferences | Switch both languages; verify persistence, dashboard and map preferences |
+| Wrapped export | Compare selected-year totals including retained historical data; verify 2160 × 2700 PNG, share/download and cancellation |
+| Reliability | Rapid duplicate saves, stale lookup after date/mode change, retryable login/airport failures, achievement refresh and atomic identity changes |
+| AeroDataBox accounting | Overlapping observations, external offsets, recent reservations, expiry and atomic ceiling enforcement using mocks |
 | Quota banners | 75/90/95/exhausted, correct tab, hidden in manual mode; no extra external calls |
 | Admin provider controls | Confirmation, disable/re-enable, status updates; non-admin denied; no bypass of quota gates |
 | Admin monitoring history | Empty state, expandable timeline, outcomes, failures and next retry; non-admin denied |
