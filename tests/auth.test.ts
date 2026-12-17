@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {verifyIdToken} from '../worker/auth';
+import {verifyIdToken,googleFetch} from '../worker/auth';
 const b64=(x:Uint8Array)=>Buffer.from(x).toString('base64url');
 const part=(x:unknown)=>b64(new TextEncoder().encode(JSON.stringify(x)));
 describe('Google identity verification',()=>{
@@ -13,3 +13,5 @@ describe('Google identity verification',()=>{
   await expect(verifyIdToken(await issue(),env,'wrong')).rejects.toThrow();await expect(verifyIdToken(await issue({exp:1}),env,'once')).rejects.toThrow();await expect(verifyIdToken(await issue({aud:'other'}),env,'once')).rejects.toThrow();await expect(verifyIdToken(await issue({email_verified:false}),env,'once')).rejects.toThrow();
  });
 });
+
+it('bounds Google requests and reports upstream failures',async()=>{try{const mock=vi.fn(async(_url:string,init:RequestInit)=>{expect(init.signal).toBeInstanceOf(AbortSignal);return new Response('',{status:503})});vi.stubGlobal('fetch',mock);await expect(googleFetch('https://example.test')).rejects.toThrow('temporarily unavailable');expect(mock).toHaveBeenCalledTimes(1)}finally{vi.unstubAllGlobals()}});

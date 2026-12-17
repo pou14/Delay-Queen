@@ -15,12 +15,14 @@ type Celebration = {
 export function useAchievements({
   currentProgress,
   persistentProgress,
+  revision=0,
   userId,
   demo,
   enabled,
 }:{
   currentProgress:AchievementProgress[];
   persistentProgress:AchievementProgress[];
+  revision?:number;
   userId:string;
   demo:boolean;
   enabled:boolean;
@@ -154,7 +156,7 @@ export function useAchievements({
       });
 
     return () => controller.abort();
-  },[userId,demo,enabled,progressKey,retry]);
+  },[userId,demo,enabled,progressKey,retry,revision]);
 
   const activeCelebrations =
     enabled && !demo && celebrationOwner === userId
