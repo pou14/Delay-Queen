@@ -1,6 +1,6 @@
 # Current audit — 2026-12-16
 
-This is a source and reported local-test review, not an independent security audit. The earlier audit is preserved in [historical audit](docs/archive/AUDIT-2026-12-13.md); its pre-launch findings, six-day retention assumptions and test counts are historical, not current operating instructions.
+This is a source and reported local-test review, not an independent security audit. The earlier audit is preserved in Git history; its pre-launch findings, six-day retention assumptions and test counts are historical, not current operating instructions.
 
 ## Current safeguards
 
