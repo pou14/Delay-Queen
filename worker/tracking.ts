@@ -135,17 +135,21 @@ export async function lookup(env:Env,u:Pick<User,'id'|'role'|'email'>,number:str
 // Bound follow-up to 48 hours after scheduled departure and 12 hours after expected arrival.
 export function monitoringDeadline(scheduled:string|null,arrival:string|null){const start=scheduled?Date.parse(scheduled):NaN,end=arrival?Date.parse(arrival):NaN;return Number.isFinite(start)?Math.min(start+48*hour,Number.isFinite(end)?end+12*hour:Infinity):null}
 export function finalized(operational:string,_actualArrival?:string|null){return ['landed','cancelled','diverted'].includes(operational)}
+// Use the original departure, not a moving delay estimate, to open monitoring.
+export function monitoringStart(date:string,scheduled?:string|null){const start=scheduled?Date.parse(scheduled):NaN;return (Number.isFinite(start)?start:Date.parse(date+'T00:00:00Z'))-3*day}
 export function nextCheck(now:number,scheduled:string|null,arrival:string|null,operational:string,failures=0,actualArrival?:string|null,estimatedDeparture?:string|null){
  if(finalized(operational,actualArrival))return null;
  const deadline=monitoringDeadline(scheduled,arrival);if(deadline!==null&&now>=deadline)return null;
  const endTime=arrival?Date.parse(arrival):NaN,graceEnd=Number.isFinite(endTime)?endTime+arrivalGrace:Infinity;
  if(now>=graceEnd)return null;
+ const originalStart=scheduled?Date.parse(scheduled):NaN;
+ if(Number.isFinite(originalStart)&&now<originalStart-3*day)return originalStart-3*day;
  if(failures){const retry=Math.min(graceEnd,now+Math.min(6*hour,15*minute*2**Math.min(failures-1,5)));return deadline!==null&&retry>=deadline?null:retry}
  const original=scheduled?Date.parse(scheduled):NaN,estimate=estimatedDeparture?Date.parse(estimatedDeparture):NaN,start=Number.isFinite(estimate)?estimate:original,end=arrival?Date.parse(arrival):NaN;
  let next:number;
  if(operational==='in_flight'||operational==='departed')next=Math.min(now+3*hour,Number.isFinite(end)&&end+30*minute>now+minute?end+30*minute:Infinity);
  else if(!Number.isFinite(start))next=now+6*hour;
- else {const points=[start-24*hour,start-3*hour,start-hour,start+15*minute].filter(point=>point>now+minute);next=points.length?points[0]:now+3*hour}
+ else {const points=[start-24*hour,start-3*hour,start-hour,start+15*minute].filter(point=>point>now+minute);next=points.length?points[0]:now+30*minute;if(Number.isFinite(original)&&now>=original&&operational!=='landed')next=Math.min(next,now+30*minute)}
  next=Math.min(next,graceEnd);
  return deadline!==null&&next>=deadline?null:next;
 }
@@ -157,6 +161,8 @@ export async function checkFlight(env:Env,job:Job,now=Date.now(),manual=false,ac
   if(job.provider!==(env.FLIGHT_PROVIDER==='flightaware'?'flightaware':'mock'))throw Error('Provider configuration changed.');
   if(job.provider==='flightaware'&&now-Date.parse(job.date+'T12:00:00Z')>8*day){await env.DB.prepare("UPDATE tracking_jobs SET monitoring_state='unavailable',next_check_at=NULL,claim=NULL,claim_until=NULL WHERE flight_id=? AND claim=?").bind(job.flight_id,token).run();await recordMonitoringEvent(env.DB,job.flight_id,now,manual,'window_ended');return {message:'This flight is outside the monitoring window. Use historical search or manual entry.'}}
   const stored=await env.DB.prepare('SELECT snapshot FROM tracking_jobs WHERE flight_id=? AND claim=?').bind(job.flight_id,token).first<{snapshot:string|null}>();let previous:FlightMatch|null=null;try{previous=stored?.snapshot?JSON.parse(stored.snapshot) as FlightMatch:null}catch{/* Invalid snapshots cannot establish a deadline. */}
+  const opens=monitoringStart(job.date,previous?.scheduled_departure);
+  if(!manual&&now<opens){await env.DB.prepare("UPDATE tracking_jobs SET monitoring_state='awaiting',next_check_at=?,claim=NULL,claim_until=NULL WHERE flight_id=? AND claim=?").bind(opens,job.flight_id,token).run();return {message:'Monitoring has not started yet.'}}
   const deadline=previous?monitoringDeadline(previous.scheduled_departure??null,monitoringArrival(previous)):null;if(!manual&&deadline!==null&&now>=deadline){await env.DB.prepare("UPDATE tracking_jobs SET monitoring_state='unavailable',next_check_at=NULL,claim=NULL,claim_until=NULL WHERE flight_id=? AND claim=?").bind(job.flight_id,token).run();await recordMonitoringEvent(env.DB,job.flight_id,now,manual,'window_ended');return {message:'Monitoring window ended; manual entry remains available.'}}
   const result=await lookup(env,actor??{id:job.owner_id,role:job.role,email:job.email},job.number,job.date,now,false,manual?'refresh':'monitoring');
   const matches=job.instance_id?result.matches.filter(x=>x.instance_id===job.instance_id):result.matches;
@@ -204,6 +210,9 @@ export async function runScheduled(env:Env,now=Date.now()){
     }}catch{/* No valid estimate to retain. */}}
  }
  await env.DB.prepare(`UPDATE tracking_jobs SET next_check_at=NULL,monitoring_state='complete' WHERE provider='flightaware' AND next_check_at IS NOT NULL AND (claim_until IS NULL OR claim_until<?) AND ${terminal}`).bind(now).run();
+ // Normalize existing jobs before reconciliation or flight requests. Never revive stopped jobs.
+ const windowStart="COALESCE(CASE WHEN json_valid(j.snapshot) THEN unixepoch(json_extract(j.snapshot,'$.scheduled_departure'))*1000 END,unixepoch(f.date)*1000)-259200000";
+ await env.DB.prepare(`UPDATE tracking_jobs AS j SET next_check_at=(SELECT ${windowStart} FROM flights f WHERE f.id=j.flight_id AND f.owner_id=j.owner_id),monitoring_state='awaiting' WHERE j.provider='flightaware' AND j.next_check_at IS NOT NULL AND (j.claim_until IS NULL OR j.claim_until<?) AND EXISTS (SELECT 1 FROM flights f WHERE f.id=j.flight_id AND f.owner_id=j.owner_id AND (${windowStart})>? AND (j.next_check_at<(${windowStart}) OR (j.monitoring_state='awaiting' AND j.instance_id IS NULL AND j.last_checked_at IS NULL AND j.next_check_at<>(${windowStart}))))`).bind(now,now).run();
  await purgeExpired(env.DB,now);
  if(env.AUTOMATIC_MONITORING_ENABLED==='true'&&env.FLIGHT_PROVIDER==='flightaware'&&env.FLIGHTAWARE_SCHEDULED_RECONCILIATION_ENABLED==='true'&&env.FLIGHTAWARE_RECONCILIATION_ENABLED==='true'&&env.FLIGHTAWARE_ENABLED==='true'){
   const pending=await env.DB.prepare("SELECT 1 AS due FROM tracking_jobs j JOIN flights f ON f.id=j.flight_id JOIN users u ON u.id=j.owner_id WHERE j.provider='flightaware' AND j.next_check_at<=? AND f.owner_id=j.owner_id AND u.revoked=0 AND u.role IN ('admin','owner') LIMIT 1").bind(now).first();
