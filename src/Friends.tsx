@@ -7,6 +7,20 @@ import {showWinnerJoke} from './leaderboard-copy';
 import {achievementTiers} from './achievement-levels';
 import type {AirportInfo} from './model';
 
+const imageAvatar=(value:string)=>value.startsWith('data:image/png;base64,');
+function Avatar({value}:{value:string}){return imageAvatar(value)?<img src={value} alt="" width={32} height={32} style={{objectFit:'contain',borderRadius:8}}/>:<>{value||'✈️'}</>}
+async function prepareAvatar(file:File){
+ if(!['image/png','image/jpeg','image/webp','image/gif','image/heic','image/heif'].includes(file.type)||file.size>10*1024*1024)throw Error('Invalid image');
+ const url=URL.createObjectURL(file);
+ try{
+  const image=new Image();image.src=url;await image.decode();
+  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
+  const ctx=canvas.getContext('2d');if(!ctx||!image.naturalWidth||!image.naturalHeight)throw Error('Invalid image');
+  const scale=Math.min(128/image.naturalWidth,128/image.naturalHeight),w=image.naturalWidth*scale,h=image.naturalHeight*scale;
+  ctx.drawImage(image,(128-w)/2,(128-h)/2,w,h);
+  const data=canvas.toDataURL('image/png');if(data.length>87398)throw Error('Image too large');return data;
+ }finally{URL.revokeObjectURL(url)}
+}
 type Result={id:string;name:string;avatar:string;rank:number;value:number|null;waiting:number;delayed:number;completed:number;onTime:number;rate:number|null;average:number|null;longest:number|null;cancelled:number;awards:{id:string;icon:string;name:string;level:number}[]};
 
 export function Friends({compact=false,revision}: {compact?:boolean;airports?:Record<string,AirportInfo>;revision?:unknown}){
@@ -35,7 +49,7 @@ export function Friends({compact=false,revision}: {compact?:boolean;airports?:Re
   <label className="friend-year-filter">{uiText("其他年度")}<select aria-label={auditText("排行榜年度","Leaderboard year")} value={/^\d{4}$/.test(period)?period:''} onChange={e=>changePeriod(e.target.value||'all')}><option value="">{uiText("選擇年度")}</option>{Array.from({length:Math.max(0,now.getFullYear()-1899)},(_,i)=>now.getFullYear()-i).map(y=><option key={y} value={y}>{y}</option>)}</select></label>
   {error&&<p role="alert">{error}</p>}{!rows?(!error&&<p role="status">{uiText("正在載入好友排行榜…")}</p>):!rows.length?<p className="empty">{uiText("目前沒有可顯示的好友排行榜資料。")}</p>:<div className="leaderboard-list">{rows.slice(0,compact?3:undefined).map(row=>{const open=selected===row.id;return <Fragment key={row.id}>
    <button className={`leaderboard-rank${row.rank===1&&(row.value??0)>0?' is-first':''}${open?' is-selected':''}`} aria-expanded={open} aria-label={`${row.name}，已知出發延誤累計 ${row.waiting} 分鐘（未知未計），${row.delayed} 次延誤，${row.completed} 班已完成，開啟飛行統計`} onClick={()=>setSelected(open?null:row.id)}>
-    <span className="rank-medal">{(row.value===null||row.rank===0||(category==='waiting'&&row.value===0))?'—':['🥇','🥈','🥉'][row.rank-1]||`#${row.rank}`}</span><span className="rank-avatar" aria-hidden="true">{row.avatar||'✈️'}</span><span className="rank-body"><span className="rank-heading"><strong>{row.name}</strong><b>{row.value===null?'—':category==='waiting'?auditText(`${row.value.toLocaleString()} 分鐘`,`${row.value.toLocaleString("en-US")} min`):`${row.value}%`}</b></span><span className="rank-bar"><span style={{width:`${category==='rate'?(row.value??0):max?(row.value??0)/max*100:0}%`}}/></span><small>{row.delayed} {auditText("次延誤 · "," delays · ")}{row.completed} {auditText("班已完成"," completed flights")}</small></span>
+    <span className="rank-medal">{(row.value===null||row.rank===0||(category==='waiting'&&row.value===0))?'—':['🥇','🥈','🥉'][row.rank-1]||`#${row.rank}`}</span><span className="rank-avatar" aria-hidden="true"><Avatar value={row.avatar}/></span><span className="rank-body"><span className="rank-heading"><strong>{row.name}</strong><b>{row.value===null?'—':category==='waiting'?auditText(`${row.value.toLocaleString()} 分鐘`,`${row.value.toLocaleString("en-US")} min`):`${row.value}%`}</b></span><span className="rank-bar"><span style={{width:`${category==='rate'?(row.value??0):max?(row.value??0)/max*100:0}%`}}/></span><small>{row.delayed} {auditText("次延誤 · "," delays · ")}{row.completed} {auditText("班已完成"," completed flights")}</small></span>
    </button>
    {open&&<div className="friend-history friend-summary" role="region" aria-label={`${row.name} 飛行統計`}><h3>{row.name} {auditText("的飛行統計"," flight statistics")}</h3><small>{periodLabel}</small>
     <div className="metrics friend-metrics">{[['✈','已完成',row.completed],['☁','延誤',row.delayed],['◷','累積浪費生命',row.rate===null?'—':row.waiting],['✧','準時',row.onTime]].map(([icon,label,n])=><div className="metric card" key={uiText(label)}><span>{icon}</span><strong>{typeof n==='number'?n.toLocaleString():n}</strong><small>{uiText(label)}</small></div>)}</div>
@@ -92,6 +106,8 @@ export function ProfileSettings({onSaved}: {onSaved?: () => void}) {
   const {t,i18n} = useTranslation();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [message, setMessage] = useState('');
+  const [avatarBusy,setAvatarBusy]=useState(false),[avatarError,setAvatarError]=useState(false);
+  async function chooseAvatar(file:File){setAvatarBusy(true);setAvatarError(false);try{const avatar=await prepareAvatar(file);setProfile(old=>old?{...old,avatar}:old)}catch{setAvatarError(true)}finally{setAvatarBusy(false)}}
 
   useEffect(() => {
     fetch('/api/profile')
@@ -148,7 +164,16 @@ export function ProfileSettings({onSaved}: {onSaved?: () => void}) {
             <h2>{t("profile.details")}</h2>
             <div className="settings-profile-fields">
               <label>{t("profile.displayName")}<input maxLength={40} required value={profile.display_name} onChange={event => setProfile({...profile, display_name: event.target.value})} /></label>
-              <label>{t("profile.avatar")}<input maxLength={16} value={profile.avatar} onChange={event => setProfile({...profile, avatar: event.target.value})} /></label>
+              <div className="custom-avatar-settings" onPaste={event=>{const file=Array.from(event.clipboardData.items).find(item=>item.kind==='file'&&item.type.startsWith('image/'))?.getAsFile();if(file){event.preventDefault();if(!avatarBusy)void chooseAvatar(file)}}}>
+                <label>{t("profile.avatar")}<input maxLength={16} disabled={avatarBusy} value={imageAvatar(profile.avatar)?'':profile.avatar} placeholder={auditText("輸入 Emoji 或貼上 Genmoji","Enter emoji or paste Genmoji")} onChange={event=>setProfile(old=>old?{...old,avatar:event.target.value}:old)}/></label>
+                <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',marginTop:8}}>
+                  <span className="rank-avatar"><Avatar value={profile.avatar}/></span>
+                  <label>{auditText("上傳 Genmoji / 自訂圖片","Upload Genmoji / custom image")}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif" disabled={avatarBusy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void chooseAvatar(file)}}/></label>
+                  <button type="button" disabled={avatarBusy} onClick={()=>setProfile(old=>old?{...old,avatar:''}:old)}>{auditText("移除頭像","Remove avatar")}</button>
+                </div>
+                <small>{auditText("可貼上圖片或從照片選擇，將自動縮小。","Paste an image or choose a photo. It will be resized automatically.")}</small>
+                {avatarError&&<p role="alert">{auditText("無法讀取圖片，請試試 PNG 或 JPEG。","Unable to read image. Try PNG or JPEG.")}</p>}
+              </div>
             </div>
           </section>
           <section className="settings-section">
@@ -172,7 +197,7 @@ export function ProfileSettings({onSaved}: {onSaved?: () => void}) {
               ))}
             </div>
           </section>
-          <div className="settings-footer"><button className="primary">{t("profile.save")}</button></div>
+          <div className="settings-footer"><button className="primary" disabled={avatarBusy}>{t("profile.save")}</button></div>
         </form>
       ) : <p role="status">{t("profile.loading")}</p>}
       {message && <p role="status">{t("profile."+message)}</p>}
