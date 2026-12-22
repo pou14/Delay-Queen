@@ -163,15 +163,20 @@ export function ProfileSettings({onSaved}: {onSaved?: () => void}) {
           <section className="settings-section">
             <h2>{t("profile.details")}</h2>
             <div className="settings-profile-fields">
-              <label>{t("profile.displayName")}<input maxLength={40} required value={profile.display_name} onChange={event => setProfile({...profile, display_name: event.target.value})} /></label>
               <div className="custom-avatar-settings" onPaste={event=>{const file=Array.from(event.clipboardData.items).find(item=>item.kind==='file'&&item.type.startsWith('image/'))?.getAsFile();if(file){event.preventDefault();if(!avatarBusy)void chooseAvatar(file)}}}>
-                <label>{t("profile.avatar")}<input maxLength={16} disabled={avatarBusy} value={imageAvatar(profile.avatar)?'':profile.avatar} placeholder={auditText("輸入 Emoji 或貼上 Genmoji","Enter emoji or paste Genmoji")} onChange={event=>setProfile(old=>old?{...old,avatar:event.target.value}:old)}/></label>
-                <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',marginTop:8}}>
-                  <span className="rank-avatar"><Avatar value={profile.avatar}/></span>
-                  <label>{auditText("上傳 Genmoji / 自訂圖片","Upload Genmoji / custom image")}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif" disabled={avatarBusy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void chooseAvatar(file)}}/></label>
-                  <button type="button" disabled={avatarBusy} onClick={()=>setProfile(old=>old?{...old,avatar:''}:old)}>{auditText("移除頭像","Remove avatar")}</button>
+                <div className="profile-avatar-row">
+                  <span className="rank-avatar profile-avatar-preview"><Avatar value={profile.avatar}/></span>
+                  <div className="profile-avatar-actions">
+                    <strong>{auditText("個人頭像","Profile avatar")}</strong>
+                    <div className="profile-avatar-buttons">
+                      <label className="profile-avatar-upload">{auditText("更換圖片","Change image")}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif" disabled={avatarBusy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void chooseAvatar(file)}}/></label>
+                      <button type="button" disabled={avatarBusy||!profile.avatar} onClick={()=>setProfile(old=>old?{...old,avatar:''}:old)}>{auditText("移除","Remove")}</button>
+                    </div>
+                    <small>{auditText("支援 Emoji、Genmoji","Supports emoji and Genmoji")}</small>
+                  </div>
                 </div>
-                <small>{auditText("可貼上圖片或從照片選擇，將自動縮小。","Paste an image or choose a photo. It will be resized automatically.")}</small>
+              <label>{t("profile.displayName")}<input maxLength={40} required value={profile.display_name} onChange={event => setProfile({...profile, display_name: event.target.value})} /></label>
+                <label>{t("profile.avatar")}<input maxLength={16} disabled={avatarBusy} value={imageAvatar(profile.avatar)?'':profile.avatar} placeholder={auditText("輸入 Emoji 或貼上 Genmoji","Enter emoji or paste Genmoji")} onChange={event=>setProfile(old=>old?{...old,avatar:event.target.value}:old)}/></label>
                 {avatarError&&<p role="alert">{auditText("無法讀取圖片，請試試 PNG 或 JPEG。","Unable to read image. Try PNG or JPEG.")}</p>}
               </div>
             </div>
