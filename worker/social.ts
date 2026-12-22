@@ -44,6 +44,12 @@ export function isLocalDevelopmentRequest(request: Request, env: Env) {
     && env.AERODATABOX_ENABLED !== 'true';
 }
 
+export function validAvatar(value:string){
+ if(value.length<=16)return !/[<>\n\r]/.test(value);
+ if(value.length>90000||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value))return false;
+ try{const bytes=atob(value.slice(22));return bytes.length<=65536&&bytes.startsWith('\x89PNG\r\n\x1a\n')&&bytes.slice(12,16)==='IHDR'&&bytes.slice(16,24)==='\x00\x00\x00\x80\x00\x00\x00\x80'}catch{return false}
+}
+
 export async function social(request: Request, env: Env, user: User): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -62,7 +68,7 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
     const body = await request.json() as Record<string, unknown>;
     const display = typeof body.display_name === 'string' ? body.display_name.trim() : '';
     const avatar = typeof body.avatar === 'string' ? body.avatar.trim() : '';
-    if (!display || display.length > 40 || avatar.length > 16 || /[<>\n\r]/.test(display + avatar)
+    if (!display || display.length > 40 || !validAvatar(avatar) || /[<>\n\r]/.test(display)
       || typeof body.leaderboard !== 'boolean' || typeof body.share_history !== 'boolean') {
       return json({error: 'Enter a display name and valid privacy settings.'}, 400);
     }

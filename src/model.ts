@@ -23,7 +23,7 @@ function rawLiveSnapshot(f:Flight,now:number):Flight {
  void now;const p=f.tracking?.snapshot;
  if(f.field_overrides){
   const o=f.field_overrides;
-  const text=(field:'airline'|'origin'|'destination'|'operational',fallback:string)=>{const result=resolveFlightField(p?.[field]??fallback,o[field]);return typeof result.value==='string'?result.value:field==='operational'?'unknown':''};
+  const text=(field:'airline'|'origin'|'destination'|'operational',fallback:string)=>{const result=resolveFlightField(p?.[field]??fallback,field==='operational'&&o[field]?.kind==='legacy'&&o[field]?.value==='unknown'?undefined:o[field]);return typeof result.value==='string'?result.value:field==='operational'?'unknown':''};
   const delay=(field:'departure_delay'|'arrival_delay')=>{const result=resolveFlightField(p?.[field]??f[field],o[field]);return typeof result.value==='number'?result.value:null};
   const source=resolveFlightField(p?.departure_delay??f.departure_delay,o.departure_delay).source;
   return {...f,airline:text('airline',f.airline),origin:text('origin',f.origin),destination:text('destination',f.destination),operational:text('operational',f.operational),departure_delay:delay('departure_delay'),arrival_delay:delay('arrival_delay'),departure_source:source==='manual'?'manual':source==='provider'&&p?.time_provenance==='approximate_historical'?'approximate_historical':undefined};
