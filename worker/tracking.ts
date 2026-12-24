@@ -138,7 +138,7 @@ export function finalized(operational:string,_actualArrival?:string|null){return
 // Use the original departure, not a moving delay estimate, to open monitoring.
 export function monitoringStart(date:string,scheduled?:string|null){const start=scheduled?Date.parse(scheduled):NaN;return (Number.isFinite(start)?start:Date.parse(date+'T00:00:00Z'))-3*day}
 export function gateArrivalFollowup(now:number,match:FlightMatch,alreadyLanded=false){
- if(alreadyLanded||match.operational!=='landed'||match.actual_arrival)return null;
+ if(alreadyLanded||match.operational!=='landed'||match.actual_arrival||match.arrival_delay!==null)return null;
  const next=now+hour,arrival=monitoringArrival(match),deadline=monitoringDeadline(match.scheduled_departure??null,arrival);
  return (deadline!==null&&next>=deadline)||(arrival&&next>Date.parse(arrival)+arrivalGrace)?null:next;
 }
@@ -217,7 +217,7 @@ export async function runScheduled(env:Env,now=Date.now()){
       await syncAffectedAchievements(env,[row.owner_id],now);
     }}catch{/* No valid estimate to retain. */}}
  }
- await env.DB.prepare(`UPDATE tracking_jobs SET next_check_at=NULL,monitoring_state='complete' WHERE provider='flightaware' AND next_check_at IS NOT NULL AND (claim_until IS NULL OR claim_until<?) AND ${terminal} AND NOT (monitoring_state='active' AND json_valid(snapshot) AND json_extract(snapshot,'$.operational')='landed' AND json_extract(snapshot,'$.actual_arrival') IS NULL ${hasOverrides?"AND NOT EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=tracking_jobs.flight_id AND o.field='operational' AND o.kind IN ('manual','cleared'))":""})`).bind(now).run();
+ await env.DB.prepare(`UPDATE tracking_jobs SET next_check_at=NULL,monitoring_state='complete' WHERE provider='flightaware' AND next_check_at IS NOT NULL AND (claim_until IS NULL OR claim_until<?) AND ${terminal} AND NOT (monitoring_state='active' AND json_valid(snapshot) AND json_extract(snapshot,'$.operational')='landed' AND json_type(snapshot,'$.actual_arrival')='null' AND json_type(snapshot,'$.arrival_delay')='null' ${hasOverrides?"AND NOT EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=tracking_jobs.flight_id AND o.field='operational' AND o.kind IN ('manual','cleared'))":""})`).bind(now).run();
  // Normalize existing jobs before reconciliation or flight requests. Never revive stopped jobs.
  const windowStart="COALESCE(CASE WHEN json_valid(j.snapshot) THEN unixepoch(json_extract(j.snapshot,'$.scheduled_departure'))*1000 END,unixepoch(f.date)*1000)-259200000";
  const notAirborne="COALESCE(CASE WHEN json_valid(j.snapshot) THEN json_extract(j.snapshot,'$.operational') END,f.operational) NOT IN ('departed','in_flight')";
