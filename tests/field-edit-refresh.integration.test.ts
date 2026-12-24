@@ -88,4 +88,22 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')('field edits and FlightAware refre
    await db.prepare('DELETE FROM users WHERE id=?').bind(owner).run();
   }
  });
+ it('counts live landed flights consistently despite legacy unknown overrides',async()=>{
+  const owner='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',id=crypto.randomUUID(),token4='legacy-board-test';
+  await db.prepare("INSERT INTO users VALUES (?,?,'Legacy board','owner',0)").bind(owner,'legacy-board@example.test').run();
+  await db.prepare('INSERT INTO sessions VALUES (?,?,?)').bind(await digest(token4),owner,now+86400000).run();
+  await db.prepare("INSERT INTO user_profiles (user_id,display_name,avatar,leaderboard,share_history) VALUES (?,'Legacy board','',1,1)").bind(owner).run();
+  await db.prepare("INSERT INTO flights (id,number,date,airline,origin,destination,operational,departure_delay,arrival_delay,notes,created_at,updated_at,owner_id) VALUES (?,'BR999',?,'','','','unknown',NULL,NULL,'private','now','now',?)").bind(id,date,owner).run();
+  const snapshot={number:'BR999',date,airline:'BR',origin:'TPE',destination:'SFO',operational:'landed',departure_delay:0,arrival_delay:-12};
+  await db.prepare("INSERT INTO tracking_jobs (flight_id,owner_id,provider,monitoring_state,snapshot,snapshot_expires_at) VALUES (?,?,'flightaware','complete',?,?)").bind(id,owner,JSON.stringify(snapshot),now+86400000).run();
+  await db.prepare("INSERT INTO flight_field_overrides VALUES (?,'operational','legacy',json_quote('unknown')),(?,'departure_delay','legacy','null'),(?,'airline','legacy',json_quote(''))").bind(id,id,id).run();
+  const board=async()=>(await (await request('/api/leaderboard')).json() as {entries:{id:string;completed:number;waiting:number;onTime:number}[]}).entries.find(x=>x.id===owner);
+  const history=async()=>(await (await request('/api/friends/'+owner+'/history')).json() as {flights:Record<string,unknown>[]}).flights;
+  expect(await board()).toMatchObject({completed:1,waiting:0,onTime:1});
+  expect(await history()).toEqual([expect.objectContaining({id,operational:'landed',airline:'BR',departure_delay:0})]);
+  await db.prepare("UPDATE flight_field_overrides SET kind='cleared',value_json='null' WHERE flight_id=? AND field='operational'").bind(id).run();
+  expect(await board()).toMatchObject({completed:0});
+  expect(await history()).toEqual([]);
+ });
+
 });
