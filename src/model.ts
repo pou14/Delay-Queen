@@ -32,14 +32,15 @@ function rawLiveSnapshot(f:Flight,now:number):Flight {
 }
 // Use this view for cards, statistics, sorting, achievements and rankings.
 // Edit forms still use the original API response, not this derived copy.
+function meaningfulOverride(field:FlightField,o:FlightOverrides|undefined){const v=o?.[field];return !!v&&!(v.kind==='legacy'&&(v.value===null||v.value===''||(field==='operational'&&v.value==='unknown')))}
 export function withLiveSnapshot(f:Flight,now:number):Flight {
  const base=rawLiveSnapshot(f,now);
- const presumed=base.tracking?.source==='aerodatabox'&&historicalCompletion(base.tracking.snapshot,base.operational,now,!!base.field_overrides?.operational,base.field_overrides?.actual_arrival?.kind==='cleared');
+ const presumed=base.tracking?.source==='aerodatabox'&&historicalCompletion(base.tracking.snapshot,base.operational,now,meaningfulOverride('operational',base.field_overrides),base.field_overrides?.actual_arrival?.kind==='cleared');
  const raw=presumed?{...base,operational:'landed',completion_estimated:true}:base;
  if(!['landed','departed','in_flight'].includes(raw.operational))return raw;
- const delay=diaryDeparture(raw.departure_delay,raw.tracking?.snapshot,!!raw.field_overrides?.departure_delay,raw.departure_source,raw.retained_departure_estimate,raw.field_overrides?.actual_departure?.kind==='cleared',raw.retained_departure_is_estimated!==false,raw.field_overrides?.actual_arrival?.kind==='cleared');
+ const delay=diaryDeparture(raw.departure_delay,raw.tracking?.snapshot,meaningfulOverride('departure_delay',raw.field_overrides),raw.departure_source,raw.retained_departure_estimate,raw.field_overrides?.actual_departure?.kind==='cleared',raw.retained_departure_is_estimated!==false,raw.field_overrides?.actual_arrival?.kind==='cleared');
  const effectiveDelay=completedDeparture(
-   delay,raw.operational,!!raw.field_overrides?.departure_delay
+   delay,raw.operational,meaningfulOverride('departure_delay',raw.field_overrides)
  );
  return {...raw,departure_delay:effectiveDelay.minutes,departure_source:effectiveDelay.source};
 }
