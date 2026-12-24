@@ -1,7 +1,7 @@
 import type {Env, User} from './auth';
 import {json} from './auth';
 import {sharedAllowed} from './tracking';
-import {overrideTableExists} from './field-overrides';
+import {overrideTableExists,effectiveOverrideSql} from './field-overrides';
 import {completedDeparture,diaryDeparture,historicalCompletion,type TimingInput,type DepartureSource} from '../src/smart-flight';
 import {estimateTableExists} from './retained-delay';
 import {stats,type Flight} from '../src/model';
@@ -24,12 +24,11 @@ function resolveShared<T extends DelayRow>(row:T){
  const early=actual&&scheduled?Math.round((Date.parse(scheduled)-Date.parse(actual))/60000):0;
  return {...publicRow,operational:presumed?'landed':row.operational,completion_estimated:presumed,departure_delay:effectiveDelay.minutes,departure_source:effectiveDelay.source??null,arrival_confirmed:!!actual,early_arrival_minutes:Number.isFinite(early)?Math.max(0,early):0};
 }
-function effectiveOverride(field:string){return `o.field='${field}' AND NOT (o.kind='legacy' AND (json_extract(o.value_json,'$') IS NULL OR json_extract(o.value_json,'$')='' ${field==='operational'?"OR json_extract(o.value_json,'$')='unknown'":""}))`;}
 async function sharedDelaySql(env:Env,hasOverrides:boolean){
  const liveJoin=sharedAllowed(env)?"LEFT JOIN tracking_jobs live ON live.flight_id=f.id AND live.owner_id=f.owner_id AND live.provider='flightaware' AND live.snapshot_expires_at>unixepoch()*1000":"LEFT JOIN tracking_jobs live ON live.flight_id=f.id AND 1=0";
  const retained=sharedAllowed(env)&&await estimateTableExists(env.DB);
  const retainedJoin=retained?'LEFT JOIN flightaware_departure_estimates de ON de.flight_id=f.id':'';
- const has=(field:string)=>hasOverrides?`EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND ${effectiveOverride(field)})`:'0';
+ const has=(field:string)=>hasOverrides?`EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND ${effectiveOverrideSql(field)})`:'0';
  const cleared=hasOverrides?"EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='actual_departure' AND o.kind='cleared')":'0';
  const arrivalCleared=hasOverrides?"EXISTS (SELECT 1 FROM flight_field_overrides o WHERE o.flight_id=f.id AND o.field='actual_arrival' AND o.kind='cleared')":'0';
  const fields=`(h.flight_id IS NOT NULL) AS historical_record,${has('operational')} AS operational_override,COALESCE(h.payload,live.snapshot) AS delay_snapshot,${has('departure_delay')} AS departure_override,${cleared} AS actual_cleared,${arrivalCleared} AS arrival_cleared,${retained?'de.minutes':'NULL'} AS retained_estimate,${retained?'de.estimated':'NULL'} AS retained_is_estimated`;
@@ -101,11 +100,11 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
       return hasOverrides
         ? `CASE WHEN EXISTS (
             SELECT 1 FROM flight_field_overrides o
-            WHERE o.flight_id=f.id AND ${effectiveOverride(field)}
+            WHERE o.flight_id=f.id AND ${effectiveOverrideSql(field)}
           ) THEN (
             SELECT json_extract(o.value_json,'$')
             FROM flight_field_overrides o
-            WHERE o.flight_id=f.id AND ${effectiveOverride(field)}
+            WHERE o.flight_id=f.id AND ${effectiveOverrideSql(field)}
           ) ELSE ${fallback} END`
         : fallback;
     };
@@ -226,11 +225,11 @@ export async function social(request: Request, env: Env, user: User): Promise<Re
       return hasOverrides
         ? `CASE WHEN EXISTS (
             SELECT 1 FROM flight_field_overrides o
-            WHERE o.flight_id=f.id AND ${effectiveOverride(field)}
+            WHERE o.flight_id=f.id AND ${effectiveOverrideSql(field)}
           ) THEN (
             SELECT json_extract(o.value_json,'$')
             FROM flight_field_overrides o
-            WHERE o.flight_id=f.id AND ${effectiveOverride(field)}
+            WHERE o.flight_id=f.id AND ${effectiveOverrideSql(field)}
           ) ELSE ${fallback} END`
         : fallback;
     };
