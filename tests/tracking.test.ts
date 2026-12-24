@@ -31,7 +31,7 @@ it('checks overdue departures every thirty minutes and preserves arrival cutoff'
 
 it('allows only one bounded gate arrival follow-up',()=>{
  const now=Date.parse('2025-01-16T02:00:00Z');
- const match={...normalizeResponse(fixture,'BR52','2025-01-16')[0],operational:'landed',actual_arrival:null,scheduled_departure:new Date(now-3600000).toISOString(),scheduled_arrival:new Date(now).toISOString(),estimated_arrival:new Date(now).toISOString()};
+ const match={...normalizeResponse(fixture,'BR52','2025-01-16')[0],operational:'landed',actual_arrival:null,arrival_delay:null,scheduled_departure:new Date(now-3600000).toISOString(),scheduled_arrival:new Date(now).toISOString(),estimated_arrival:new Date(now).toISOString()};
  expect(gateArrivalFollowup(now,match)).toBe(now+3600000);
  expect(gateArrivalFollowup(now,match,true)).toBeNull();
  expect(gateArrivalFollowup(now,{...match,actual_arrival:new Date(now).toISOString()})).toBeNull();
