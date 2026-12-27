@@ -100,6 +100,7 @@ export function FlightCard({
       </div>
       <div className="flight-card-status">
         <span className={`badge operational-${(hint||pastUnconfirmed)?'unknown':flight.operational==='landed'?'arrived':flight.operational||'unknown'}`}>{displayPhrase(flight.completion_estimated?uiText(uiText("已抵達")):hint??(flight.operational==='landed'&&flight.arrival_confirmed?uiText(uiText("已抵達")):operationalStatus(flight.operational,flight.tracking?.snapshot?.actual_arrival,flight.date)))}</span>
+        {flight.operational==='landed'&&flight.arrival_confirmed===false&&!snapshot?.actual_arrival&&<small>{uiText('抵達時間待確認')}</small>}
         {delayLabel && <span className={`badge ${delayClass}`}>{displayPhrase(delayLabel)}</span>}
         {caption && <p className="flight-reaction-caption">{uiText(caption)}</p>}
         
