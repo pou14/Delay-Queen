@@ -9,7 +9,15 @@ test('manual flight entry, monthly history, and card layout work at each viewpor
     const request = route.request();
     const path = new URL(request.url()).pathname;
     let data: unknown = {};
-    if (path === '/api/auth/me') data = {name: 'Traveler', role: 'admin'};
+    if (path === '/api/auth/me') data = {id: 'test-user', name: 'Traveler', role: 'admin'};
+    else if (path === '/api/provider-warnings') data = {
+      flightaware: 0,
+      aerodatabox: 0,
+      banners: {
+        flightaware: {stopped: false},
+        aerodatabox: {stopped: false}
+      }
+    };
     else if (path === '/api/flights' && request.method() === 'GET') data = flights;
     else if (path === '/api/flights' && request.method() === 'POST') {
       const flight = request.postDataJSON();
@@ -86,7 +94,7 @@ test('dashboard visibility persists and can be reset', async ({page}) => {
     const path = new URL(request.url()).pathname;
     if (path === '/api/preferences' && request.method() === 'PATCH') preferences = request.postDataJSON();
     const data = path === '/api/auth/me'
-      ? {name: 'Traveler', role: 'owner'}
+      ? {id: 'test-user', name: 'Traveler', role: 'owner'}
       : path === '/api/preferences'
         ? preferences ?? {order: ['metrics', 'recent', 'friends', 'summary'], hidden: []}
         : path === '/api/leaderboard'
@@ -120,7 +128,7 @@ test('statistics modules keep balanced rows at desktop and tablet widths', async
   }));
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
-    const data = path === '/api/auth/me' ? {name: 'Traveler', role: 'admin'}
+    const data = path === '/api/auth/me' ? {id: 'test-user', name: 'Traveler', role: 'admin'}
       : path === '/api/preferences' ? {order: ['metrics', 'recent', 'friends', 'summary'], hidden: []}
         : path === '/api/flights' ? flights
         : path === '/api/profile' ? {display_name: 'Traveler', avatar: '', leaderboard: false, share_history: false}
