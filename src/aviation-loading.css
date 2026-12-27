@@ -1,0 +1,128 @@
+
+.dq-loading {
+ position:fixed;
+ inset:0;
+ z-index:10000;
+ display:grid;
+ place-items:center;
+ overflow:hidden;
+ background:linear-gradient(155deg,#f9e4ef,#eee7fa 55%,#fff5e1);
+ color:#49364d;
+}
+.dq-loading-content {
+ position:relative;
+ z-index:1;
+ width:min(80vw,340px);
+ text-align:center;
+}
+.dq-logo-orbit {
+ position:relative;
+ width:190px;
+ height:190px;
+ margin:0 auto 24px;
+}
+.dq-logo-orbit img {
+ width:100%;
+ height:100%;
+ object-fit:contain;
+ border-radius:32px;
+}
+.dq-orbit {
+ position:absolute;
+ inset:-25px;
+ animation:dq-orbit-spin 1.8s linear infinite;
+}
+.dq-orbit svg {
+ position:absolute;
+ top:0;
+ left:calc(50% - 20px);
+ width:40px;
+ height:40px;
+ transform:rotate(30deg);
+}
+.dq-loading h1 {
+ font-size:32px;
+ letter-spacing:.05em;
+ margin:12px 0;
+}
+.dq-loading small {
+ display:block;
+ margin-top:24px;
+ font-size:10px;
+ letter-spacing:.24em;
+ opacity:.65;
+}
+.dq-loading-track {
+ height:5px;
+ border-radius:10px;
+ background:#ffffff80;
+ overflow:hidden;
+ margin:22px auto;
+ width:75%;
+}
+.dq-loading-track span {
+ display:block;
+ height:100%;
+ width:40%;
+ border-radius:10px;
+ background:#b17fae;
+ animation:dq-progress 1.2s ease-in-out infinite;
+}
+.dq-cloud {
+ position:absolute;
+ width:260px;
+ height:90px;
+ border-radius:100px;
+ background:#ffffff65;
+ animation:dq-cloud-drift 12s ease-in-out infinite alternate;
+}
+.dq-cloud-one {top:15%;left:-70px}
+.dq-cloud-two {bottom:12%;right:-60px;animation-delay:-5s}
+@keyframes dq-orbit-spin {to{transform:rotate(360deg)}}
+@keyframes dq-progress {
+ from{transform:translateX(-100%)}
+ to{transform:translateX(350%)}
+}
+@keyframes dq-cloud-drift {
+ to{transform:translateX(65px)}
+}
+@media(prefers-reduced-motion:reduce){
+ .dq-loading *{animation:none!important}
+}
+
+
+/* Final aviation transition */
+.dq-loading.dq-loading-exit {
+ pointer-events:none;
+ animation:dq-final-fade 350ms ease-in-out forwards;
+}
+
+.dq-loading-exit .dq-loading-content {
+ animation:dq-final-takeoff 350ms ease-in forwards;
+}
+
+@keyframes dq-final-fade {
+ from {opacity:1}
+ to {opacity:0}
+}
+
+@keyframes dq-final-takeoff {
+ from {
+   transform:translate(0,0) scale(1);
+   opacity:1;
+ }
+ to {
+   transform:translate(45px,-65px) scale(1.08);
+   opacity:0;
+ }
+}
+
+@media(prefers-reduced-motion:reduce){
+ .dq-loading.dq-loading-exit {
+   animation:none;
+   opacity:0;
+ }
+ .dq-loading-exit .dq-loading-content {
+   animation:none;
+ }
+}

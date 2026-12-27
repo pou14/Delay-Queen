@@ -10,6 +10,7 @@ import {createRoot} from 'react-dom/client';
 import {Plane,BarChart3,House,Map as MapIcon,Award,Plus,X,Percent,PlaneTakeoff,PlaneLanding,Clock3,ChartNoAxesCombined,Timer,RotateCcw} from 'lucide-react';
 import {Flight,stats,punctuality,withLiveSnapshot,independentFlight,exportableFlights} from './model';
 import './style.css';
+import {AviationLoading} from './AviationLoading';
 import i18n from './i18n';
 import {ProviderQuotaBanner,type ProviderWarnings} from './ProviderQuotaBanner';
 import {searchProvider} from './provider-routing';
@@ -104,6 +105,41 @@ function App(){
  const navigate=(requested:string,restoring=false)=>{const next=requested==='Admin'&&user?.role!=='admin'?'Home':requested,route=pageRoutes[next];if(!route)return;if(next!==pageRef.current){noticeVersion.current++;setNotice('')}pageRef.current=next;if(next!=='Statistics'){setStatisticsDrilldown(null);statisticsReturnScroll.current=null}else if(page===next&&statisticsDrilldown)setStatisticsDrilldown(null);if(window.location.hash!==route){if(restoring)window.history.replaceState(null,'',route);else window.history.pushState(null,'',route)}setPageState(next);if(page===next)window.scrollTo(0,0)};
  const setPage=(requested:string)=>navigate(requested);
  useEffect(()=>{const controller=new AbortController();setAirportError(false);setAirportsReady(false);fetch('/airports.json',{signal:controller.signal}).then(async r=>{if(!r.ok)throw Error('Airport dataset unavailable');const data=await r.json();if(!data||typeof data!=='object'||Array.isArray(data)||!Object.keys(data).length||!Object.values(data).every(a=>a&&typeof a==='object'&&'lat' in a&&'lon' in a&&Number.isFinite(a.lat)&&Number.isFinite(a.lon)))throw Error('Invalid airport dataset');if(!controller.signal.aborted){setAirports(data);setAirportsReady(true)}}).catch(()=>{if(!controller.signal.aborted)setAirportError(true)});return()=>controller.abort()},[airportAttempt]);
+ const [initialFlightError,setInitialFlightError]=useState(false);
+ const [introPhase,setIntroPhase]=useState<'loading'|'leaving'|'done'>('loading');
+ const introStarted=useRef(performance.now());
+
+ useEffect(()=>{
+   if(auth!==true||!user?.role||
+      !flightsReady||!airportsReady||
+      introPhase!=='loading')return;
+
+   const reduced=window.matchMedia(
+     '(prefers-reduced-motion: reduce)'
+   ).matches;
+
+   if(reduced){
+     setIntroPhase('done');
+     return;
+   }
+
+   const elapsed=performance.now()-introStarted.current;
+   const wait=Math.max(0,1650-elapsed);
+
+   const timer=window.setTimeout(()=>{
+     setIntroPhase('leaving');
+   },wait);
+
+   return ()=>window.clearTimeout(timer);
+ },[auth,user?.role,flightsReady,airportsReady,introPhase]);
+
+ useEffect(()=>{
+   if(introPhase!=='leaving')return;
+   const timer=window.setTimeout(()=>{
+     setIntroPhase('done');
+   },350);
+   return ()=>window.clearTimeout(timer);
+ },[introPhase]);
  const refreshVersion=useRef(0);
  const refreshBusy=useRef(false);
  const refresh=async(silent=false,signal?:AbortSignal)=>{
@@ -114,10 +150,13 @@ function App(){
      if(signal?.aborted||version!==refreshVersion.current)return;
      if(!Array.isArray(data))throw new Error('Invalid flight data');
      setFlights(data);
+     setInitialFlightError(false);
      setFlightsReady(true);
    }catch(e){
-     if(!silent&&!signal?.aborted&&version===refreshVersion.current)
-       setError((e as Error).message);
+     if(!signal?.aborted&&version===refreshVersion.current){
+       setInitialFlightError(true);
+       if(!silent)setError((e as Error).message);
+     }
    }finally{
      if(version===refreshVersion.current)refreshBusy.current=false;
    }
@@ -205,11 +244,20 @@ function App(){
  };
  const openStatisticsDrilldown=(selection:StatisticsDrilldownSelection)=>{statisticsReturnScroll.current=window.scrollY;setStatisticsDrilldown(selection)};
  if(authError)return <main><p role="alert">{auditText("暫時無法確認登入狀態，請重試。","Unable to verify your session. Please retry.")}</p><button onClick={()=>setAuthAttempt(n=>n+1)}>{auditText("重試","Retry")}</button></main>;
- if(auth===null)return <main><p>{i18n.t("shell.s16")}</p></main>;
+ if(auth===null)return <AviationLoading ready={false}/>;
  if(!auth)return <div className="login"><div className="card"><img className="login-logo" src="/branding/logo-detailed.png" alt={i18n.t("shell.s3")}/><div className="kicker">{i18n.t("shell.s1")}</div><h1>{i18n.t("shell.s0")}</h1><p>{i18n.t("shell.s17")}</p><a className="google-button" href="/api/auth/google">{i18n.t("shell.s18")}</a>{error&&<p role="alert">{error}</p>}</div></div>;
+ if(user?.role&&introPhase==='loading')
+   return <AviationLoading ready={false}
+     failed={(!flightsReady&&initialFlightError)||(!airportsReady&&airportError)}
+     onRetry={()=>{
+       setInitialFlightError(false);
+       if(!flightsReady)void refresh();
+       if(airportError)setAirportAttempt(n=>n+1);
+     }}/>;
  if(!user?.role)return <div className="login"><div className="card"><img className="login-logo" src="/branding/logo-detailed.png" alt={i18n.t("shell.s3")}/><h1>{i18n.t("shell.s19")}</h1><p>{i18n.t("shell.s20")}</p><form onSubmit={redeem}><label>{i18n.t("shell.s21")}<input value={code} onChange={e=>setCode(e.target.value)} required autoComplete="off"/></label><button className="primary">{i18n.t("shell.s22")}</button></form>{error&&<p role="alert">{error}</p>}<button onClick={async()=>{await api('/auth/logout',{method:'POST'});setAuth(false)}}>{i18n.t("shell.s14")}</button></div></div>;
 
  return <>
+  {introPhase==='leaving'&&<AviationLoading ready={true}/>}
   {!online&&<div className="offline-banner" role="status">{i18n.t("shell.s46")}<button onClick={()=>location.reload()}>{i18n.t("shell.s23")}</button></div>}
   <header className="site-header">
    <div className="header-inner">
