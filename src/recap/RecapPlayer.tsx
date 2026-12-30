@@ -5,15 +5,15 @@ import type {AnalyticsSnapshot} from '../flightAnalytics';
 import {prepareRecap} from './recapData';
 import {makeTimeline,advanceCard} from './recapTimeline';
 import {renderRecapCard} from './recapRenderer';
-import {presentRecap} from './recapViewport';
-import {createRecapSound,unlockRecapAudio} from './recapSound';
+import {presentRecap,recapPlaybackSize} from './recapViewport';
+import type {RecapPlayback} from './recapSound';
 import {loadRecapMontage} from './recapMontage';
 import type {MontageRenderer} from './recap3d.js';
 import type {Intensity} from './recapNarration';
 import './recap.css';
 
-type Props={privateFlights?:Flight[];analytics?:AnalyticsSnapshot;exportAnalytics?:AnalyticsSnapshot|null;flights:Flight[];airports:Record<string,AirportInfo>;year:string;english:boolean;onClose:()=>void;startExport?:boolean;unlocks?:readonly RecapUnlock[]|null};
-export default function RecapPlayer({flights,airports,year,english:en,onClose,startExport=false,unlocks=null,privateFlights,analytics,exportAnalytics}:Props){
+type Props={audio:RecapPlayback;privateFlights?:Flight[];analytics?:AnalyticsSnapshot;exportAnalytics?:AnalyticsSnapshot|null;flights:Flight[];airports:Record<string,AirportInfo>;year:string;english:boolean;onClose:()=>void;startExport?:boolean;unlocks?:readonly RecapUnlock[]|null};
+export default function RecapPlayer({flights,airports,year,english:en,onClose,startExport=false,unlocks=null,privateFlights,analytics,exportAnalytics,audio}:Props){
  const tr=(zh:string,eng:string)=>en?eng:zh;
  const reducedMotion=useMemo(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches,[]);
  // Keep one immutable report per open recap; background flight refreshes must
@@ -27,27 +27,27 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
  const [cardIndex,setCardIndex]=useState(0),[position,setPosition]=useState(0),[isPlaying,setPlaying]=useState(!startExport),[quality,setQuality]=useState<'720'|'1080'>('720'),[exportOpen,setExportOpen]=useState(startExport),[progress,setProgress]=useState<number|null>(null),[error,setError]=useState(''),[file,setFile]=useState<{blob:Blob;name:string}|null>(null),[exportMode,setExportMode]=useState<'image'|'map'|'all'|'full'|null>(null);
  useEffect(()=>{let alive=true;if(exportOpen)void import('./recapExport').then(m=>{if(alive)setVideoSupported(!!m.exportFormat())},()=>{if(alive)setVideoSupported(false)});return()=>{alive=false}},[exportOpen]);
  const [muted,setMuted]=useState(startExport);
- const sound=useRef<ReturnType<typeof createRecapSound>|null>(null);
+ const [audioState,setAudioState]=useState(audio.state);
+ useEffect(()=>audio.subscribe(setAudioState),[audio]);
  useEffect(()=>{
-  if(muted||exportOpen)return;
-  const ctx=unlockRecapAudio();if(!ctx)return;
-  let track:ReturnType<typeof createRecapSound>;
-  try{track=createRecapSound(ctx);sound.current=track;track.start()}catch{return}
-  const sync=()=>track.volume(document.hidden?0:.7);
-  sync();document.addEventListener('visibilitychange',sync);
-  return()=>{document.removeEventListener('visibilitychange',sync);track.stop();sound.current=null};
- },[muted,exportOpen]);
+  const sync=()=>{if(muted||exportOpen||document.hidden)audio.pause();else audio.play(true)};
+  if(muted||exportOpen||document.hidden)audio.pause();else audio.play();
+  document.addEventListener('visibilitychange',sync);window.addEventListener('pageshow',sync);
+  return()=>{document.removeEventListener('visibilitychange',sync);window.removeEventListener('pageshow',sync)};
+ },[audio,muted,exportOpen]);
+ const musicOff=muted||audioState==='blocked'||audioState==='idle';
+ const toggleMusic=()=>{if(musicOff){setMuted(false);audio.play(true)}else{audio.pause();setMuted(true)}};
  const intensity:Intensity='savage';
  const card=scenes[cardIndex],exportCard=exportScenes.find(s=>s.id===card.id&&s.page===card.page);
  const exportTrigger=useRef<HTMLButtonElement>(null),exportPanel=useRef<HTMLDivElement>(null),exportClose=useRef<HTMLButtonElement>(null);
  const resumeAfterExport=useRef(startExport),resumeAfterVisibility=useRef(false);
  const transition=useRef<{canvas:HTMLCanvasElement;start:number}|null>(null),revision=useRef(0);
  useEffect(()=>{const previousFocus=document.activeElement as HTMLElement|null;const image=new Image();image.src='/branding/logo-mark.png';logo.current=image;closeRef.current?.focus();const old=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{controller.current?.abort();document.body.style.overflow=old;logo.current=null;previousFocus?.focus()}},[]);
- useEffect(()=>{let active=true;montagePending.current=!!data.routes.length;setMapState(data.routes.length?'loading':'none');if(data.routes.length){loadRecapMontage(data,en).then(value=>{if(!active){value.dispose();return}montage.current=value;montagePending.current=false;setMapState('3d')},(error:unknown)=>{if(active){console.warn('[Delay Queen] 3D map initialization failed:',error);montagePending.current=false;setMapState('fallback')}})}return()=>{active=false;montage.current?.dispose();montage.current=null}},[data,en]);
+ useEffect(()=>{let active=true;montagePending.current=!!data.routes.length;setMapState(data.routes.length?'loading':'none');if(data.routes.length){loadRecapMontage(data,en,1080).then(value=>{if(!active){value.dispose();return}montage.current=value;montagePending.current=false;setMapState('3d')},(error:unknown)=>{if(active){console.warn('[Delay Queen] 3D map initialization failed:',error);montagePending.current=false;setMapState('fallback')}})}return()=>{active=false;montage.current?.dispose();montage.current=null}},[data,en]);
  useEffect(()=>{
   let frame=0,last=0,shown=0,drawn=-1,drawnCard=-1,drawnRevision=-1,logoReady=false;
-  const art=document.createElement('canvas');art.width=720;art.height=1280;
-  let displayW=0,displayH=0;
+  const art=document.createElement('canvas');
+  let displayW=0,displayH=0,displayDpr=0;
   const tick=(now:number)=>{
    const delta=last?Math.min(.1,(now-last)/1000):0;last=now;
    const index=cardRef.current,current=scenes[index],waiting=current.id==='map'&&montagePending.current;
@@ -60,17 +60,20 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
    const mobile=window.matchMedia('(max-width:720px)').matches;
    const output=canvas.current;
    const cw=output?.clientWidth??0,ch=output?.clientHeight??0;
-   const changed=cw!==displayW||ch!==displayH;
-   if(output&&!waiting&&(changed||index!==drawnCard||time.current!==drawn||ready!==logoReady||revision.current!==drawnRevision||transition.current)){
-    const target=output;displayW=cw;displayH=ch;
-    const density=Math.min(2,window.devicePixelRatio||1);
-    const w=mobile?Math.max(1,Math.round(cw*density)):720,h=mobile?Math.max(1,Math.round(ch*density)):1280;
+   const dpr=window.devicePixelRatio||1;
+   const changed=cw!==displayW||ch!==displayH||dpr!==displayDpr;
+   if(output&&cw>0&&ch>0&&!waiting&&(changed||index!==drawnCard||time.current!==drawn||ready!==logoReady||revision.current!==drawnRevision||transition.current)){
+    const target=output;displayW=cw;displayH=ch;displayDpr=dpr;
+    const {width:w,height:h,artWidth,artHeight}=recapPlaybackSize(cw,ch,dpr);
     if(target.width!==w||target.height!==h){target.width=w;target.height=h}
-    try{renderRecapCard(art,data,current,time.current,en,intensity,logo.current,reducedMotion,montage.current)}
+    if(art.width!==artWidth||art.height!==artHeight){art.width=artWidth;art.height=artHeight}
+    target.dataset.artWidth=String(artWidth);
+    try{if(current.id==='map'&&montage.current){montage.current.resize(artWidth);target.dataset.mapWidth=String(montage.current.canvas.width)}
+    renderRecapCard(art,data,current,time.current,en,intensity,logo.current,reducedMotion,montage.current)}
     catch(error){console.warn('[Delay Queen] 3D map rendering failed:',error);montage.current?.dispose();montage.current=null;setMapState('fallback');renderRecapCard(art,data,current,time.current,en,intensity,logo.current,reducedMotion)}
     const controls=overlay.current?.querySelector('.recap-story-header')?.getBoundingClientRect();
     const bounds=target.getBoundingClientRect();
-    presentRecap(art,target,mobile,controls?Math.max(0,(controls.bottom-bounds.top)*density):0);
+    presentRecap(art,target,mobile,controls?Math.max(0,(controls.bottom-bounds.top)*(h/ch)):0);
     const fade=transition.current;
     if(fade){
      if(!fade.start)fade.start=now;
@@ -113,10 +116,10 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
  const toggle=()=>{const current=scenes[cardRef.current];if(time.current>=current.duration){time.current=0;setPosition(0);playing.current=true}else playing.current=!playing.current;revision.current++;setPlaying(playing.current)};
  const previous=()=>go(cardRef.current-1);
  const next=()=>go(cardRef.current+1);
- const openExport=()=>{resumeAfterExport.current=playing.current;playing.current=false;setPlaying(false);setError('');setFile(null);setExportMode(null);setExportOpen(true)};
+ const openExport=()=>{audio.pause();resumeAfterExport.current=playing.current;playing.current=false;setPlaying(false);setError('');setFile(null);setExportMode(null);setExportOpen(true)};
  const closeExport=()=>{
   if(controller.current)return;
-  setExportOpen(false);
+  setExportOpen(false);if(!muted)audio.play(true);
   // Restore a running mobile card, but never restart an already finished one.
   if(window.matchMedia('(max-width:720px)').matches&&resumeAfterExport.current&&time.current<scenes[cardRef.current].duration){playing.current=true;setPlaying(true)}
   resumeAfterExport.current=false;
@@ -165,7 +168,7 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
     <div className="recap-story-toolbar">
      <span className="recap-story-count" aria-live="polite">{cardIndex+1} / {scenes.length}</span>
      <div className="recap-top-actions">
-      <button type="button" className="recap-sound-toggle" aria-label={muted?tr("開啟音樂","Unmute music"):tr("關閉音樂","Mute music")} aria-pressed={!muted} disabled={exportOpen} onClick={()=>{if(muted)unlockRecapAudio();setMuted(v=>!v)}}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/>{muted?<path d="m16 9 5 6m0-6-5 6"/>:<><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 5a9 9 0 0 1 0 14"/></>}</svg></button>
+      <button type="button" className="recap-sound-toggle" aria-label={musicOff?tr("開啟音樂","Unmute music"):tr("關閉音樂","Mute music")} aria-pressed={audioState==='playing'&&!muted} data-audio-state={audioState} disabled={exportOpen} onClick={toggleMusic}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/>{musicOff?<path d="m16 9 5 6m0-6-5 6"/>:<><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 5a9 9 0 0 1 0 14"/></>}</svg></button>
       <button ref={exportTrigger} type="button" className="recap-top-export" aria-expanded={exportOpen} onClick={openExport} disabled={exportOpen}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg>{tr('匯出','Export')}</button>
       <button ref={closeRef} type="button" className="recap-close" onClick={onClose} disabled={exportOpen} aria-label={tr('關閉','Close')}>×</button>
      </div>

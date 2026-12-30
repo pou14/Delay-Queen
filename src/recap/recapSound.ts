@@ -1,19 +1,7 @@
-// Original, locally synthesized electronic travel soundtrack. No external audio.
-let context:AudioContext|undefined;
-let buffer:AudioBuffer|undefined;
-export function unlockRecapAudio():AudioContext|undefined{
- try{
-  if(typeof AudioContext==='undefined')return;
-  context??=new AudioContext();
-  if(context.state==='suspended')void context.resume().catch(()=>{});
-  return context;
- }catch{return undefined}
-}
+// Original locally synthesized soundtrack; no network audio.
 const hz=(n:number)=>440*2**((n-69)/12);
-function soundtrack(ctx:AudioContext){
- if(buffer&&buffer.sampleRate===ctx.sampleRate)return buffer;
- const rate=ctx.sampleRate,beat=60/112,bar=beat*4,length=Math.round(bar*8*rate);
- const audio=ctx.createBuffer(1,length,rate),out=audio.getChannelData(0);
+export function synthesizeRecapSamples(rate=44100){
+ const beat=60/112,bar=beat*4,length=Math.round(bar*8*rate),out=new Float32Array(length);
  const chords=[[50,57,62,65],[46,53,58,62],[53,60,65,69],[48,55,60,64]];
  const note=(start:number,duration:number,midi:number,volume:number,kind:'pad'|'pluck'|'bass')=>{
   const f=hz(midi),count=Math.floor(duration*rate),offset=Math.round(start*rate);
@@ -42,16 +30,54 @@ function soundtrack(ctx:AudioContext){
   }
  }
  for(let i=0;i<length;i++)out[i]=Math.tanh(out[i]*1.6);
- buffer=audio;return audio;
+ return out;
 }
-export function createRecapSound(ctx:AudioContext,destination:AudioNode=ctx.destination){
- const source=ctx.createBufferSource(),gain=ctx.createGain();
- source.buffer=soundtrack(ctx);source.loop=true;source.connect(gain);gain.connect(destination);
- gain.gain.value=0;
- let started=false,stopped=false;
- return {
-  start(){if(started||stopped)return;started=true;source.start()},
-  volume(value:number){if(stopped)return;gain.gain.cancelScheduledValues(ctx.currentTime);gain.gain.setTargetAtTime(value,ctx.currentTime,.055)},
-  stop(){if(stopped)return;stopped=true;try{if(started)source.stop()}catch{}source.disconnect();gain.disconnect()}
+
+export function recapWave(samples:Float32Array,rate:number){
+ const bytes=new ArrayBuffer(44+samples.length*2),v=new DataView(bytes);
+ const tag=(at:number,value:string)=>{for(let i=0;i<value.length;i++)v.setUint8(at+i,value.charCodeAt(i))};
+ tag(0,'RIFF');v.setUint32(4,bytes.byteLength-8,true);tag(8,'WAVE');tag(12,'fmt ');
+ v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+ v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+ tag(36,'data');v.setUint32(40,samples.length*2,true);
+ for(let i=0;i<samples.length;i++)v.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,samples[i]*.7))*32767),true);
+ return bytes;
+}
+let soundtrackBlob:Blob|undefined;
+function audioSource(){
+ const rate=44100;
+ soundtrackBlob??=new Blob([recapWave(synthesizeRecapSamples(rate),rate)],{type:'audio/wav'});
+ return URL.createObjectURL(soundtrackBlob);
+}
+export type RecapAudioState='idle'|'loading'|'playing'|'blocked';
+// Start native media directly from the Play Recap gesture before lazy loading.
+export function createRecapPlayback(){
+ let media:HTMLAudioElement|undefined,url:string|undefined,state:RecapAudioState='idle',generation=0,desired=false,disposed=false;
+ const listeners=new Set<(state:RecapAudioState)=>void>();
+ const publish=(next:RecapAudioState)=>{if(disposed||state===next)return;state=next;for(const fn of listeners)fn(state)};
+ const onPlaying=()=>{if(desired)publish('playing')};
+ const onPause=()=>{if(desired)publish('blocked')};
+ const onError=()=>{if(desired)publish('blocked')};
+ const onWaiting=()=>{if(desired&&state==='playing')publish('loading')};
+ const pause=()=>{desired=false;generation++;media?.pause();publish('idle')};
+ const play=(retry=false)=>{
+  if(disposed||document.hidden||state==='playing'||state==='loading'||(state==='blocked'&&!retry))return;
+  desired=true;const token=++generation;
+  try{
+   if(!media){
+    media=new Audio();media.loop=true;media.preload='auto';
+    media.addEventListener('playing',onPlaying);media.addEventListener('pause',onPause);media.addEventListener('error',onError);media.addEventListener('waiting',onWaiting);
+    url=audioSource();media.src=url;
+   }
+   publish('loading');
+   const result=media.play();
+   void Promise.resolve(result).then(()=>{if(token===generation&&desired&&!media?.paused)publish('playing')},()=>{if(token===generation&&desired)publish('blocked')});
+  }catch{if(token===generation&&desired)publish('blocked')}
  };
+ return {get state(){return state},play,pause,subscribe(fn:(state:RecapAudioState)=>void){listeners.add(fn);fn(state);return()=>{listeners.delete(fn)}},dispose(){
+  if(disposed)return;pause();disposed=true;listeners.clear();
+  if(media){media.removeEventListener('playing',onPlaying);media.removeEventListener('pause',onPause);media.removeEventListener('error',onError);media.removeEventListener('waiting',onWaiting);media.removeAttribute('src');media.load()}
+  if(url)URL.revokeObjectURL(url);media=undefined;url=undefined;
+ }};
 }
+export type RecapPlayback=ReturnType<typeof createRecapPlayback>;

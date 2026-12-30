@@ -188,3 +188,36 @@ test('December unlock persists across the new year without reloading',async({pag
 });
 
 test('current annual report is selected despite a future booking',async({page})=>{await setup(page,true,false,false,'2026-12-30T12:00:00Z',['2025','2026','2027']);await expect(page.locator('.wrapped-heading select')).toHaveValue('2026');await expect(page.locator('.recap-preview')).toBeVisible()});
+
+test('Retina recap matches artwork and 3D renderer resolution',async({browser})=>{
+ test.setTimeout(60000);
+ const context=await browser.newContext({viewport:{width:430,height:932},deviceScaleFactor:3});
+ try{
+  const page=await context.newPage();await setup(page);await page.getByRole('button',{name:'播放年度回顧'}).click();
+  const dialog=page.getByRole('dialog',{name:'年度飛行回顧'}),canvas=dialog.locator('canvas');
+  await expect(canvas).toHaveAttribute('data-art-width','1296');
+  expect(await canvas.evaluate(c=>({w:(c as HTMLCanvasElement).width,h:(c as HTMLCanvasElement).height}))).toEqual({w:1290,h:2796});
+  await expect(canvas).toHaveAttribute('data-map-renderer','3d',{timeout:30000});
+  const scenes=JSON.parse((await canvas.getAttribute('data-recap-timeline'))!) as {id:string}[];
+  await dialog.locator(`[data-card-target="${scenes.findIndex(s=>s.id==='map')}"]`).click();
+  await expect(canvas).toHaveAttribute('data-map-width','1296');
+ }finally{await context.close()}
+});
+test('recap audio retries blocked playback and pauses for export and close',async({page})=>{
+ await page.addInitScript(()=>{
+  const w=window as Window & {soundEvents?:string[]};w.soundEvents=[];
+  const original=HTMLMediaElement.prototype.play;let first=true;
+  HTMLMediaElement.prototype.play=function(){if(!(this instanceof HTMLAudioElement))return original.call(this);w.soundEvents!.push('play');if(first){first=false;return Promise.reject(new DOMException('Gesture required','NotAllowedError'))}return original.call(this)};
+  const pause=HTMLMediaElement.prototype.pause;
+  HTMLMediaElement.prototype.pause=function(){if(this instanceof HTMLAudioElement)w.soundEvents!.push('pause');return pause.call(this)};
+ });
+ await setup(page,true,true);await page.getByRole('button',{name:'Play Annual Recap'}).click();
+ const dialog=page.getByRole('dialog',{name:'Annual flight recap'}),speaker=dialog.locator('.recap-sound-toggle');
+ await expect(speaker).toHaveAttribute('data-audio-state','blocked');await expect(speaker).toHaveAttribute('aria-pressed','false');
+ await speaker.click();await expect(speaker).toHaveAttribute('data-audio-state','playing');
+ await dialog.getByRole('button',{name:'Export',exact:true}).click();await expect(speaker).toHaveAttribute('data-audio-state','idle');
+ await dialog.getByRole('button',{name:'Close export'}).click();await expect(speaker).toHaveAttribute('data-audio-state','playing');
+ await speaker.click();await expect(speaker).toHaveAttribute('data-audio-state','idle');await speaker.click();await expect(speaker).toHaveAttribute('data-audio-state','playing');
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();await expect(dialog).toHaveCount(0);
+ expect(await page.evaluate(()=>(window as Window & {soundEvents:string[]}).soundEvents.at(-1))).toBe('pause');
+});

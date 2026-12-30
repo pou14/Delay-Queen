@@ -50,7 +50,7 @@ function validateManualTimes(body:Record<string,unknown>,snapshot:Record<string,
 }
 // The locally bundled GLTF Meshopt/Basis decoders compile WebAssembly. Allow
 // WASM only; do not enable JavaScript eval, remote scripts, or inline scripts.
-const csp = ["default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https://tiles.openfreemap.org", "font-src 'self' data: https://tiles.openfreemap.org", "connect-src 'self' https://tiles.openfreemap.org", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'", "form-action 'self'"] .join('; ');
+const csp = ["default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https://tiles.openfreemap.org", "font-src 'self' data: https://tiles.openfreemap.org", "connect-src 'self' https://tiles.openfreemap.org", "worker-src 'self' blob:", "media-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'", "form-action 'self'"] .join('; ');
 function secureResponse(response:Response,request:Request){
  const headers=new Headers(response.headers);
  headers.set('Content-Security-Policy',csp);headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','strict-origin-when-cross-origin');headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');headers.set('X-Frame-Options','DENY');
