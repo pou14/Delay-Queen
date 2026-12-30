@@ -4,7 +4,7 @@ import {displayAirlineLabel as airlineLabel} from './ui-text';
 import {uiText} from './ui-text';
 import {airlineKey} from './airlines';
 import {lazy, Suspense, useEffect, useState} from 'react';
-import {isRecapSeason} from './recap/recapSeason';
+import {isRecapUnlocked} from './recap/recapSeason';
 import type {AirportInfo} from './model';
 import './recap/recap.css';
 const RecapPlayer = lazy(() => import('./recap/RecapPlayer'));
@@ -65,26 +65,24 @@ export function annualReport(flights: Flight[], year: string) {
 
 export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks=null}: {flights: Flight[]; recapFlights?: Flight[]; airports?: Record<string, AirportInfo>;unlocks?:readonly RecapUnlock[]|null}) {
   const [recap, setRecap] = useState<null | 'play' | 'export'>(null);
-  const [recapSeason,setRecapSeason]=useState(()=>isRecapSeason());
+  const years = [...new Set(flights.map(flight => flight.date.slice(0, 4)))].sort().reverse();
+  const [year, setYear] = useState(years[0] || String(new Date(Date.now()+8*60*60*1000).getUTCFullYear()));
+  const [now,setNow]=useState(()=>Date.now());
+  const recapSeason=isRecapUnlocked(year,now);
   useEffect(()=>{
-    const refresh=()=>{
-      const available=isRecapSeason();
-      setRecapSeason(available);
-      if(!available)setRecap(null);
-    };
+    const refresh=()=>setNow(Date.now());
     refresh();
     const timer=window.setInterval(refresh,1000*30);
     window.addEventListener('focus',refresh);
     document.addEventListener('visibilitychange',refresh);
     return()=>{window.clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)};
   },[]);
+  useEffect(()=>{if(!recapSeason)setRecap(null)},[recapSeason]);
   const openRecap=(mode:'play'|'export')=>{
-    const available=isRecapSeason();
-    setRecapSeason(available);
-    if(available)setRecap(mode);
+    const time=Date.now();
+    setNow(time);
+    if(isRecapUnlocked(year,time))setRecap(mode);
   };
-  const years = [...new Set(flights.map(flight => flight.date.slice(0, 4)))].sort().reverse();
-  const [year, setYear] = useState(years[0] || String(new Date().getFullYear()));
   const [message, setMessage] = useState('');
   const [selectedOutcome, setSelectedOutcome] = useState<string | null>(null);
   const report = annualReport(flights, year);
@@ -299,7 +297,7 @@ export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks
       <div className="kicker">Delay Wrapped</div>
       <div className="wrapped-heading">
         <h2>{uiText("年度倒楣報告")}</h2>
-        <label>{auditText("年度 ","Year")}<select value={year} onChange={event => setYear(event.target.value)}>
+        <label>{auditText("年度 ","Year")}<select value={year} onChange={event => {setRecap(null);setNow(Date.now());setYear(event.target.value)}}>
             {(years.length ? years : [year]).map(value => <option key={value}>{value}</option>)}
           </select>
         </label>

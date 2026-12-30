@@ -1,9 +1,9 @@
 import {expect,test} from '@playwright/test';
 const flight={id:'one',number:'DQ1',date:'2025-03-01',airline:'Example',origin:'TPE',destination:'SFO',operational:'landed',departure_delay:31,arrival_delay:0,notes:'PRIVATE NOTE'};
-async function setup(page:import('@playwright/test').Page,english=false,empty=false,rich=false,now='2026-12-15T12:00:00Z'){
+async function setup(page:import('@playwright/test').Page,english=false,empty=false,rich=false,now='2026-12-15T12:00:00Z',reportYears?:string[]){
  await page.clock.setFixedTime(new Date(now));
  await page.addInitScript(lang=>localStorage.setItem('dq-language',lang),english?'en':'zh-TW');
- await page.route('**/api/**',route=>{const p=new URL(route.request().url()).pathname;const data=p==='/api/auth/me'?{id:'test-user',name:'Traveler',role:'admin'}:p==='/api/preferences'?{order:['metrics','recent','friends','summary'],hidden:[]}:p==='/api/flights'?(empty?[]:rich?[flight,{...flight,id:'two',number:'DQ2',date:'2025-05-12',airline:'Another Air',origin:'SFO',destination:'NRT',departure_delay:0},{...flight,id:'three',number:'DQ3',date:'2025-08-04',airline:'Example',origin:'NRT',destination:'TPE',departure_delay:20},{...flight,id:'four',number:'DQ4',date:'2025-10-01',origin:'TPE',destination:'HKG',operational:'cancelled',departure_delay:null},{...flight,id:'five',number:'DQ5',date:'2025-11-15',origin:'TPE',destination:'ICN',departure_delay:null}]:[flight]):p==='/api/profile'?{display_name:'Traveler',avatar:'',leaderboard:false,share_history:false}:p==='/api/leaderboard'?{entries:[]}:[];return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)})});
+ await page.route('**/api/**',route=>{const p=new URL(route.request().url()).pathname;const data=p==='/api/auth/me'?{id:'test-user',name:'Traveler',role:'admin'}:p==='/api/preferences'?{order:['metrics','recent','friends','summary'],hidden:[]}:p==='/api/flights'?(reportYears?reportYears.map(y=>({...flight,id:'flight-'+y,date:y+'-03-01'})):empty?[]:rich?[flight,{...flight,id:'two',number:'DQ2',date:'2025-05-12',airline:'Another Air',origin:'SFO',destination:'NRT',departure_delay:0},{...flight,id:'three',number:'DQ3',date:'2025-08-04',airline:'Example',origin:'NRT',destination:'TPE',departure_delay:20},{...flight,id:'four',number:'DQ4',date:'2025-10-01',origin:'TPE',destination:'HKG',operational:'cancelled',departure_delay:null},{...flight,id:'five',number:'DQ5',date:'2025-11-15',origin:'TPE',destination:'ICN',departure_delay:null}]:[flight]):p==='/api/profile'?{display_name:'Traveler',avatar:'',leaderboard:false,share_history:false}:p==='/api/leaderboard'?{entries:[]}:[];return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)})});
  await page.goto('/');await page.getByRole('button',{name:english?'Stats':'統計',exact:true}).click();
 }
 for(const size of [{width:390,height:844},{width:430,height:932}])test(`fullscreen mobile recap ${size.width}`,async({page})=>{
@@ -151,16 +151,23 @@ test('desktop recap preview retains its original horizontal composition',async({
  expect(await preview.locator('.recap-preview-art').evaluate(node=>getComputedStyle(node).position)).toBe('relative');
 });
 
-for(const [month,now] of [['November','2026-11-30T15:59:59Z'],['January','2026-12-31T16:00:00Z']])test(`recap is hidden in ${month} but annual statistics remain`,async({page})=>{
- await setup(page,true,false,false,now);
- await expect(page.locator('.recap-preview')).toHaveCount(0);
- await expect(page.getByRole('button',{name:'Play Annual Recap'})).toHaveCount(0);
- await expect(page.getByRole('button',{name:'Download Recap'})).toHaveCount(0);
+test('recap availability follows the selected year, including past and future years',async({page})=>{
+ await setup(page,true,false,false,'2026-07-15T12:00:00Z',['2025','2026','2027']);
+ const year=page.locator('.wrapped-heading select'),preview=page.locator('.recap-preview');
+ await year.selectOption('2026');
+ await expect(preview).toHaveCount(0);
  await expect(page.locator('.wrapped-metrics')).toBeVisible();
  await expect(page.getByRole('button',{name:'Save / Share image'})).toBeVisible();
+ await year.selectOption('2025');
+ await expect(preview).toBeVisible();
+ await expect(page.getByRole('button',{name:'Download Recap'})).toBeVisible();
+ await year.selectOption('2027');
+ await expect(preview).toHaveCount(0);
 });
-test('recap becomes available at Taiwan December midnight and hides on January 1 without reloading',async({page})=>{
- await setup(page,true,false,false,'2026-11-30T15:59:59Z');
+test('December unlock persists across the new year without reloading',async({page})=>{
+ await setup(page,true,false,false,'2026-11-30T15:59:59Z',['2025','2026','2027']);
+ const year=page.locator('.wrapped-heading select');
+ await year.selectOption('2026');
  await expect(page.locator('.recap-preview')).toHaveCount(0);
  await page.clock.setFixedTime(new Date('2026-11-30T16:00:00Z'));
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
@@ -170,7 +177,11 @@ test('recap becomes available at Taiwan December midnight and hides on January 1
  await expect(dialog).toBeVisible();
  await page.clock.setFixedTime(new Date('2026-12-31T16:00:00Z'));
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
- await expect(dialog).toHaveCount(0);
+ await expect(dialog).toBeVisible();
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();
+ await expect(page.locator('.recap-preview')).toBeVisible();
+ await year.selectOption('2027');
  await expect(page.locator('.recap-preview')).toHaveCount(0);
- await expect(page.locator('.wrapped-metrics')).toBeVisible();
+ await year.selectOption('2026');
+ await expect(page.locator('.recap-preview')).toBeVisible();
 });
