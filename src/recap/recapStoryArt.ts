@@ -38,9 +38,10 @@ function route(c:C,name:string,x:number,y:number,w:number,p:number){
 }
 export function journeyArt(c:C,d:RecapData,t:number,en:boolean){
  const i=d.insights,p=ease(t/2.2);
- if(i.timed){icon(c,'clock',78,320,54);txt(c,tr(en,'旅程總時間','GATE-TO-GATE TIME'),150,360,32,pink);txt(c,duration(i.travelMinutes*p,en),78,484,104,white,800);txt(c,tr(en,`${i.timed}/${d.done.length} 班有時間紀錄 · ${i.estimated} 班估算`,`${i.timed}/${d.done.length} flights timed · ${i.estimated} estimates`),78,543,29,muted)}
+ if(i.timed){icon(c,'clock',78,320,54);txt(c,tr(en,i.timed===d.done.length?'旅程總時間':'已知旅程時間',i.timed===d.done.length?'GATE-TO-GATE TIME':'RECORDED GATE-TO-GATE TIME'),150,360,32,pink);txt(c,duration(i.travelMinutes*p,en),78,484,104,white,800);txt(c,tr(en,`${i.timed}/${d.done.length} 班有時間紀錄 · ${i.estimated} 班估算`,`${i.timed}/${d.done.length} flights timed · ${i.estimated} estimates`),78,543,29,muted)}
+ if(!i.timed){icon(c,'clock',78,320,48);txt(c,tr(en,'旅程時間：缺少完整時間紀錄','TRAVEL TIME UNAVAILABLE · MISSING TIMESTAMPS'),142,356,30,muted,650,840)}
  if(i.longest){
-  const y=i.timed?590:335,share=d.travel.distanceKm/40075;
+  const y=i.timed?590:400,share=d.travel.distanceKm/40075;
   panel(c,78,y,924,330);icon(c,'globe',145,y+47,235,'#b8d9f2');
   c.strokeStyle='#ffffff22';c.lineWidth=13;c.beginPath();c.arc(262,y+165,124,0,Math.PI*2);c.stroke();c.strokeStyle=pink;c.beginPath();c.arc(262,y+165,124,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,share)*p);c.stroke();
   txt(c,tr(en,'相當於地球一圈的','OF EARTH’S CIRCUMFERENCE'),430,y+75,29,pink,700,520);
@@ -55,10 +56,10 @@ export function favoritesArt(c:C,d:RecapData,t:number,en:boolean){
  let y=330;
  if(i.favorite){panel(c,78,y,924,440);txt(c,tr(en,'最常搭乘的雙向航線','MOST FLOWN AIRPORT PAIR'),110,y+64,32,pink);route(c,i.favorite.name,110,y+220,860,p);center(c,`${Math.round(i.favorite.count*p)}×`,540,y+340,91,white,800);center(c,tr(en,'完成航班','COMPLETED FLIGHTS'),540,y+394,28,muted);y+=470}
  if(i.busiest){
-  panel(c,78,y,924,525);icon(c,'calendar',110,y+30,58);const month=Number(i.busiest.name);const name=tr(en,`${month} 月`,new Intl.DateTimeFormat('en',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2020,month-1,1))));
-  txt(c,tr(en,'飛行旺季','BUSIEST MONTH'),184,y+70,30,pink);txt(c,name,110,y+155,68,white,800,550);txt(c,tr(en,`${i.busiest.count} 班`,`${i.busiest.count} flights`),735,y+155,40,white,700,225);
+  panel(c,78,y,924,525);icon(c,'calendar',110,y+30,58);const months=i.busiestMonths;const tied=months.length>1;const names=months.map(m=>new Intl.DateTimeFormat('en',{month:tied?'short':'long',timeZone:'UTC'}).format(new Date(Date.UTC(2020,m-1,1))));const name=tr(en,months.join('、')+' 月'+(tied?' 並列':''),names.join(' · ')+(tied?' (tie)':''));
+  txt(c,tr(en,'飛行旺季','BUSIEST MONTHS'),184,y+70,30,pink);txt(c,name,110,y+155,68,white,800,550);txt(c,tr(en,tied?`各 ${i.busiest.count} 班`:`${i.busiest.count} 班`,tied?`${i.busiest.count} each`:`${i.busiest.count} flights`),735,y+155,40,white,700,225);
   const counts=Array.from({length:12},(_,m)=>d.done.filter(f=>Number(f.date.slice(5,7))===m+1).length),max=Math.max(1,...counts);
-  counts.forEach((n,k)=>{const x=115+k*70,h=220*n/max*p;c.fillStyle=k===month-1?pink:'#ffffff53';if(h>0){c.beginPath();c.roundRect(x,y+430-h,45,h,Math.min(10,h/2));c.fill()}else{line(c,x,y+430,x+45,y+430)}center(c,String(k+1),x+22,y+472,26,muted,600,56)});
+  counts.forEach((n,k)=>{const x=115+k*70,h=220*n/max*p;c.fillStyle=months.includes(k+1)?pink:'#ffffff53';if(h>0){c.beginPath();c.roundRect(x,y+430-h,45,h,Math.min(10,h/2));c.fill()}else{line(c,x,y+430,x+45,y+430)}center(c,String(k+1),x+22,y+472,26,muted,600,56)});
  }
 }
 export function recoveryArt(c:C,d:RecapData,t:number,en:boolean){
@@ -82,7 +83,8 @@ export function delayArt(c:C,d:RecapData,t:number,en:boolean){
  txt(c,duration(n*p,en),78,505,108,white,800);
  const comparisons:[Icon,number,string][]=[['film',120,tr(en,'兩小時電影','2-HOUR MOVIES')],['moon',480,tr(en,'八小時睡眠','8-HOUR NIGHTS')],['briefcase',480,tr(en,'八小時工作日','8-HOUR WORKDAYS')]];
  comparisons.forEach(([kind,unit,label],i)=>{const y=570+i*235;panel(c,78,y,924,210);dot(c,185,y+105,73,'#ffffff16');icon(c,kind,139,y+59,92,pink);txt(c,(n/unit*p).toFixed(1),300,y+110,90,white,800,300);txt(c,label,300,y+169,34,pink,650,665)});
- if(d.insights.meanDelayed!==null)txt(c,tr(en,`每班延誤航班平均 ${d.insights.meanDelayed} 分鐘`,`Average per delayed flight: ${d.insights.meanDelayed} min`),78,1370,34,muted);
+ if(d.stats.average!==null)txt(c,tr(en,`全部已知航班平均：${d.stats.average} 分鐘（${d.known.length} 班）`,`All known flights: ${d.stats.average} min avg · n=${d.known.length}`),78,1335,30,muted);
+ if(d.insights.meanDelayed!==null)txt(c,tr(en,`僅延誤航班平均：${d.insights.meanDelayed} 分鐘（${d.stats.delayed} 班）`,`Delayed flights only: ${d.insights.meanDelayed} min avg · n=${d.stats.delayed}`),78,1395,30,muted);
 }
 type Tile={icon:Icon;label:string;value:string;detail:string;ratio?:number};
 export function luckArt(c:C,d:RecapData,t:number,en:boolean){

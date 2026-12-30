@@ -4,7 +4,7 @@ import {displayAirlineLabel as airlineLabel} from './ui-text';
 import {uiText} from './ui-text';
 import {airlineKey} from './airlines';
 import {lazy, Suspense, useEffect, useState} from 'react';
-import {isRecapUnlocked} from './recap/recapSeason';
+import {isRecapUnlocked,currentReportYear,reportYears} from './recap/recapSeason';
 import {unlockRecapAudio} from './recap/recapSound';
 import type {AirportInfo} from './model';
 import './recap/recap.css';
@@ -66,9 +66,9 @@ export function annualReport(flights: Flight[], year: string) {
 
 export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks=null,recapTarget,onRecapTargetHandled}: {flights: Flight[]; recapFlights?: Flight[]; airports?: Record<string, AirportInfo>;unlocks?:readonly RecapUnlock[]|null;recapTarget?:{year:string}|null;onRecapTargetHandled?:()=>void}) {
   const [recap, setRecap] = useState<null | 'play' | 'export'>(null);
-  const years = [...new Set(flights.map(flight => flight.date.slice(0, 4)))].sort().reverse();
-  const [year, setYear] = useState(years[0] || String(new Date(Date.now()+8*60*60*1000).getUTCFullYear()));
   const [now,setNow]=useState(()=>Date.now());
+  const years=reportYears(flights,now);
+  const [year,setYear]=useState(()=>currentReportYear());
   useEffect(()=>{if(!recapTarget)return;if(years.includes(recapTarget.year)&&isRecapUnlocked(recapTarget.year)){setYear(recapTarget.year);setNow(Date.now());const frame=requestAnimationFrame(()=>{document.getElementById('annual-recap-section')?.scrollIntoView({block:'start',behavior:'auto'});onRecapTargetHandled?.()});return()=>cancelAnimationFrame(frame)}onRecapTargetHandled?.()},[recapTarget]);
   const recapSeason=isRecapUnlocked(year,now);
   useEffect(()=>{

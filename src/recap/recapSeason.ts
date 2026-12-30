@@ -12,3 +12,8 @@ export function latestAvailableRecapYear(flights:readonly {date:string;operation
  const today=new Date(now+taiwanOffsetMs),year=String(today.getUTCFullYear());
  return today.getUTCMonth()===11&&flights.some(f=>f.date.slice(0,4)===year&&['landed','cancelled'].includes(f.operational))?year:null;
 }
+
+// Always offer the current Taiwan calendar year. Saved past and future
+// flight years remain selectable; selection does not unlock a recap.
+export function currentReportYear(now=Date.now()){return String(new Date(now+taiwanOffsetMs).getUTCFullYear())}
+export function reportYears(flights:readonly {date:string}[],now=Date.now()){return [...new Set([currentReportYear(now),...flights.map(f=>f.date.slice(0,4)).filter(y=>/^\d{4}$/.test(y))])].sort().reverse()}

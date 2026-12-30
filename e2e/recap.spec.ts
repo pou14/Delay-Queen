@@ -5,6 +5,7 @@ async function setup(page:import('@playwright/test').Page,english=false,empty=fa
  await page.addInitScript(lang=>localStorage.setItem('dq-language',lang),english?'en':'zh-TW');
  await page.route('**/api/**',route=>{const p=new URL(route.request().url()).pathname;const data=p==='/api/auth/me'?{id:'test-user',name:'Traveler',role:'admin'}:p==='/api/preferences'?{order:['metrics','recent','friends','summary'],hidden:[]}:p==='/api/flights'?(reportYears?reportYears.map(y=>({...flight,id:'flight-'+y,date:y+'-03-01'})):empty?[]:rich?[flight,{...flight,id:'two',number:'DQ2',date:'2025-05-12',airline:'Another Air',origin:'SFO',destination:'NRT',departure_delay:0},{...flight,id:'three',number:'DQ3',date:'2025-08-04',airline:'Example',origin:'NRT',destination:'TPE',departure_delay:20},{...flight,id:'four',number:'DQ4',date:'2025-10-01',origin:'TPE',destination:'HKG',operational:'cancelled',departure_delay:null},{...flight,id:'five',number:'DQ5',date:'2025-11-15',origin:'TPE',destination:'ICN',departure_delay:null}]:[flight]):p==='/api/profile'?{display_name:'Traveler',avatar:'',leaderboard:false,share_history:false}:p==='/api/leaderboard'?{entries:[]}:[];return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)})});
  await page.goto('/');await page.getByRole('button',{name:english?'Stats':'統計',exact:true}).click();
+ if(!empty&&!reportYears)await page.locator('.wrapped-heading select').selectOption('2025');
 }
 for(const size of [{width:390,height:844},{width:430,height:932}])test(`fullscreen mobile recap ${size.width}`,async({page})=>{
  await page.setViewportSize(size);await setup(page);await page.getByRole('button',{name:'播放年度回顧'}).click();
@@ -185,3 +186,5 @@ test('December unlock persists across the new year without reloading',async({pag
  await year.selectOption('2026');
  await expect(page.locator('.recap-preview')).toBeVisible();
 });
+
+test('current annual report is selected despite a future booking',async({page})=>{await setup(page,true,false,false,'2026-12-30T12:00:00Z',['2025','2026','2027']);await expect(page.locator('.wrapped-heading select')).toHaveValue('2026');await expect(page.locator('.recap-preview')).toBeVisible()});

@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {isRecapUnlocked,latestAvailableRecapYear} from '../src/recap/recapSeason';
+import {isRecapUnlocked,latestAvailableRecapYear,currentReportYear,reportYears} from '../src/recap/recapSeason';
 describe('annual recap permanent unlock in Taiwan time',()=>{
  it('unlocks at December 1 and stays unlocked at January 1',()=>{
   expect(isRecapUnlocked('2026',Date.parse('2026-11-30T15:59:59.999Z'))).toBe(false);
@@ -32,3 +32,5 @@ it('promotes only the current year during Taiwan December',()=>{
  expect(latestAvailableRecapYear(records,Date.parse('2027-12-15T00:00:00Z'))).toBeNull();
  expect(isRecapUnlocked('2026',Date.parse('2027-01-15T00:00:00Z'))).toBe(true);
 });
+
+it('defaults to the current Taiwan year even with a future booking',()=>{const now=Date.parse('2026-12-30T12:00:00Z');expect(currentReportYear(now)).toBe('2026');expect(reportYears([{date:'2027-01-10'},{date:'2025-05-10'}],now)).toEqual(['2027','2026','2025']);expect(currentReportYear(Date.parse('2026-12-31T16:00:00Z'))).toBe('2027')});

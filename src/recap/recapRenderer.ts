@@ -39,7 +39,7 @@ function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boo
  if(s.id==='delay'){header(c,data,tr('今年浪費的生命','TIME YOU COULD HAVE HAD'));delayArt(c,data,local,en);footer(c,data.stats.total?caption(data,s.id,intensity,en):tr('今年沒有記錄到出發延誤。','No recorded departure delay this year.'))}
  if(s.id==='rate'){header(c,data,tr('準時這件事','THE PUNCTUALITY REPORT'));c.strokeStyle='#ffffff30';c.lineWidth=22;c.beginPath();c.arc(540,800,260,0,Math.PI*2);c.stroke();c.strokeStyle='#f1b4d1';c.beginPath();c.arc(540,800,260,-Math.PI/2,-Math.PI/2+Math.PI*2*(data.stats.rate??0)/100*p);c.stroke();c.textAlign='center';c.font='800 160px system-ui';c.fillStyle='#fff';c.fillText(`${Math.round((data.stats.rate??0)*p)}%`,540,850);c.textAlign='left';label(c,tr(`已知出發延誤：${data.known.length} / ${data.stats.done} 班`,`Known departures: ${data.known.length} / ${data.stats.done}`),78,1210,32,'#f3d7e6');footer(c,caption(data,s.id,intensity,en))}
  if(s.id==='worst'&&data.worst){header(c,data,tr('年度最難忘航班','THE LONGEST WAIT'));worstFlightChart(c,data,local,en);footer(c,caption(data,s.id,intensity,en))}
- if(s.id==='award'&&data.airline){header(c,data,tr('個人延誤榜','YOUR DELAY LEADERBOARD'));airlineChart(c,data,local,en);footer(c,caption(data,s.id,intensity,en))}
+ if(s.id==='award'&&data.airline){header(c,data,tr('被雷次數排行榜','MOST DELAYED FLIGHTS'));airlineChart(c,data,local,en);footer(c,caption(data,s.id,intensity,en))}
  if(s.id==='achievements'){
   header(c,data,tr('年度成就收藏','THE ACHIEVEMENT COLLECTION'));
   const collection=data.achievements,items=collection?.items??[],page=s.page??0,pages=Math.max(1,Math.ceil(items.length/6));
