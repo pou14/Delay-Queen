@@ -19,6 +19,7 @@ test('populated recap exports chase and chart scenes',async({page},testInfo)=>{
  await dialog.getByRole('button',{name:'Pause'}).click();
  const position=dialog.getByLabel('Playback position');
  const canvas=dialog.locator('canvas');
+ await expect(canvas).toHaveAttribute('data-map-renderer','3d',{timeout:30000});
  for(const [name,time] of [['chase',12],['network',21],['outcomes',27],['monthly',32],['worst',42],['airlines',47]] as const){
   await position.fill(String(time));await page.waitForTimeout(100);
   await canvas.screenshot({path:testInfo.outputPath(`${name}-playback.png`)});

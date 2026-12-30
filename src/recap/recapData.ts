@@ -38,6 +38,7 @@ export function prepareRecap(flights:Flight[],year:string,airports:Record<string
   outcomes.cancelled=records.filter(f=>f.operational==='cancelled').length;
   // A missing month is unknown, not a recorded zero.
   const monthly=Array.from({length:12},(_,i)=>{const entries=known.filter(f=>Number(f.date.slice(5,7))===i+1);return {month:i+1,known:entries.length,minutes:entries.length?entries.reduce((sum,f)=>sum+(f.departure_delay??0),0):null}});
-  return {year,records,done,known,routes,worst,airline:winner??null,ranking,outcomes,monthly,stats:stats(records),travel:travelStats(records,airports),flightaware:records.some(f=>f.provenance==='flightaware'||f.tracking?.source==='flightaware'),estimated:done.some(f=>f.completion_estimated||f.departure_source==='approximate_historical'||f.retained_departure_is_estimated)};
+  const mappedAirports:Record<string,AirportInfo>=Object.fromEntries([...new Set(routes.flatMap(r=>[r.flight.origin,r.flight.destination]))].map(code=>[code,airports[code]]));
+  return {year,records,done,known,routes,mappedAirports,worst,airline:winner??null,ranking,outcomes,monthly,stats:stats(records),travel:travelStats(records,airports),flightaware:records.some(f=>f.provenance==='flightaware'||f.tracking?.source==='flightaware'),estimated:done.some(f=>f.completion_estimated||f.departure_source==='approximate_historical'||f.retained_departure_is_estimated)};
 }
 export type RecapData=ReturnType<typeof prepareRecap>;
