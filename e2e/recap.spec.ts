@@ -129,3 +129,23 @@ test('all static cards can be downloaded as one ZIP without MediaRecorder',async
  expect(bytes.readUInt32LE(0)).toBe(0x04034b50);expect(bytes.readUInt32LE(bytes.length-22)).toBe(0x06054b50);
  expect(bytes.readUInt16LE(bytes.length-12)).toBeGreaterThanOrEqual(3);
 });
+
+for(const width of [320,390,430])test(`mobile annual recap preview has compact stacked actions at ${width}px`,async({page})=>{
+ await page.setViewportSize({width,height:844});await setup(page);
+ const preview=page.locator('.recap-preview'),play=preview.getByRole('button',{name:'播放年度回顧'}),download=preview.getByRole('button',{name:'下載年度回顧'});
+ await expect(preview).toBeVisible();
+ const a=(await play.boundingBox())!,b=(await download.boundingBox())!,card=(await preview.boundingBox())!;
+ expect(a.height).toBeGreaterThanOrEqual(44);expect(b.height).toBeGreaterThanOrEqual(44);
+ expect(a.width).toBeCloseTo(b.width);expect(b.y).toBeGreaterThanOrEqual(a.y+a.height);
+ expect(a.x).toBeGreaterThanOrEqual(card.x);expect(b.x+b.width).toBeLessThanOrEqual(card.x+card.width+.5);
+ expect(await preview.locator('.recap-preview-art').evaluate(node=>getComputedStyle(node).opacity)).toBe('0.1');
+ await expect(preview.locator('.recap-preview-art i')).toBeHidden();
+ await play.click();await expect(page.getByRole('dialog',{name:'年度飛行回顧'})).toBeVisible();
+});
+test('desktop recap preview retains its original horizontal composition',async({page})=>{
+ await page.setViewportSize({width:1280,height:900});await setup(page);
+ const preview=page.locator('.recap-preview');await expect(preview).toBeVisible();
+ expect(await preview.evaluate(node=>getComputedStyle(node).display)).toBe('flex');
+ expect(await preview.locator('.recap-preview-copy>div').evaluate(node=>getComputedStyle(node).display)).toBe('flex');
+ expect(await preview.locator('.recap-preview-art').evaluate(node=>getComputedStyle(node).position)).toBe('relative');
+});
