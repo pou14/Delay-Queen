@@ -4,7 +4,7 @@ import {airlineKey} from './airlines';
 import {localizeCity} from './localization';
 
 // Increment whenever an aggregate's semantics or output schema changes.
-export const ANALYTICS_VERSION=3;
+export const ANALYTICS_VERSION=4;
 export type Rank={name:string;known:number;delayed:number;minutes:number;completed:number};
 export function rankFlights(flights:readonly Flight[],key:(f:Flight)=>string):Rank[]{
  const groups=new Map<string,Rank>();

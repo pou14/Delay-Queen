@@ -27,3 +27,15 @@ describe('recap saved records',()=>{
   expect(recapExportFields(base,{origin:{kind:'cleared',value:null}},'flightaware',null,historical,true,false,now)).toMatchObject({origin:''});
  });
 });
+
+it('keeps completed flights with no delay evidence unknown in private and export summaries',()=>{
+ const row={...base,operational:'landed',origin:'TPE',destination:'SFO'};
+ const fields=recapExportFields(row,{},undefined,null,null,false,false,now);
+ expect(fields).toMatchObject({operational:'landed',departure_delay:null,arrival_delay:null});
+ const flight={...row,recap_export_fields:fields};
+ for(const scope of ['private','export'] as const){
+  const report=prepareRecap([flight],'2026',airports,null,scope,now);
+  expect(report.stats).toMatchObject({done:1,delayed:0,onTime:0,rate:null,average:null,median:null});
+  expect(report.outcomes.unknown).toBe(1);
+ }
+});

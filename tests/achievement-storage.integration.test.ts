@@ -904,7 +904,7 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')(
       );
 
       expect(flights).toHaveLength(1);
-      expect(flights[0].departure_delay).toBe(0);
+      expect(flights[0].departure_delay).toBeNull();
 
       await syncAffectedAchievements(
         retainedEnv(true,true),[owner],now.getTime()
@@ -963,7 +963,7 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')(
       expect(await walkingLevels(owner)).toEqual([]);
     });
 
-    it('matches estimated on-time diary completion rules',async()=>{
+    it('does not award on-time achievements for unknown completed delays',async()=>{
       const owner='retained-estimated-ontime';
 
       await addUser(owner);
@@ -985,19 +985,13 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')(
       expect(flights).toHaveLength(5);
 
       for(const flight of flights){
-        expect(flight.departure_delay).toBe(0);
-        expect(flight.departure_source).toBe('estimated');
+        expect(flight.departure_delay).toBeNull();
+        expect(flight.departure_source).toBeUndefined();
       }
 
       const rows=await sync(owner);
 
-      expect(rows).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          achievement_id:'Personal Best',
-          level:1,
-          source:'earned',
-        }),
-      ]));
+      expect(rows.filter(row=>row.achievement_id==='Personal Best')).toEqual([]);
     });
 
     it('excludes fictional flights even with approved retained estimates',async()=>{

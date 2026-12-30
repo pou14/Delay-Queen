@@ -50,7 +50,7 @@ test('populated recap exports chase and chart scenes',async({page},testInfo)=>{
  await expect(canvas).toHaveAttribute('data-map-renderer','3d',{timeout:30000});
  const scenes: {id:string;start:number;duration:number}[]=JSON.parse((await canvas.getAttribute('data-recap-timeline'))!);
  const at=(id:string,fraction:number)=>{const s=scenes.find(x=>x.id===id)!;return s.start+s.duration*fraction};
- const shots:[string,number][]=[['chase',at('map',.3)],['network',at('map',.9)],['outcomes',at('outcomes',.5)],['monthly',at('monthly',.5)],['worst',at('worst',.5)],['airlines',at('award',.5)]];
+ const shots:[string,number][]=[['chase',at('map',.3)],['network',at('map',.9)],['favorites',at('favorites',.5)],['recovery',at('recovery',.5)],['worst',at('worst',.5)],['airlines',at('award',.5)]];
  for(const [name,time] of shots){
   const i=scenes.findIndex(s=>time>=s.start&&time<s.start+s.duration);await dialog.locator(`[data-card-target="${i}"]`).click();await position.fill(String(time-scenes[i].start));await page.waitForTimeout(350);
   await canvas.screenshot({path:testInfo.outputPath(`${name}-playback.png`)});
@@ -77,7 +77,7 @@ test('Chinese visual scenes fit a portrait phone',async({page},testInfo)=>{
  await page.getByRole('button',{name:'播放年度回顧'}).click();const dialog=page.getByRole('dialog',{name:'年度飛行回顧'}),canvas=dialog.locator('canvas');
  await expect(canvas).toHaveAttribute('data-map-renderer','3d',{timeout:30000});
  const scenes:{id:string;start:number;duration:number}[]=JSON.parse((await canvas.getAttribute('data-recap-timeline'))!);
- for(const [id,fraction,name] of [['map',.3,'chase-zh'],['map',.9,'network-zh'],['outcomes',.5,'outcomes-zh'],['monthly',.5,'monthly-zh']] as const){
+ for(const [id,fraction,name] of [['map',.3,'chase-zh'],['map',.9,'network-zh'],['favorites',.5,'favorites-zh'],['recovery',.5,'recovery-zh']] as const){
   const i=scenes.findIndex(s=>s.id===id);
   if((await canvas.getAttribute('data-card-index'))===String(i)){
    await dialog.locator('[data-tap="previous"]').click();

@@ -123,16 +123,12 @@ export function completionHint(s:TimingInput,status?:string,now=Date.now()):stri
 }
 
 export type DepartureSource = 'manual' | 'approximate_historical' | 'estimated';
+// A completed flight can still have no departure-delay evidence.
 export function completedDeparture(
   delay: {minutes:number|null;source?:DepartureSource},
-  operational?:string,
-  overridePresent=false
+  _operational?:string,
+  _overridePresent=false
 ): {minutes:number|null;source?:DepartureSource} {
-  if(operational==='landed' &&
-     delay.minutes===null &&
-     !overridePresent) {
-    return {minutes:0,source:'estimated'};
-  }
   return delay;
 }
 

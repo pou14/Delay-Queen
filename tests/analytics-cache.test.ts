@@ -29,3 +29,31 @@ it('rebuilds approved summaries when a provider projection is revoked or airport
  expect((await savedAnalytics(db,'owner',[{...f,recap_export_fields:null}],airports)).all.stats.done).toBe(0);
  expect(writes).toBe(3);
 });
+
+it('rejects obsolete or malformed cache entries and recomputes the current version',async()=>{
+ let row:{hash:string;payload:string}|undefined,writes=0;
+ const db={prepare:()=>({bind:(...args:unknown[])=>({first:async()=>row?.hash===args[1]?{payload:row.payload}:null,run:async()=>{writes++;row={hash:String(args[1]),payload:String(args[2])}}})})} as unknown as D1Database;
+ const expected=await savedAnalytics(db,'owner',[f],{});
+ row!.payload=JSON.stringify({...expected,version:expected.version-1});
+ expect(await savedAnalytics(db,'owner',[f],{})).toEqual(expected);
+ row!.payload='{broken';
+ expect(await savedAnalytics(db,'owner',[f],{})).toEqual(expected);
+ expect(writes).toBe(3);
+});
+
+it('does not return a stale snapshot after concurrent requests write out of order',async()=>{
+ let row:{hash:string;payload:string}|undefined,releaseOld!:()=>void,oldWriteStarted!:()=>void;
+ const waiting=new Promise<void>(resolve=>{releaseOld=resolve}),started=new Promise<void>(resolve=>{oldWriteStarted=resolve});
+ const db={prepare:()=>({bind:(...args:unknown[])=>({first:async()=>row?.hash===args[1]?{payload:row.payload}:null,run:async()=>{
+  const payload=String(args[2]);
+  if(JSON.parse(payload).all.stats.total===20){oldWriteStarted();await waiting}
+  row={hash:String(args[1]),payload};
+ }})})} as unknown as D1Database;
+ const old=savedAnalytics(db,'owner',[f],{});
+ await started;
+ const updated={...f,recap_export_fields:{...f.recap_export_fields!,departure_delay:40}};
+ expect((await savedAnalytics(db,'owner',[updated],{})).all.stats.total).toBe(40);
+ releaseOld();
+ expect((await old).all.stats.total).toBe(20);
+ expect((await savedAnalytics(db,'owner',[updated],{})).all.stats.total).toBe(40);
+});

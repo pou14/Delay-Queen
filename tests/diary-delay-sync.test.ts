@@ -62,11 +62,11 @@ it('counts a presumed historical trip consistently without modifying the origina
  expect(withLiveSnapshot({...raw,tracking:{...raw.tracking!,source:'flightaware'}},afterTrip).operational).toBe('unknown');
 });
 
-it('defaults missing completed delays to zero',()=>{
+it('keeps missing completed delays unknown',()=>{
  const unknown={minutes:null};
 
  expect(completedDeparture(unknown,'landed'))
-   .toEqual({minutes:0,source:'estimated'});
+   .toEqual({minutes:null});
 
  for(const status of ['scheduled','in_flight','cancelled','diverted','unknown']){
    expect(completedDeparture(unknown,status).minutes).toBeNull();

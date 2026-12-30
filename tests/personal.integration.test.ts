@@ -64,6 +64,14 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')('individual diaries and privacy on
   expect(JSON.stringify(board)).not.toContain('DQ100');expect(JSON.stringify(board)).not.toContain('Private note');
   const empty=await (await call('/api/leaderboard?month=2025-02',a)).json() as {entries:Record<string,unknown>[]};expect(empty.entries.find(x=>x.id===b)).toMatchObject({completed:0,rate:null,average:null,longest:null});
   expect((await call('/api/leaderboard?month=2025-13',a)).status).toBe(400);
+  const created=await call('/api/flights',b,'POST',{...f('DQ997'),date:'2024-03-01',departure_delay:null,arrival_delay:null});expect(created.status).toBe(201);
+  const unknownId=(await created.json() as {id:string}).id;
+  try{
+   const unknownBoard=await (await call('/api/leaderboard?year=2024',a)).json() as {entries:Record<string,unknown>[]};
+   expect(unknownBoard.entries.find(x=>x.id===b)).toMatchObject({completed:1,delayed:0,onTime:0,rate:null,average:null,longest:null});
+   const unknownHistory=await (await call(path+'?year=2024',admin)).json() as {flights:{number:string;departure_delay:number|null}[]};
+   expect(unknownHistory.flights.find(x=>x.number==='DQ997')?.departure_delay).toBeNull();
+  }finally{expect((await call('/api/flights/'+unknownId,b,'DELETE')).status).toBe(200)}
   await call('/api/profile',b,'PATCH',{display_name:'Bee',avatar:'',leaderboard:false,share_history:false});
  });
 
