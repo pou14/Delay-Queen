@@ -1,51 +1,69 @@
 .recap-preview{position:relative;overflow:hidden;border-radius:24px;background:linear-gradient(125deg,#28203e 0%,#704c71 58%,#cf91ac);color:#fff;min-height:245px;margin:20px 0 26px;padding:32px;display:flex;justify-content:space-between;box-shadow:0 15px 34px #593b5830}
 .recap-preview:before{content:'';position:absolute;inset:-100px -60px auto auto;width:450px;height:450px;border:1px solid #ffffff35;border-radius:50%;box-shadow:0 0 0 45px #ffffff0b,0 0 0 90px #ffffff0b}
 .recap-preview-copy{position:relative;z-index:1;max-width:70%}.recap-preview-copy>span{font-size:11px;letter-spacing:.18em;font-weight:800;color:#f6cbe1}.recap-preview h3{color:#fff;font-size:clamp(25px,3vw,39px);margin:12px 0 8px}.recap-preview p{color:#f2e6ef;margin:0 0 22px}.recap-preview-copy>div{display:flex;gap:10px;flex-wrap:wrap}.recap-preview button{background:#fff;color:#49334f;border:1px solid #fff;border-radius:999px;padding:10px 16px;font-weight:700}.recap-preview button+button{background:#ffffff16;color:#fff;border-color:#ffffff80}.recap-preview-art{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;min-width:150px}.recap-preview-art span{font-size:48px;transform:rotate(-20deg)}.recap-preview-art b{font-size:56px;line-height:1;letter-spacing:-.06em}.recap-preview-art i{font-size:11px;letter-spacing:.2em;font-style:normal;text-align:right;margin-top:8px}
-.recap-overlay{position:fixed;z-index:10000;inset:0;background:#100c18f5;display:flex;align-items:center;justify-content:center;gap:20px;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow:auto;color:#fff}.recap-player{height:min(94dvh,960px);aspect-ratio:9/16;max-width:100%;position:relative;flex:none;border-radius:18px;overflow:hidden;background:#21172c;box-shadow:0 15px 60px #0008}.recap-player canvas{display:block;width:100%;height:100%;object-fit:contain}.recap-close{position:absolute;top:16px;right:16px;border:0;border-radius:50%;background:#130e1b99;color:#fff;width:44px;height:44px;font-size:30px;line-height:1}.recap-controls{position:absolute;bottom:0;left:0;right:0;padding:32px 18px 18px;background:linear-gradient(transparent,#130d1bd9)}.recap-controls input{width:100%;accent-color:#f1b5d1}.recap-control-row{display:flex;align-items:center;gap:8px}.recap-control-row button,.recap-export button{min-height:44px;border:0;border-radius:20px;background:#ffffff28;color:#fff;padding:8px 13px}.recap-control-row span{font-size:12px;flex:1;text-align:center}.recap-options{max-width:310px;display:flex;flex-direction:column;gap:12px;font-size:13px;color:#e4d6e3}.recap-options select{color:#2d2034;background:#fff;border-radius:10px;padding:7px;margin-left:5px}.recap-options small{line-height:1.5}.recap-export{background:#ffffff13;border-radius:16px;padding:14px}.recap-export p{line-height:1.4}.recap-export button{margin:4px}.recap-export progress{width:75%;accent-color:#e2b6d3}.recap-overlay button:focus-visible,.recap-overlay input:focus-visible,.recap-overlay select:focus-visible{outline:3px solid #b1e5d1;outline-offset:2px}
-@media(max-width:720px){.recap-preview{padding:24px;min-height:215px}.recap-preview-copy{max-width:100%}.recap-preview-art{opacity:.18;position:absolute;right:20px;bottom:25px}.recap-overlay{align-items:center;justify-content:flex-start;flex-direction:column;gap:10px}.recap-player{height:min(70dvh,calc((100vw - 24px) * 16 / 9));max-width:100%;border-radius:12px}.recap-options{width:min(100%,430px);max-width:none;padding-bottom:12px}.recap-options small{font-size:11px}.recap-export{font-size:12px}}
-@media(prefers-reduced-motion:reduce){.recap-preview *{transition:none!important}}
 
-.recap-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-
-/* A story deck, not an autoplay movie. Progress is scoped to each card. */
-.recap-card-controls{padding:28px 16px 14px;background:linear-gradient(transparent,#130d1be8 30%,#130d1bf5)}
-.recap-card-steps{display:flex;gap:4px;margin-bottom:3px}
-.recap-card-steps button{flex:1;min-width:0;height:24px;padding:0;border:0;background:transparent;position:relative;border-radius:4px}
-.recap-card-steps button:before,.recap-card-steps button span{content:'';position:absolute;left:0;top:10px;height:4px;border-radius:4px}
+/* Desktop: one centered story deck, no side settings panel. */
+.recap-overlay{position:fixed;z-index:10000;inset:0;background:#100c18f5;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto;color:#fff;box-sizing:border-box}
+.recap-player{width:min(100%,480px,calc((100dvh - 218px) * 9 / 16));max-width:100%;flex:none;display:flex;flex-direction:column;position:relative;border-radius:20px;background:#21172c;box-shadow:0 15px 60px #0008;overflow:hidden;min-width:0}
+.recap-story-header{padding:8px 12px 7px;background:#21172c}
+.recap-card-steps{display:flex;gap:4px}
+.recap-card-steps button{flex:1;min-width:0;height:20px;padding:0;border:0;background:transparent;position:relative;border-radius:4px}
+.recap-card-steps button:before,.recap-card-steps button span{content:'';position:absolute;left:0;top:8px;height:4px;border-radius:4px}
 .recap-card-steps button:before{width:100%;background:#ffffff35}
 .recap-card-steps button span{background:#f2b8d5}
 .recap-card-steps button.current:before{background:#ffffff60}
-.recap-card-meta{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:#ead8e8;line-height:1.4;margin-bottom:3px}
-.recap-card-controls input{height:15px;margin:1px 0 7px}
-.recap-card-controls .recap-control-row{gap:6px}
-.recap-card-controls .recap-control-row button{flex-shrink:0;padding:8px 10px;font-size:12px}
-.recap-card-controls .recap-control-row button:disabled{opacity:.36;cursor:default}
-.recap-card-controls .recap-next-card{flex:1;background:#f4c5df;color:#412b49;font-weight:800;white-space:nowrap}
-@media(max-width:400px){.recap-card-controls{padding-left:10px;padding-right:10px}.recap-card-controls .recap-control-row button{padding:8px;font-size:11px}.recap-card-meta{font-size:10px}}
-
-/* Separate the portrait artwork from the control dock. */
-.recap-overlay{align-items:center;gap:24px}
-.recap-player{height:auto;width:min(100%,calc((100dvh - 176px) * 9 / 16),480px);aspect-ratio:auto;display:flex;flex-direction:column;background:#21172c;overflow:hidden}
-.recap-card-art{position:relative;width:100%;aspect-ratio:9/16;flex:none;overflow:hidden}
-.recap-card-art canvas{width:100%;height:100%}
-.recap-player .recap-card-controls{position:relative;inset:auto;padding:8px 12px 12px;background:#21172c}
-.recap-card-controls .recap-control-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.recap-card-controls .recap-control-row button{min-height:44px;width:100%;min-width:0;padding:8px 4px;font-size:13px;font-weight:650;border-radius:12px;white-space:nowrap}
-.recap-card-controls .recap-next-card{flex:none}
-.recap-card-steps{margin-bottom:1px}
-.recap-card-meta{margin-bottom:1px}
-.recap-card-controls input{margin:0 0 7px}
-.recap-options{width:min(300px,100%);max-width:300px;flex:none;padding:18px;border:1px solid #ffffff20;border-radius:18px;background:#ffffff09;align-self:center;box-sizing:border-box}
-.recap-settings-heading{font-size:15px;font-weight:750;color:#f2d9e8}
-.recap-tone{display:flex;flex-direction:column;gap:8px;font-size:12px;font-weight:650}
-.recap-tone select{margin:0;width:100%;min-height:44px;padding:8px 12px}
-.recap-options small{color:#d8c3d7}
-.recap-export{padding:10px}
+.recap-story-toolbar{display:flex;align-items:center;gap:8px;min-height:44px}
+.recap-story-count{font-size:12px;font-weight:700;color:#e8d4e5;white-space:nowrap;padding:0 5px}
+.recap-top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.recap-story-toolbar button,.recap-control-row button,.recap-export button{border:0;border-radius:12px;background:#ffffff16;color:#fff;min-height:44px;padding:8px 12px;font-size:13px;font-weight:650}
+.recap-story-toolbar .recap-top-export{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px}
+.recap-story-toolbar .recap-close{width:44px;padding:0;border-radius:50%;font-size:28px;line-height:1}
+.recap-mobile-play,.recap-tap-zones,.recap-mobile-hint{display:none}
+.recap-card-art{position:relative;aspect-ratio:9/16;width:100%;flex:none;min-height:0;overflow:hidden;background:linear-gradient(145deg,#21172c,#55395d)}
+.recap-card-art canvas{display:block;width:100%;height:100%;object-fit:contain}
+.recap-card-controls{padding:10px 12px 12px;background:#21172c}
+.recap-card-meta{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:#ead8e8;line-height:1.4}
+.recap-card-controls input{width:100%;height:15px;accent-color:#f1b5d1;margin:4px 0 8px}
+.recap-control-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.recap-control-row button{min-width:0;width:100%;padding:8px 4px;white-space:nowrap}
+.recap-control-row .recap-next-card{background:#f4c5df;color:#412b49;font-weight:800}
+.recap-overlay button:disabled{opacity:.4;cursor:default}
+.recap-overlay button:focus-visible,.recap-overlay input:focus-visible,.recap-overlay select:focus-visible{outline:3px solid #b1e5d1;outline-offset:2px}
+.recap-story-notices{padding:0 12px;color:#e1cfdf;font-size:11px;line-height:1.4;display:flex;flex-direction:column;gap:3px}
+.recap-story-notices:empty{display:none}
+.recap-map-loading{position:absolute;inset:0;display:grid;place-items:center;background:#21172ce8;color:#f2d7e9;font-size:14px;pointer-events:none}
+.recap-export-backdrop{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:#100c18c9;padding:16px;box-sizing:border-box}
+.recap-export{width:min(100%,420px);max-height:calc(100dvh - 32px);overflow:auto;background:#30223d;border:1px solid #ffffff26;box-shadow:0 16px 60px #0008;border-radius:20px;padding:18px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;color:#f2e7f2;font-size:13px}
+.recap-export-title{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:18px}
+.recap-export-title button{width:44px;padding:0;line-height:1;font-size:27px;border-radius:50%}
+.recap-export label{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.recap-export select{background:#fff;color:#2d2034;border-radius:10px;padding:9px 12px;min-height:44px}
+.recap-export p{line-height:1.5;margin:0}
+.recap-export-disclosure{color:#d8c3d7;font-size:12px}
+.recap-export progress{width:100%;accent-color:#e2b6d3}
+.recap-export button{min-height:44px}
+.recap-export>button{background:#f4c5df;color:#412b49;font-weight:750}
+.recap-export>div:not(.recap-export-title) button{margin:3px}
+.recap-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media(max-width:720px){
- .recap-overlay{gap:12px;align-items:center;justify-content:flex-start}
- .recap-player{width:min(100%,calc((100dvh - 158px) * 9 / 16),430px);max-width:100%;height:auto;aspect-ratio:auto;flex:none}
- .recap-options{width:min(100%,430px);max-width:none;padding:12px}
- .recap-card-controls .recap-control-row{gap:5px}
- .recap-card-controls .recap-control-row button{font-size:12px}
+ .recap-preview{padding:24px;min-height:215px}.recap-preview-copy{max-width:100%}.recap-preview-art{opacity:.18;position:absolute;right:20px;bottom:25px}
+ /* Full viewport, including installed PWA mode. Preserve the entire 9:16
+    composition rather than cropping important map labels or statistics. */
+ .recap-overlay{padding:0;overflow:hidden;background:#21172c;align-items:stretch}
+ .recap-player{width:100%;height:100dvh;max-width:none;border-radius:0;box-shadow:none;flex:1;min-height:0;background:linear-gradient(145deg,#21172c,#55395d)}
+ .recap-story-header{flex:none;padding:calc(4px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));background:transparent}
+ .recap-story-toolbar{min-height:44px}
+ .recap-story-toolbar .recap-mobile-play{display:inline-flex;align-items:center;justify-content:center;width:44px;min-height:44px;padding:0;font-size:20px}
+ .recap-card-art{flex:1;aspect-ratio:auto;background:transparent}
+ .recap-tap-zones{display:flex;position:absolute;inset:0;z-index:1}
+ .recap-tap-zones button{width:50%;height:100%;padding:0;margin:0;border:0;border-radius:0;background:transparent!important;box-shadow:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+ .recap-tap-zones button:disabled{opacity:1}
+ .recap-tap-zones button:focus-visible{outline-offset:-4px}
+ .recap-card-controls{display:none}
+ .recap-mobile-hint{display:block;flex:none;font-size:11px;text-align:center;color:#e6cfe0;padding:7px 12px max(9px,env(safe-area-inset-bottom));line-height:1.4}
+ .recap-story-notices{flex:none;text-align:center}
+ .recap-export-backdrop{align-items:flex-end;padding:0}
+ .recap-export{width:100%;max-height:calc(100dvh - env(safe-area-inset-top) - 12px);border-radius:24px 24px 0 0;padding:18px max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
 }
-@media(max-height:560px){.recap-overlay{align-items:flex-start}.recap-player{width:min(100%,280px)}}
+@media(min-width:721px) and (max-height:560px){.recap-overlay{align-items:flex-start}.recap-player{width:min(100%,240px)}}
+@media(prefers-reduced-motion:reduce){.recap-preview *{transition:none!important}}

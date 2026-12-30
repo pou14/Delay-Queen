@@ -5,14 +5,28 @@ async function setup(page:import('@playwright/test').Page,english=false,empty=fa
  await page.route('**/api/**',route=>{const p=new URL(route.request().url()).pathname;const data=p==='/api/auth/me'?{id:'test-user',name:'Traveler',role:'admin'}:p==='/api/preferences'?{order:['metrics','recent','friends','summary'],hidden:[]}:p==='/api/flights'?(empty?[]:rich?[flight,{...flight,id:'two',number:'DQ2',date:'2025-05-12',airline:'Another Air',origin:'SFO',destination:'NRT',departure_delay:0},{...flight,id:'three',number:'DQ3',date:'2025-08-04',airline:'Example',origin:'NRT',destination:'TPE',departure_delay:20},{...flight,id:'four',number:'DQ4',date:'2025-10-01',origin:'TPE',destination:'HKG',operational:'cancelled',departure_delay:null},{...flight,id:'five',number:'DQ5',date:'2025-11-15',origin:'TPE',destination:'ICN',departure_delay:null}]:[flight]):p==='/api/profile'?{display_name:'Traveler',avatar:'',leaderboard:false,share_history:false}:p==='/api/leaderboard'?{entries:[]}:[];return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)})});
  await page.goto('/');await page.getByRole('button',{name:english?'Stats':'統計',exact:true}).click();
 }
-for(const size of [{width:390,height:844},{width:430,height:932}])test(`recap player controls and safe layout ${size.width}`,async({page})=>{await page.setViewportSize(size);await setup(page);await page.getByRole('button',{name:'播放年度回顧'}).click();const dialog=page.getByRole('dialog',{name:'年度飛行回顧'});await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'暫停'})).toBeVisible();await dialog.getByRole('button',{name:'暫停'}).click();await dialog.getByRole('button',{name:'下一幕'}).click();await expect(dialog.locator('canvas')).toHaveAttribute('data-card-index','1');await dialog.getByLabel('播放進度').fill('2');await expect(dialog.getByRole('button',{name:'播放',exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await dialog.getByRole('button',{name:'關閉'}).click();await expect(dialog).toHaveCount(0);await expect(page.getByRole('button',{name:'儲存／分享圖片'})).toBeVisible()});
-test('English player allows cancellation of local export',async({page})=>{await setup(page,true);await page.getByRole('button',{name:'Download Recap'}).click();const dialog=page.getByRole('dialog',{name:'Annual flight recap'});await expect(dialog).toContainText('restricted provider data is excluded');await dialog.getByRole('button',{name:'Create recap video'}).click();await expect(dialog.getByRole('button',{name:'Cancel'})).toBeVisible();await dialog.getByRole('button',{name:'Cancel'}).click();await expect(dialog.getByRole('button',{name:'Create recap video'})).toBeVisible();await dialog.getByRole('button',{name:'Close'}).click()});
+for(const size of [{width:390,height:844},{width:430,height:932}])test(`fullscreen mobile recap ${size.width}`,async({page})=>{
+ await page.setViewportSize(size);await setup(page);await page.getByRole('button',{name:'播放年度回顧'}).click();
+ const dialog=page.getByRole('dialog',{name:'年度飛行回顧'}),canvas=dialog.locator('canvas');
+ await expect(dialog).toBeVisible();
+ await expect(dialog.locator('.recap-card-controls')).toBeHidden();
+ await expect(dialog.getByText('回顧設定',{exact:true})).toHaveCount(0);
+ const bounds=await dialog.locator('.recap-player').boundingBox();expect(bounds?.width).toBeCloseTo(size.width);expect(bounds?.height).toBeCloseTo(size.height);
+ await dialog.locator('[data-tap="next"]').click();await expect(canvas).toHaveAttribute('data-card-index','1');
+ await dialog.locator('[data-tap="previous"]').click();await expect(canvas).toHaveAttribute('data-card-index','0');
+ await dialog.getByRole('button',{name:'匯出',exact:true}).click();await expect(dialog.getByRole('region',{name:'匯出年度回顧'})).toBeVisible();
+ await dialog.getByRole('button',{name:'關閉匯出'}).click();await expect(dialog.getByRole('region',{name:'匯出年度回顧'})).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await dialog.getByRole('button',{name:'關閉',exact:true}).click();await expect(dialog).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'儲存／分享圖片'})).toBeVisible();
+});
+test('English player allows cancellation of local export',async({page})=>{await setup(page,true);await page.getByRole('button',{name:'Download Recap'}).click();const dialog=page.getByRole('dialog',{name:'Annual flight recap'});await expect(dialog).toContainText('restricted provider data is excluded');await dialog.getByRole('button',{name:'Create recap video'}).click();await expect(dialog.getByRole('button',{name:'Cancel'})).toBeVisible();await dialog.getByRole('button',{name:'Cancel'}).click();await expect(dialog.getByRole('button',{name:'Create recap video'})).toBeVisible();await dialog.getByRole('button',{name:'Close export'}).click();await dialog.getByRole('button',{name:'Close',exact:true}).click()});
 test('empty recap can be recorded and downloaded locally',async({page})=>{test.setTimeout(45000);await setup(page,true,true);await page.getByRole('button',{name:'Download Recap'}).click();const dialog=page.getByRole('dialog',{name:'Annual flight recap'});await dialog.getByRole('button',{name:'Create recap video'}).click();const download=dialog.getByRole('button',{name:/Download (MP4|WebM)/});await expect(download).toBeVisible({timeout:30000});const pending=page.waitForEvent('download');await download.click();const file=await pending;expect(file.suggestedFilename()).toMatch(/\.((mp4)|(webm))$/)});
 test('existing annual PNG export still downloads',async({page})=>{await setup(page);await page.evaluate(()=>{Object.defineProperty(navigator,'share',{value:undefined,configurable:true})});const pending=page.waitForEvent('download');await page.getByRole('button',{name:'儲存／分享圖片'}).click();const file=await pending;expect(file.suggestedFilename()).toBe('Delay-Queen-Wrapped-2025.png')});
 
 test('populated recap exports chase and chart scenes',async({page},testInfo)=>{
  test.setTimeout(120000);
- await page.setViewportSize({width:390,height:844});
+ await page.setViewportSize({width:1100,height:900});
  await setup(page,true,false,true);
  await page.getByRole('button',{name:'Play Annual Recap'}).click();
  const dialog=page.getByRole('dialog',{name:'Annual flight recap'});
@@ -43,9 +57,26 @@ test('populated recap exports chase and chart scenes',async({page},testInfo)=>{
  },shots);
  for(const [name,url] of Object.entries(frames))await fs.writeFile(testInfo.outputPath(`${name}-export.png`),Buffer.from(url.split(',')[1],'base64'));
 });
-test('Chinese visual scenes fit a portrait phone',async({page},testInfo)=>{await page.setViewportSize({width:430,height:932});await setup(page,false,false,true);await page.getByRole('button',{name:'播放年度回顧'}).click();const dialog=page.getByRole('dialog',{name:'年度飛行回顧'});await dialog.getByRole('button',{name:'暫停'}).click();await expect(dialog.locator('canvas')).toHaveAttribute('data-map-renderer','3d',{timeout:30000});const scenes:{id:string;start:number;duration:number}[]=JSON.parse((await dialog.locator('canvas').getAttribute('data-recap-timeline'))!);const at=(id:string,fraction:number)=>{const s=scenes.find(x=>x.id===id)!;return s.start+s.duration*fraction};for(const [name,time] of [['chase-zh',at('map',.3)],['network-zh',at('map',.9)],['outcomes-zh',at('outcomes',.5)],['monthly-zh',at('monthly',.5)]] as const){const i=scenes.findIndex(s=>time>=s.start&&time<s.start+s.duration);await dialog.locator(`[data-card-target="${i}"]`).click();await dialog.getByLabel('播放進度').fill(String(time-scenes[i].start));await page.waitForTimeout(350);await dialog.locator('canvas').screenshot({path:testInfo.outputPath(`${name}.png`)});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)}});
+test('Chinese visual scenes fit a portrait phone',async({page},testInfo)=>{
+ test.setTimeout(90000);
+ await page.setViewportSize({width:430,height:932});await setup(page,false,false,true);
+ await page.getByRole('button',{name:'播放年度回顧'}).click();const dialog=page.getByRole('dialog',{name:'年度飛行回顧'}),canvas=dialog.locator('canvas');
+ await expect(canvas).toHaveAttribute('data-map-renderer','3d',{timeout:30000});
+ const scenes:{id:string;start:number;duration:number}[]=JSON.parse((await canvas.getAttribute('data-recap-timeline'))!);
+ for(const [id,fraction,name] of [['map',.3,'chase-zh'],['map',.9,'network-zh'],['outcomes',.5,'outcomes-zh'],['monthly',.5,'monthly-zh']] as const){
+  const i=scenes.findIndex(s=>s.id===id);
+  if((await canvas.getAttribute('data-card-index'))===String(i)){
+   await dialog.locator('[data-tap="previous"]').click();
+  }
+  await dialog.locator(`[data-card-target="${i}"]`).click();
+  await page.waitForTimeout(Math.ceil(scenes[i].duration*fraction*1000)+350);
+  await canvas.screenshot({path:testInfo.outputPath(`${name}.png`)});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+});
 
 test('manual recap holds the completed card until Next is clicked',async({page})=>{
+ await page.setViewportSize({width:1100,height:900});
  await setup(page,true,true);
  await page.getByRole('button',{name:'Play Annual Recap'}).click();
  const dialog=page.getByRole('dialog',{name:'Annual flight recap'}),canvas=dialog.locator('canvas');
