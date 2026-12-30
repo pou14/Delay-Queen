@@ -23,14 +23,46 @@ export function greatCircle(a,b,previousLon=a.lon,steps=128){
  for(let i=0;i<=steps;i++){const t=i/steps;let lat,lon;if(angle<1e-9){lat=a.lat;lon=a.lon}else if(Math.abs(sin)<1e-9){lat=a.lat+(b.lat-a.lat)*t;lon=a.lon+((((b.lon-a.lon)+540)%360)-180)*t}else{const v=x.map((n,j)=>n*Math.sin((1-t)*angle)/sin+y[j]*Math.sin(t*angle)/sin);lon=Math.atan2(v[1],v[0])/rad;lat=Math.atan2(v[2],Math.hypot(v[0],v[1]))/rad}const prev=points.length?points.at(-1)[0]:previousLon;while(lon-prev>180)lon-=360;while(lon-prev< -180)lon+=360;points.push([lon,lat])}return points;
 }
 export function mapBudget(n){if(n<=5)return 10;if(n<=15)return 16;if(n<=30)return 21;if(n<=60)return 26;return 30}
-// For large histories individual hero shots are sampled; all routes remain in the network.
-export function chaseIndices(n){const limit=n<=15?n:n<=30?15:12;return Array.from({length:Math.min(n,limit)},(_,i)=>limit===1?0:Math.round(i*(n-1)/(limit-1)))}
+// Every recorded flight gets its own chronological segment, regardless of history size.
+export function chaseIndices(n){return Array.from({length:n},(_,i)=>i)}
 export function prepareItinerary(records=flights,locations=airports){let previous=null;return alignItineraryLongitudes(records.map((record,index)=>{const a=locations[record.from],b=locations[record.to];if(!a||!b)throw Error('Unknown fictional airport');const connected=index>0&&records[index-1].to===record.from;const anchor=previous===null?a.lon:previous;const points=greatCircle(a,b,anchor);previous=points.at(-1)[0];return {...record,index,connected,points,distance:km(a,b),tier:tier(record.delay)}}))}
 export function flightDuration(flight){return flight.distance>6000?2.65:1.7}
 export function timelineFor(routes){
- const selected=chaseIndices(routes.length).map(i=>routes[i]);const weights=selected.map(flightDuration);const totalWeight=weights.reduce((a,b)=>a+b,0);const flightBudget=Math.max(0,mapBudget(routes.length)-5.2);let t=1.1;
- const segments=selected.map((route,i)=>{const start=t,duration=totalWeight?weights[i]/totalWeight*flightBudget:0;t+=duration;return {start,duration,end:t,route,connected:i>0&&selected[i-1].to===route.from&&Math.abs(selected[i-1].points.at(-1)[0]-route.points[0][0])<1e-5}});
+ const weights=routes.map(flightDuration),totalWeight=weights.reduce((a,b)=>a+b,0);
+ const flightBudget=Math.max(0,mapBudget(routes.length)-5.2);
+ // Keep fast cuts for dense histories, but never squeeze a flight into an
+ // unreadable single frame. Long hauls get a little more time.
+ const minShort=routes.length>30?.48:.65,minLong=routes.length>30?.78:1.0;
+ let t=1.1;
+ const segments=routes.map((route,i)=>{
+  const prior=routes[i-1];
+  const connected=!!prior&&prior.to===route.from&&Math.abs(prior.points.at(-1)[0]-route.points[0][0])<1e-5;
+  const gap=!!prior&&!connected;
+  const from=prior?.points.at(-1),to=route.points[0];
+  const separation=gap?Math.hypot(to[0]-from[0],to[1]-from[1]):0;
+  const transferDuration=gap?Math.min(.85,.30+separation*.003):0;
+  const transitionStart=t,start=t+transferDuration;
+  const duration=Math.max(route.distance>6000?minLong:minShort,totalWeight?weights[i]/totalWeight*flightBudget:0);
+  t=start+duration;
+  return {transitionStart,transferDuration,start,duration,end:t,route,connected};
+ });
  return {segments,overviewStart:t,duration:t+4.1};
+}
+
+// Time-to-record mapping is shared by playback and recording. During an
+// unrecorded transfer, the previous flight has arrived but the next has not
+// yet departed; no flight count, distance, or route is added.
+export function montageState(timeline,time){
+ const segments=timeline.segments;
+ if(!segments.length)return null;
+ let index=segments.findIndex(s=>time<s.end);
+ if(index<0)index=segments.length-1;
+ const segment=segments[index];
+ const overview=time>=timeline.overviewStart;
+ const transferring=segment.transferDuration>0&&time>=segment.transitionStart&&time<segment.start;
+ const transferProgress=transferring?Math.max(0,Math.min(1,(time-segment.transitionStart)/segment.transferDuration)):0;
+ const local=Math.max(0,Math.min(1,(time-segment.start)/segment.duration));
+ return {index,segment,local,transferring,transferProgress,completed:overview?segments.length:index};
 }
 
 export function alignItineraryLongitudes(routes){
@@ -138,7 +170,14 @@ export function airportLabelLayout(groups,{width=720,top=0,bottom=1280,maxLabels
    ['TSA','Taipei','TW',25.0697,121.552],['KHH','Kaohsiung','TW',22.5771,120.350],['NRT','Tokyo','JP',35.772,140.393],['HND','Tokyo','JP',35.5494,139.7798],['KIX','Osaka','JP',34.4347,135.244]
   ];
   const locations={...airports,...Object.fromEntries(extra.map(([code,city,country,lat,lon])=>[code,{code,city,country,lat,lon}]))};
-  const pairs=[['TPE','SFO'],['SFO','OAK'],['SFO','SJC'],['SJC','SMF'],['SMF','LAX'],['LAX','BUR'],['LAX','LGB'],['LAX','SNA'],['ONT','SAN'],['SAN','PHX'],['PHX','LAS'],['LAS','DFW'],['DFW','DAL'],['DAL','AUS'],['AUS','SAT'],['SAT','HOU'],['HOU','IAH'],['IAH','SFO'],['SFO','TPE'],['TPE','TSA'],['TSA','KHH'],['KHH','KIX'],['KIX','HND'],['HND','NRT'],['NRT','TPE']];
-  const records=Array.from({length:60},(_,i)=>{const pair=pairs[i%pairs.length],reverse=i>=pairs.length&&i<pairs.length*2;return {from:pair[reverse?1:0],to:pair[reverse?0:1],number:'DQ'+(201+i),delay:[0,22,85,null,0,42][i%6]}});
+  // A connected fictional journey, including repeat flights in the opposite
+  // direction. Never teleport between airports just to manufacture a fixture.
+  const walk=['TPE','SFO','OAK','SJC','SMF','LAX','BUR','LGB','SNA','ONT','SAN','PHX','LAS','DFW','DAL','AUS','SAT','HOU','IAH','SFO','TPE','TSA','KHH','KIX','HND','NRT','TPE'];
+  const legs=walk.length-1;
+  const records=Array.from({length:60},(_,i)=>{
+   const round=Math.floor(i/legs),offset=i%legs,reverse=round%2===1;
+   const from=reverse?walk[legs-offset]:walk[offset],to=reverse?walk[legs-offset-1]:walk[offset+1];
+   return {from,to,number:'DQ'+(201+i),delay:[0,22,85,null,0,42][i%6]};
+  });
   return {locations,records};
  }

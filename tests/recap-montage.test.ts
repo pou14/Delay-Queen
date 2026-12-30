@@ -1,10 +1,23 @@
 import {describe,it,expect} from 'vitest';
-import {airports,chaseIndices,flights,greatCircle,mapBudget,prepareItinerary,timelineFor,overviewFrame,alignItineraryLongitudes,routeGroups,clusterAirports,airportLabelLayout,denseFixture} from '../experiments/recap-3d-montage/itinerary';
+import {airports,chaseIndices,flights,greatCircle,mapBudget,prepareItinerary,timelineFor,overviewFrame,alignItineraryLongitudes,routeGroups,clusterAirports,airportLabelLayout,denseFixture,montageState} from '../experiments/recap-3d-montage/itinerary';
 describe('fictional montage planning',()=>{
  it('keeps real endpoints and unwraps international date line paths',()=>{const p=greatCircle(airports.TPE,airports.SFO);expect(p[0][0]).toBeCloseTo(airports.TPE.lon);expect(p.at(-1)![0]).toBeCloseTo(airports.SFO.lon+360);for(let i=1;i<p.length;i++)expect(Math.abs(p[i][0]-p[i-1][0])).toBeLessThan(180)});
  it('keeps connected legs continuous and classifies all six records',()=>{const routes=prepareItinerary();expect(routes.map(x=>x.tier)).toEqual(['ontime','minorDelay','delayed','ontime','minorDelay','delayed']);for(let i=1;i<routes.length;i++){expect(routes[i].connected).toBe(true);expect(routes[i].points[0][0]).toBeCloseTo(routes[i-1].points.at(-1)![0]);expect(routes[i].points[0][1]).toBeCloseTo(routes[i-1].points.at(-1)![1])}expect(timelineFor(routes).duration).toBeGreaterThanOrEqual(15);expect(timelineFor(routes).duration).toBeLessThan(20)});
  it('marks disconnected records without creating a connecting route',()=>{const routes=prepareItinerary([flights[0],flights[2]]);expect(routes[1].connected).toBe(false);expect(routes).toHaveLength(2);expect(routes[1].points[0][1]).toBeCloseTo(airports.LAX.lat)});
- it('bounds large-history shot counts and assigns the documented time budgets',()=>{expect([1,10,25,50,100].map(mapBudget)).toEqual([10,16,21,26,30]);const picks=chaseIndices(100);expect(picks).toHaveLength(12);expect(picks[0]).toBe(0);expect(picks.at(-1)).toBe(99);expect(new Set(picks).size).toBe(12);expect(timelineFor(Array.from({length:100},(_,i)=>({...prepareItinerary()[i%6],index:i}))).duration).toBeCloseTo(30)});
+ it('plays every flight in order, with a minimum readable flight duration',()=>{
+  expect(chaseIndices(100)).toEqual(Array.from({length:100},(_,i)=>i));
+  const {records,locations}=denseFixture(),routes=prepareItinerary(records,locations),plan=timelineFor(routes);
+  expect(plan.segments.map(s=>s.route.index)).toEqual(Array.from({length:60},(_,i)=>i));
+  expect(plan.segments.every(s=>s.duration>=.48)).toBe(true);
+  for(let i=0;i<plan.segments.length;i++){const s=plan.segments[i];expect(montageState(plan,s.start+s.duration/2)?.completed).toBe(i);expect(montageState(plan,s.end)?.completed).toBe(i+1)}
+ });
+ it('repositions the camera during a real itinerary gap without advancing the counter',()=>{
+  const routes=prepareItinerary([flights[0],flights[2]]),plan=timelineFor(routes),second=plan.segments[1];
+  expect(second.transferDuration).toBeGreaterThan(0);expect(second.transitionStart).toBe(plan.segments[0].end);
+  const during=montageState(plan,second.transitionStart+second.transferDuration/2);
+  expect(during?.transferring).toBe(true);expect(during?.completed).toBe(1);expect(during?.local).toBe(0);
+  expect(montageState(plan,second.start)?.transferring).toBe(false);expect(montageState(plan,second.end)?.completed).toBe(2);
+ });
  it('fits the complete Pacific route geometry north-up inside a horizontal panel',()=>{
   const routes=prepareItinerary(),frame=overviewFrame(routes)!;
   expect(frame.up).toEqual([0,0,-1]);expect(frame.centerLon).toBeGreaterThan(180);expect(frame.centerLon).toBeLessThan(210);
@@ -43,6 +56,6 @@ describe('fictional montage planning',()=>{
  it('provides a dense review fixture with repeated routes and many nearby airports',()=>{
   const {records,locations}=denseFixture(),routes=prepareItinerary(records,locations),groups=routeGroups(routes);
   expect(routes).toHaveLength(60);expect(new Set(routes.flatMap(r=>[r.from,r.to])).size).toBeGreaterThan(20);
-  expect(groups.reduce((s,g)=>s+g.count,0)).toBe(60);expect(timelineFor(routes).duration).toBeCloseTo(26);
+  expect(groups.reduce((s,g)=>s+g.count,0)).toBe(60);expect(routes.slice(1).every(r=>r.connected)).toBe(true);expect(timelineFor(routes).segments).toHaveLength(60);
  });
 });

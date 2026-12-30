@@ -8,7 +8,7 @@ import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 import land from './land50.json';
 import boundaries from './borders50.json';
 import {statusColors} from '../../src/status-colors';
-import {airports as baseAirports,flights,prepareItinerary,timelineFor,overviewFrame,routeGroups,clusterAirports,airportLabelLayout,denseFixture} from './itinerary.js';
+import {airports as baseAirports,flights,prepareItinerary,timelineFor,overviewFrame,routeGroups,clusterAirports,airportLabelLayout,denseFixture,montageState} from './itinerary.js';
 
 // A standalone, fictional review study: no authenticated records or provider calls.
 const DESIGN_W=720,DESIGN_H=1280;
@@ -34,7 +34,7 @@ const pathAt=(route,t)=>{const n=clamp(t,0,1)*(route.points.length-1),i=Math.min
 const direction=(route,t)=>{const a=pathAt(route,Math.max(0,t-.006)),b=pathAt(route,Math.min(1,t+.006));return b.sub(a).setY(0).normalize()};
 const angle=v=>Math.atan2(v.x,v.z);
 function shortest(a,b){return ((b-a+Math.PI*3)%(Math.PI*2))-Math.PI}
-function compressed(t){const x=clamp(t,0,1);return .5+.5*Math.tanh(8.0*(x-.5))/Math.tanh(8.0/2)}
+function compressed(t){const x=clamp(t,0,1);return .60*x+.40*x*x*(3-2*x)}
 // Draw the existing detailed Natural Earth polygons as actual vector meshes.
 // No large raster atlas: the map stays crisp when the camera zooms in.
 const mapPaint={ocean:'#e6d9ef',land:'#faf9f6',coast:'#c7becb',border:'#d5ced6'};
@@ -128,10 +128,11 @@ function drawOverviewMarkers(){
  }
  ctx.restore();
 }
-function drawOverlay(time,segment,progress,completed,distance,overview){
+function drawOverlay(time,segment,progress,completed,distance,overview,transferring=false){
  ctx.setTransform(renderW/DESIGN_W,0,0,renderH/DESIGN_H,0,0);let top=ctx.createLinearGradient(0,0,0,250);top.addColorStop(0,'#21172deb');top.addColorStop(.65,'#5d345eaa');top.addColorStop(1,'#5d345e00');ctx.fillStyle=top;ctx.fillRect(0,0,DESIGN_W,250);let bottom=ctx.createLinearGradient(0,940,0,1280);bottom.addColorStop(0,'#35233e00');bottom.addColorStop(.45,'#523556c9');bottom.addColorStop(1,'#21172df5');ctx.fillStyle=bottom;ctx.fillRect(0,940,DESIGN_W,340);
  label('DELAY QUEEN   /   ANNUAL ROUTES',36,52,19,'#f3d3e4',800);label('FICTIONAL FLIGHTS · 2025',36,80,16,'#f5e7f1d9',650);
- const route=segment?.route;if(!overview&&route){const f=route.from+'  →  '+route.to;label(f,36,150,42,'#fff',800);label(route.number+'  ·  '+(route.tier==='ontime'?'ON TIME':route.tier==='minorDelay'?`MINOR DELAY · ${route.delay} MIN`:route.tier==='unknown'?'UNKNOWN STATUS':`DELAYED · ${route.delay} MIN`),38,185,20,palette[route.tier],800);const show=smooth(.66,.94,progress);ctx.save();ctx.globalAlpha=show;label(airports[route.to].city,38,219,18,'#f3e8f2',500);ctx.restore()}
+ const route=segment?.route;if(transferring&&!overview&&route){label('NEXT RECORDED FLIGHT',36,150,31,'#fff',800);label('DEPARTING FROM '+route.from,38,185,20,'#f3dce9',700)}
+ if(!transferring&&!overview&&route){const f=route.from+'  →  '+route.to;label(f,36,150,42,'#fff',800);label(route.number+'  ·  '+(route.tier==='ontime'?'ON TIME':route.tier==='minorDelay'?`MINOR DELAY · ${route.delay} MIN`:route.tier==='unknown'?'UNKNOWN STATUS':`DELAYED · ${route.delay} MIN`),38,185,20,palette[route.tier],800);const show=smooth(.66,.94,progress);ctx.save();ctx.globalAlpha=show;label(airports[route.to].city,38,219,18,'#f3e8f2',500);ctx.restore()}
  if(overview){label('YOUR YEAR IN ROUTES',36,150,31,'#fff',800);label(`${routes.length} FLIGHTS   ·   ${visitedCodes.size} AIRPORTS   ·   ${visitedCountries.size} COUNTRIES`,38,185,18,'#f0dce9',750);label(`${pairCount} ROUTES · REPEATED FLIGHTS COMBINED`,38,220,15,'#f0dce9',650);if(visitedCodes.size>8)label('NEARBY AIRPORTS GROUPED FOR CLARITY',38,248,14,'#f0dce9',600)}
  label(String(completed),36,1056,58,'#fff',800);ctx.font='800 58px system-ui, sans-serif';label(`/ ${routes.length}`,46+ctx.measureText(String(completed)).width,1054,24,'#e6bfd7',700);label('COMPLETED',37,1088,18,'#e8c9db',750);
  const d=Math.round(distance).toLocaleString('en-US');label(d+' KM',260,1054,37,'#fff',800);label('ESTIMATED DISTANCE',262,1088,18,'#e8c9db',750);
@@ -139,9 +140,9 @@ function drawOverlay(time,segment,progress,completed,distance,overview){
  label('世界很大，登機門也很會換。',38,1190,21,'#f3dce9',650);label('ILLUSTRATIVE AIRPORT ROUTES · NATURAL EARTH / OURAIRPORTS',38,1238,14,'#e4cfdfdd',600,650);
 }
 function render(time){
- if(!renderer||!aircraft||disposed)return;const overview=smooth(timeline.overviewStart,timeline.duration-1.1,time);let index=timeline.segments.findIndex(s=>time<s.end);if(index<0)index=timeline.segments.length-1;const segment=timeline.segments[index],route=segment.route,local=clamp((time-segment.start)/segment.duration,0,1),progress=compressed(local),point=pathAt(route,progress),dir=direction(route,progress);let heading=angle(dir);
+ if(!renderer||!aircraft||disposed)return;const overview=smooth(timeline.overviewStart,timeline.duration-1.1,time),state=montageState(timeline,time);if(!state)return;const {index,segment,local,transferring,transferProgress,completed}=state,route=segment.route,progress=compressed(local),point=pathAt(route,progress),dir=direction(route,progress);let heading=angle(dir);
  if(index>0&&segment.connected&&local<.22){const prior=timeline.segments[index-1].route,previous=angle(direction(prior,1)),mix=smooth(0,.22,local);heading=previous+shortest(previous,heading)*mix}
- const forward=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading)),right=new THREE.Vector3(Math.cos(heading),0,-Math.sin(heading));aircraft.position.copy(point).setY(.75+.25*Math.sin(Math.PI*progress));const basis=new THREE.Matrix4().makeBasis(right,new THREE.Vector3(0,1,0),forward);aircraft.quaternion.setFromRotationMatrix(basis);const ahead=direction(route,Math.min(.999,progress+.03));const curve=clamp(shortest(heading,angle(ahead)),-.15,.15);aircraft.rotateZ(-curve*.7);aircraft.visible=overview<.72;aircraftShadow.position.copy(point).setY(.07);aircraftShadow.visible=aircraft.visible;aircraftShadow.material.opacity=1-overview;
+ const forward=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading)),right=new THREE.Vector3(Math.cos(heading),0,-Math.sin(heading));aircraft.position.copy(point).setY(.75+.25*Math.sin(Math.PI*progress));const basis=new THREE.Matrix4().makeBasis(right,new THREE.Vector3(0,1,0),forward);aircraft.quaternion.setFromRotationMatrix(basis);const ahead=direction(route,Math.min(.999,progress+.03));const curve=clamp(shortest(heading,angle(ahead)),-.15,.15);aircraft.rotateZ(-curve*.7);aircraft.visible=overview<.72&&!transferring;aircraftShadow.position.copy(point).setY(.07);aircraftShadow.visible=aircraft.visible;aircraftShadow.material.opacity=1-overview;
  for(let i=0;i<groups.length;i++){
   const group=groups[i],first=group.indices[0],shown=first<route.index?1:first===route.index?progress:0;
   const network=smooth(0,.65,overview),amount=Math.max(shown,network);
@@ -150,9 +151,23 @@ function render(time){
   lines[i].material.linewidth=lerp(3.3,finalWidth,overview)*(renderW/DESIGN_W);
   lines[i].material.opacity=lerp(.96,groups.length>35?.77:.94,overview);
  }
- const completed=time>=timeline.overviewStart?routes.length:route.index,distance=time>=timeline.overviewStart?totalKm:routes.slice(0,route.index).reduce((s,r)=>s+r.distance,0)+route.distance*progress;
+ const distance=time>=timeline.overviewStart?totalKm:routes.slice(0,completed).reduce((s,r)=>s+r.distance,0)+(transferring?0:route.distance*progress);
  for(const marker of markers.values()){const isActive=route.from===marker.code||route.to===marker.code,visited=routes.slice(0,route.index).some(r=>r.from===marker.code||r.to===marker.code)||route.from===marker.code||(progress>.55&&route.to===marker.code);marker.group.visible=overview<=.7&&(overview>.05||visited);const pulse=isActive?1+.18*Math.sin(Math.PI*progress):1;marker.ring.scale.setScalar(pulse);marker.ring.material.opacity=isActive?.85:.42}
- const cameraPos=point.clone().addScaledVector(forward,-14).addScaledVector(right,2.5).add(new THREE.Vector3(0,12,0));const look=point.clone().addScaledVector(forward,2.3);const open=smooth(0,1.1,time);cameraPos.add(new THREE.Vector3(0,(1-open)*8,0));
+ // Connected flights share the same airport and heading eases from the
+ // preceding arrival. A real diary gap gets a camera-only reposition:
+ // hide the aircraft and preserve all counters, rather than drawing a
+ // flight that the user never recorded or flashing to the next country.
+ let cameraAnchor=point.clone(),cameraHeading=heading,extraHeight=0;
+ if(transferring&&index>0){
+  const prior=timeline.segments[index-1].route,arrival=pathAt(prior,1),departure=pathAt(route,0);
+  const u=smooth(0,1,transferProgress),oldHeading=angle(direction(prior,1));
+  cameraAnchor=arrival.clone().lerp(departure,u);
+  cameraHeading=oldHeading+shortest(oldHeading,angle(direction(route,0)))*u;
+  extraHeight=Math.min(180,arrival.distanceTo(departure)*.65)*Math.sin(Math.PI*u);
+ }
+ const cameraForward=new THREE.Vector3(Math.sin(cameraHeading),0,Math.cos(cameraHeading)),cameraRight=new THREE.Vector3(Math.cos(cameraHeading),0,-Math.sin(cameraHeading));
+ const cameraPos=cameraAnchor.clone().addScaledVector(cameraForward,-14-extraHeight*.28).addScaledVector(cameraRight,2.5).add(new THREE.Vector3(0,12+extraHeight,0));
+ const look=cameraAnchor.clone().addScaledVector(cameraForward,2.3);const open=smooth(0,1.1,time);cameraPos.add(new THREE.Vector3(0,(1-open)*8,0));
  const networkCenter=position(networkFrame.centerLon,networkFrame.centerLat),networkPos=networkCenter.clone().setY(networkFrame.altitude);camera.position.copy(cameraPos).lerp(networkPos,overview);const focus=look.clone().lerp(networkCenter,overview);
  // North is negative Z on the geographic plane. At the end the camera is
  // directly overhead, with north at the top of the portrait canvas.
@@ -163,8 +178,7 @@ function render(time){
  // V2's plum-to-rose backdrop is visible beyond the tilted world and under composited overlays.
  ctx.setTransform(1,0,0,1,0,0);const bg=ctx.createLinearGradient(0,0,renderW,renderH);bg.addColorStop(0,'#17132e');bg.addColorStop(.57,'#5d345e');bg.addColorStop(1,'#d982a4');ctx.fillStyle=bg;ctx.fillRect(0,0,renderW,renderH);// The final network is a horizontal geographic panel inside a vertical film.
  const scaleY=renderH/DESIGN_H,top=networkFrame.bandTop*overview*scaleY,bottom=(DESIGN_H-networkFrame.bandBottom)*overview*scaleY;ctx.save();ctx.beginPath();ctx.rect(0,top,renderW,renderH-top-bottom);ctx.clip();ctx.drawImage(renderer.domElement,0,0,renderW,renderH);ctx.restore();ctx.setTransform(renderW/DESIGN_W,0,0,renderH/DESIGN_H,0,0);
- markerLabels(route.index,overview>.7,progress);drawOverlay(time,segment,progress,completed,distance,overview>.7);
- if(index>0&&!segment.connected&&local<.22){ctx.save();ctx.globalAlpha=1-smooth(0,.22,local);ctx.fillStyle='#4e315c';ctx.fillRect(0,0,DESIGN_W,DESIGN_H);ctx.restore()}
+ if(!transferring)markerLabels(route.index,overview>.7,progress);drawOverlay(time,segment,progress,completed,distance,overview>.7,transferring);
 }
 function tick(now){if(disposed)return;if(!last)last=now;if(playing){elapsed=Math.min(timeline.duration,elapsed+(now-last)/1000);if(elapsed>=timeline.duration){playing=false;play.textContent='Replay'}}last=now;if(!recorder)render(elapsed);seek.value=String(elapsed);animation=requestAnimationFrame(tick)}
 play.onclick=()=>{if(elapsed>=timeline.duration)elapsed=0;playing=!playing;play.textContent=playing?'Pause':'Play';last=0};seek.oninput=()=>{elapsed=Number(seek.value);render(elapsed)};
