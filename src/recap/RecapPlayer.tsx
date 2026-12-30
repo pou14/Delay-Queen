@@ -4,6 +4,7 @@ import type {Flight,AirportInfo} from '../model';
 import {prepareRecap} from './recapData';
 import {makeTimeline,advanceCard} from './recapTimeline';
 import {renderRecapCard} from './recapRenderer';
+import {presentRecap} from './recapViewport';
 import {loadRecapMontage} from './recapMontage';
 import type {MontageRenderer} from './recap3d.js';
 import type {Intensity} from './recapNarration';
@@ -32,6 +33,8 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
  useEffect(()=>{let active=true;montagePending.current=!!data.routes.length;setMapState(data.routes.length?'loading':'none');if(data.routes.length){loadRecapMontage(data,en).then(value=>{if(!active){value.dispose();return}montage.current=value;montagePending.current=false;setMapState('3d')},(error:unknown)=>{if(active){console.warn('[Delay Queen] 3D map initialization failed:',error);montagePending.current=false;setMapState('fallback')}})}return()=>{active=false;montage.current?.dispose();montage.current=null}},[data,en]);
  useEffect(()=>{
   let frame=0,last=0,shown=0,drawn=-1,drawnCard=-1,drawnRevision=-1,logoReady=false;
+  const art=document.createElement('canvas');art.width=720;art.height=1280;
+  let displayW=0,displayH=0;
   const tick=(now:number)=>{
    const delta=last?Math.min(.1,(now-last)/1000):0;last=now;
    const index=cardRef.current,current=scenes[index],waiting=current.id==='map'&&montagePending.current;
@@ -41,10 +44,20 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
     if(next.finished){playing.current=false;setPlaying(false);setPosition(next.position)}
    }
    const ready=!!logo.current?.complete;
-   if(canvas.current&&!waiting&&(index!==drawnCard||time.current!==drawn||ready!==logoReady||revision.current!==drawnRevision||transition.current)){
-    const target=canvas.current;
-    try{renderRecapCard(target,data,current,time.current,en,intensity,logo.current,reducedMotion,montage.current)}
-    catch(error){console.warn('[Delay Queen] 3D map rendering failed:',error);montage.current?.dispose();montage.current=null;setMapState('fallback');renderRecapCard(target,data,current,time.current,en,intensity,logo.current,reducedMotion)}
+   const mobile=window.matchMedia('(max-width:720px)').matches;
+   const output=canvas.current;
+   const cw=output?.clientWidth??0,ch=output?.clientHeight??0;
+   const changed=cw!==displayW||ch!==displayH;
+   if(output&&!waiting&&(changed||index!==drawnCard||time.current!==drawn||ready!==logoReady||revision.current!==drawnRevision||transition.current)){
+    const target=output;displayW=cw;displayH=ch;
+    const density=Math.min(2,window.devicePixelRatio||1);
+    const w=mobile?Math.max(1,Math.round(cw*density)):720,h=mobile?Math.max(1,Math.round(ch*density)):1280;
+    if(target.width!==w||target.height!==h){target.width=w;target.height=h}
+    try{renderRecapCard(art,data,current,time.current,en,intensity,logo.current,reducedMotion,montage.current)}
+    catch(error){console.warn('[Delay Queen] 3D map rendering failed:',error);montage.current?.dispose();montage.current=null;setMapState('fallback');renderRecapCard(art,data,current,time.current,en,intensity,logo.current,reducedMotion)}
+    const controls=overlay.current?.querySelector('.recap-story-header')?.getBoundingClientRect();
+    const bounds=target.getBoundingClientRect();
+    presentRecap(art,target,mobile,controls?Math.max(0,(controls.bottom-bounds.top)*density):0);
     const fade=transition.current;
     if(fade){
      if(!fade.start)fade.start=now;
@@ -57,7 +70,7 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
    if(playing.current&&now-shown>100){setPosition(time.current);shown=now}
    frame=requestAnimationFrame(tick);
   };
-  frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame)
+  frame=requestAnimationFrame(tick);return()=>{cancelAnimationFrame(frame);art.width=art.height=0}
  },[data,scenes,en,intensity,reducedMotion,mapState]);
  useEffect(()=>()=>{const fade=transition.current;if(fade)fade.canvas.width=fade.canvas.height=0;transition.current=null},[]);
  useEffect(()=>{
