@@ -63,11 +63,12 @@ export function annualReport(flights: Flight[], year: string) {
   };
 }
 
-export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks=null}: {flights: Flight[]; recapFlights?: Flight[]; airports?: Record<string, AirportInfo>;unlocks?:readonly RecapUnlock[]|null}) {
+export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks=null,recapTarget,onRecapTargetHandled}: {flights: Flight[]; recapFlights?: Flight[]; airports?: Record<string, AirportInfo>;unlocks?:readonly RecapUnlock[]|null;recapTarget?:{year:string}|null;onRecapTargetHandled?:()=>void}) {
   const [recap, setRecap] = useState<null | 'play' | 'export'>(null);
   const years = [...new Set(flights.map(flight => flight.date.slice(0, 4)))].sort().reverse();
   const [year, setYear] = useState(years[0] || String(new Date(Date.now()+8*60*60*1000).getUTCFullYear()));
   const [now,setNow]=useState(()=>Date.now());
+  useEffect(()=>{if(!recapTarget)return;if(years.includes(recapTarget.year)&&isRecapUnlocked(recapTarget.year)){setYear(recapTarget.year);setNow(Date.now());const frame=requestAnimationFrame(()=>{document.getElementById('annual-recap-section')?.scrollIntoView({block:'start',behavior:'auto'});onRecapTargetHandled?.()});return()=>cancelAnimationFrame(frame)}onRecapTargetHandled?.()},[recapTarget]);
   const recapSeason=isRecapUnlocked(year,now);
   useEffect(()=>{
     const refresh=()=>setNow(Date.now());
@@ -302,7 +303,7 @@ export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks
           </select>
         </label>
       </div>
-      {recapSeason&&<div className="recap-preview"><div className="recap-preview-copy"><span>DELAY QUEEN / {year}</span><h3>{auditText("年度飛行回顧","Your Year in Flight")}</h3><p>{auditText("這一年，你到底飛去哪裡受苦了？","A year of takeoffs, touchdowns, and questionable punctuality.")}</p><div><button type="button" onClick={()=>openRecap('play')}>{auditText("播放年度回顧","Play Annual Recap")}</button><button type="button" onClick={()=>openRecap('export')}>{auditText("下載年度回顧","Download Recap")}</button></div></div><div className="recap-preview-art" aria-hidden="true"><span>✈</span><b>{year}</b><i>YOUR YEAR<br/>IN FLIGHT</i></div></div>}
+      {recapSeason&&<div id="annual-recap-section" className="recap-preview"><div className="recap-preview-copy"><span>DELAY QUEEN / {year}</span><h3>{auditText("年度飛行回顧","Your Year in Flight")}</h3><p>{auditText("這一年，你到底飛去哪裡受苦了？","A year of takeoffs, touchdowns, and questionable punctuality.")}</p><div><button type="button" onClick={()=>openRecap('play')}>{auditText("播放年度回顧","Play Annual Recap")}</button><button type="button" onClick={()=>openRecap('export')}>{auditText("下載年度回顧","Download Recap")}</button></div></div><div className="recap-preview-art" aria-hidden="true"><span>✈</span><b>{year}</b><i>YOUR YEAR<br/>IN FLIGHT</i></div></div>}
       {recapSeason && recap && <Suspense fallback={<p role="status">{auditText("正在載入回顧…","Loading recap…")}</p>}><RecapPlayer key={year} unlocks={unlocks} flights={recapFlights} airports={airports} year={year} english={auditText("zh","en")==="en"} startExport={recap==='export'} onClose={()=>setRecap(null)}/></Suspense>}
       <div className="wrapped-preview">
         <h3>{year} {auditText("年度倒楣報告","Annual flight report")}</h3><p>{auditText("來看看你今年浪費了多少生命。","See how much time you spent waiting this year.")}</p>{flights.some(f=>f.date.slice(0,4)===year&&f.tracking?.source==='aerodatabox')&&<p>{auditText("歷史航班時間可能包含估算值。航班資料來源：","Historical flight times may include estimates. Flight data source: ")}<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a>。</p>}

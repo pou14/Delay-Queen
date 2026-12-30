@@ -10,6 +10,7 @@ import {createRoot} from 'react-dom/client';
 import {Plane,BarChart3,House,Map as MapIcon,Award,Plus,X,Percent,PlaneTakeoff,PlaneLanding,Clock3,ChartNoAxesCombined,Timer,RotateCcw} from 'lucide-react';
 import {Flight,stats,punctuality,withLiveSnapshot,independentFlight,exportableFlights} from './model';
 import './style.css';
+import {latestAvailableRecapYear} from './recap/recapSeason';
 import {AviationLoading} from './AviationLoading';
 import i18n from './i18n';
 import {ProviderQuotaBanner,type ProviderWarnings} from './ProviderQuotaBanner';
@@ -201,8 +202,12 @@ function App(){
  async function save(e:React.FormEvent){e.preventDefault();if(!editing||saveLock.current||searchLock.current)return;saveLock.current=true;setSaving(true);try{await api('/flights'+(editing.id?'/'+editing.id:''),{method:editing.id?'PATCH':'POST',body:JSON.stringify(editing)});invalidateSearch();setEditing(null);setMessage(auditText("又多了一筆罪證。航班已儲存。","Flight saved successfully."));setAchievementRevision(n=>n+1);void refresh()}catch(e){setMessage(localizeServiceMessage((e as Error).message))}finally{saveLock.current=false;setSaving(false)}}
  async function check(id:string){if(checkLock.current.has(id))return;const version=++noticeVersion.current;checkLock.current.add(id);setChecking(current=>[...current,id]);setNotice('');try{const r=await api('/flights/'+id+'/refresh',{method:'POST'});const text=refreshSuccess(r,flights.some(f=>f.id===id&&(f.departure_delay!==null||f.arrival_delay!==null)));if(version===noticeVersion.current)setNotice(text);refresh()}catch(e){const raw=e instanceof ApiError?e.raw:(e as Error).message;if(version===noticeVersion.current)setNotice(refreshFailure(raw,(e as Error).message))}finally{checkLock.current.delete(id);setChecking(current=>current.filter(value=>value!==id))}}
  async function remove(id:string){if(!confirm(auditText("確定要從航班日記中刪除此筆紀錄嗎？","Delete this flight from your diary?")))return;try{await api('/flights/'+id,{method:'DELETE'});setAchievementRevision(n=>n+1);refresh()}catch(e){setMessage(localizeServiceMessage((e as Error).message))}}
+ const [recapBannerNow,setRecapBannerNow]=useState(()=>Date.now());
+ const [recapTarget,setRecapTarget]=useState<{year:string}|null>(null);
+ useEffect(()=>{const update=()=>setRecapBannerNow(Date.now());const timer=window.setInterval(update,60000);window.addEventListener('focus',update);document.addEventListener('visibilitychange',update);return()=>{window.clearInterval(timer);window.removeEventListener('focus',update);document.removeEventListener('visibilitychange',update)}},[]);
  const currentFlights=sample??flights;
  const visibleFlights=currentFlights.map(f=>withLiveSnapshot(f,Date.now())),independentFlights=currentFlights.map(independentFlight);
+ const recapBannerYear=latestAvailableRecapYear(visibleFlights,recapBannerNow);
  const achievementDemo=!!sample;
  const achievementUserId=(user?.id||'guest')+(sample?':sample':'');
  const achievementProgress=calculateAchievementProgress(
@@ -280,6 +285,7 @@ function App(){
  {sample&&<p role="status" className="notice">{i18n.t("shell.s45")}</p>}
  {page==='Home'&&<>
   <section className="hero"><div><div className="kicker">{i18n.t("shell.s1")}</div><h1>{i18n.t("shell.s26")}</h1><p>{i18n.t("shell.s27")}</p></div><Mascot/></section>
+  {recapBannerYear&&<button type="button" className="home-recap-banner" onClick={()=>{setRecapTarget({year:recapBannerYear});setPage('Statistics')}}><span className="home-recap-mark" aria-hidden="true">✦</span><span className="home-recap-copy"><small>DELAY WRAPPED · {recapBannerYear}</small><strong>{auditText(`${recapBannerYear} 年度飛行回顧已解鎖！`,`${recapBannerYear} recap is ready!`)}</strong><span>{auditText('查看你的年度飛行故事','Explore your year in flight')}</span></span><span className="home-recap-arrow" aria-hidden="true">→</span></button>}
   {pendingFlights.length>0&&user.role!=='viewer'&&<section className="pending-reminder" role="status"><strong>{auditText("有 ","You have ")}{pendingFlights.length} {auditText("班航班等你確認"," flights to confirm")}</strong><button onClick={()=>setPendingModal(true)}>{i18n.t("shell.s42")}</button></section>}
   <DashboardModules modules={[
    {id:'metrics',title:'航班統計',content:<div className="metrics">{[['✈','已完成',s.done],['☁','延誤',s.delayed],['◷','累積浪費生命',visibleFlights.some(f=>f.operational==='landed'&&f.departure_delay!==null)?s.total:'—'],['✧','準時',s.onTime]].map(([icon,label,n])=><div className="metric card" key={uiText(label)}><span>{icon}</span><strong>{typeof n==='number'?n.toLocaleString():n}</strong><small>{uiText(label)}</small></div>)}</div>},
@@ -328,7 +334,7 @@ function App(){
     </Suspense>
     <div className="statistics-full-width statistics-friends"><Friends airports={airports} revision={flights}/></div>
     <Suspense fallback={<p className="statistics-full-width">{uiText("正在載入年度報告…")}</p>}>
-     <div className="statistics-full-width statistics-wrapped"><Wrapped flights={visibleFlights} recapFlights={currentFlights} airports={airports} unlocks={!achievementDemo&&achievementState.stored.userId===achievementUserId?(achievementState.stored.unlocks??null):null}/></div>
+     <div className="statistics-full-width statistics-wrapped"><Wrapped recapTarget={recapTarget} onRecapTargetHandled={()=>setRecapTarget(null)} flights={visibleFlights} recapFlights={currentFlights} airports={airports} unlocks={!achievementDemo&&achievementState.stored.userId===achievementUserId?(achievementState.stored.unlocks??null):null}/></div>
     </Suspense>
    </div>
   )}
