@@ -6,12 +6,20 @@ import {caption,type Intensity} from './recapNarration';
 import {sceneAt,type Scene} from './recapTimeline';
 
 const W=1080,H=1920;
-// One stationary brand mark for every scene, including the 3D map.
-// Preserve the original finale's exact artwork coordinates and size.
-function drawRecapLogo(c:CanvasRenderingContext2D,logo:HTMLImageElement|null){
- if(logo?.complete&&logo.naturalWidth)c.drawImage(logo,862,96,120,120);
-}
 const ease=(x:number)=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+// Every card shares the same anchor and a short, gently eased entrance.
+// A nonzero initial opacity keeps the mark visible during card crossfades.
+// At rest the exact original finale bounds are (862,96,120,120).
+export function recapLogoFrame(local:number){
+ const p=ease(local/.55),size=120*(.88+.12*p);
+ return {x:922-size/2,y:156-size/2,size,opacity:.55+.45*p};
+}
+function drawRecapLogo(c:CanvasRenderingContext2D,logo:HTMLImageElement|null,local:number){
+ if(!logo?.complete||!logo.naturalWidth)return;
+ const frame=recapLogoFrame(local);
+ c.globalAlpha=frame.opacity;
+ c.drawImage(logo,frame.x,frame.y,frame.size,frame.size);
+}
 function label(c:CanvasRenderingContext2D,text:string,x:number,y:number,size:number,color='#fff',weight=500,max=940){c.fillStyle=color;c.font=`${weight} ${size}px system-ui, sans-serif`;c.textAlign='left';c.fillText(text,x,y,max)}
 function lines(c:CanvasRenderingContext2D,text:string,x:number,y:number,size:number,max=900){c.font=`500 ${size}px system-ui, sans-serif`;let line='';let row=0;for(const word of text.split(/(?<=\s)|(?=[\u3400-\u9fff])/u)){const next=line+word;if(c.measureText(next).width>max&&line){label(c,line,x,y+row*size*1.45,size,'#e8ddea',500,max);line=word;row++}else line=next}label(c,line,x,y+row*size*1.45,size,'#e8ddea',500,max)}
 function bg(c:CanvasRenderingContext2D,id:string,t:number){const palettes:Record<string,[string,string,string]>={intro:['#17132e','#5d345e','#d982a4'],flights:['#221735','#7d446c','#ebaaa8'],map:['#101d31','#293c54','#6d5474'],outcomes:['#1a2636','#405e68','#ab8498'],monthly:['#201a35','#564369','#c18a9e'],delay:['#251329','#713c5a','#b96d83'],rate:['#191c37','#4c416e','#b581b6'],worst:['#281722','#72404c','#df987e'],award:['#21192a','#654966','#c59b80'],achievements:['#241832','#644271','#d79ab1'],final:['#21152f','#71416d','#d88aa7']};const p=palettes[id];const g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,p[0]);g.addColorStop(.57,p[1]);g.addColorStop(1,p[2]);c.fillStyle=g;c.fillRect(0,0,W,H);const glow=c.createRadialGradient(850,370,0,850,370,850);glow.addColorStop(0,'#f1b7d522');glow.addColorStop(1,'#ffffff00');c.fillStyle=glow;c.fillRect(0,0,W,H);c.strokeStyle='#ffffff12';c.lineWidth=2;for(let i=0;i<9;i++){c.beginPath();c.moveTo(-100,400+i*210+(t%1)*15);c.lineTo(1200,100+i*210+(t%1)*15);c.stroke()}}
@@ -82,8 +90,9 @@ export function renderRecapCard(canvas:HTMLCanvasElement,data:RecapData,card:Sce
  c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';
  const time=card.start+(reducedMotion?card.duration:Math.max(0,Math.min(card.duration,local)));
  c.save();try{scene(c,data,card,time,en,intensity,montage)}finally{c.restore()}
- // Draw after scene animation so the mark never fades, slides or changes size.
- c.save();try{c.globalAlpha=1;drawRecapLogo(c,logo)}finally{c.restore()}
+ // Use the same deterministic card clock as charts and map. Reduced-motion
+ // playback and completed PNGs already pass the settled final time.
+ c.save();try{drawRecapLogo(c,logo,time-card.start)}finally{c.restore()}
 }
 const transitionLayers=new WeakMap<HTMLCanvasElement,HTMLCanvasElement>();
 export function renderRecap(canvas:HTMLCanvasElement,data:RecapData,scenes:Scene[],time:number,en:boolean,intensity:Intensity,logo:HTMLImageElement|null,reducedMotion=false,montage:MontageRenderer|null=null){

@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from 'vitest';
-import {renderRecapCard} from '../src/recap/recapRenderer';
+import {renderRecapCard,recapLogoFrame} from '../src/recap/recapRenderer';
 import {prepareRecap,greatCircle} from '../src/recap/recapData';
 import {caption} from '../src/recap/recapNarration';
 import {chaseState} from '../src/recap/recapMap';
@@ -39,7 +39,7 @@ describe('annual recap',()=>{
 });
 
 describe('consistent annual recap branding',()=>{
- it('draws the original finale logo once at the same position across every card and animation time',()=>{
+ it('draws the logo once with the same anchored entrance across every card and the original final bounds',()=>{
   const drawImage=vi.fn(),noop=()=>{},gradient={addColorStop:noop};
   const c=new Proxy({drawImage,globalAlpha:1,measureText:(s:string)=>({width:s.length*16}),createLinearGradient:()=>gradient,createRadialGradient:()=>gradient},{get(target,key){return Reflect.has(target,key)?Reflect.get(target,key):noop}});
   const canvas={width:720,height:1280,getContext:()=>c} as unknown as HTMLCanvasElement;
@@ -49,12 +49,29 @@ describe('consistent annual recap branding',()=>{
   expect(cards.map(card=>card.id)).toContain('achievements');
   expect(cards.map(card=>card.id)).toContain('map');
   for(const card of cards){
-   for(const local of [0,card.duration/2,card.duration]){
+   for(const local of [0,.275,.55,card.duration]){
     drawImage.mockClear();
     const montage=card.id==='map'?{canvas:{},render:noop,resize:noop,dispose:noop} as unknown as import('../src/recap/recap3d.js').MontageRenderer:null;
     renderRecapCard(canvas,data,card,local,true,'savage',logo,false,montage);
-    expect(drawImage.mock.calls.filter(args=>args[0]===logo)).toEqual([[logo,862,96,120,120]]);
+    const frame=recapLogoFrame(local);
+    const calls=drawImage.mock.calls.filter(args=>args[0]===logo);
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1]).toBeCloseTo(frame.x);expect(calls[0][2]).toBeCloseTo(frame.y);
+    expect(calls[0][3]).toBeCloseTo(frame.size);expect(calls[0][4]).toBeCloseTo(frame.size);
+    expect(c.globalAlpha).toBeCloseTo(frame.opacity);
    }
   }
+ });
+});
+
+describe('recap logo motion',()=>{
+ it('eases into the exact original size and position without changing its center',()=>{
+  const start=recapLogoFrame(0),middle=recapLogoFrame(.275),end=recapLogoFrame(.55);
+  expect(start.opacity).toBeCloseTo(.55);expect(start.size).toBeCloseTo(105.6);
+  expect(middle.opacity).toBeGreaterThan(start.opacity);expect(middle.opacity).toBeLessThan(end.opacity);
+  expect(middle.size).toBeGreaterThan(start.size);expect(middle.size).toBeLessThan(end.size);
+  for(const frame of [start,middle,end]){expect(frame.x+frame.size/2).toBeCloseTo(922);expect(frame.y+frame.size/2).toBeCloseTo(156)}
+  expect(end).toEqual({x:862,y:96,size:120,opacity:1});
+  expect(recapLogoFrame(10)).toEqual(end);
  });
 });
