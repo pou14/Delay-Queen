@@ -15,7 +15,8 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
  const reducedMotion=useMemo(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches,[]);
  // Keep one immutable report per open recap; background flight refreshes must
  // not restart cards or dispose/reload the aircraft mid-animation.
- const [data]=useState(()=>prepareRecap(flights,year,airports,unlocks));const scenes=useMemo(()=>makeTimeline(data),[data]);
+ const [{data,exportData}]=useState(()=>{const now=Date.now();return {data:prepareRecap(flights,year,airports,unlocks,'private',now),exportData:prepareRecap(flights,year,airports,unlocks,'export',now)}});
+ const scenes=useMemo(()=>makeTimeline(data),[data]),exportScenes=useMemo(()=>makeTimeline(exportData),[exportData]);
  const montage=useRef<MontageRenderer|null>(null),montagePending=useRef(data.routes.length>0);
  const [mapState,setMapState]=useState<'loading'|'3d'|'fallback'|'none'>(data.routes.length?'loading':'none');
  const canvas=useRef<HTMLCanvasElement>(null),time=useRef(0),cardRef=useRef(0),playing=useRef(!startExport),logo=useRef<HTMLImageElement|null>(null),controller=useRef<AbortController|null>(null),closeRef=useRef<HTMLButtonElement>(null),overlay=useRef<HTMLDivElement>(null);
@@ -23,7 +24,7 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
  const [cardIndex,setCardIndex]=useState(0),[position,setPosition]=useState(0),[isPlaying,setPlaying]=useState(!startExport),[quality,setQuality]=useState<'720'|'1080'>('720'),[exportOpen,setExportOpen]=useState(startExport),[progress,setProgress]=useState<number|null>(null),[error,setError]=useState(''),[file,setFile]=useState<{blob:Blob;name:string}|null>(null),[exportMode,setExportMode]=useState<'image'|'map'|'all'|'full'|null>(null);
  useEffect(()=>{let alive=true;if(exportOpen)void import('./recapExport').then(m=>{if(alive)setVideoSupported(!!m.exportFormat())},()=>{if(alive)setVideoSupported(false)});return()=>{alive=false}},[exportOpen]);
  const intensity:Intensity='savage';
- const card=scenes[cardIndex];
+ const card=scenes[cardIndex],exportCard=exportScenes.find(s=>s.id===card.id&&s.page===card.page);
  const exportTrigger=useRef<HTMLButtonElement>(null),exportPanel=useRef<HTMLDivElement>(null),exportClose=useRef<HTMLButtonElement>(null);
  const resumeAfterExport=useRef(startExport),resumeAfterVisibility=useRef(false);
  const transition=useRef<{canvas:HTMLCanvasElement;start:number}|null>(null),revision=useRef(0);
@@ -98,17 +99,18 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
  useEffect(()=>{if(exportOpen)exportClose.current?.focus()},[exportOpen]);
  const playLabel=isPlaying?tr('暫停','Pause'):position>=card.duration?tr('重新播放','Replay'):tr('播放','Play');
  async function start(mode:'image'|'map'|'all'|'full'){
-  const selected=scenes[cardRef.current];
-  const needsMap=mode==='map'||mode==='all'||mode==='full'||selected.id==='map';
+  const visible=scenes[cardRef.current],selected=exportScenes.find(s=>s.id===visible.id&&s.page===visible.page);
+  if((mode==='image'||mode==='map')&&!selected)return;
+  const needsMap=mode==='map'||mode==='all'||mode==='full'||selected?.id==='map';
   if(controller.current||(needsMap&&montagePending.current))return;
   playing.current=false;setPlaying(false);setError('');setFile(null);setExportMode(mode);
   const abort=new AbortController();controller.current=abort;setProgress(0);
   try{
    const {exportRecap,exportCardImage,exportCardVideo,exportCardCollection,cardFilename,exportFormat}=await import('./recapExport');
-   const options={data,scenes,english:en,intensity,quality,logo:logo.current,reducedMotion,signal:abort.signal,progress:setProgress,use3d:mapState==='3d'};
+   const options={data:exportData,scenes:exportScenes,english:en,intensity,quality,logo:logo.current,reducedMotion,signal:abort.signal,progress:setProgress,use3d:mapState==='3d'};
    let result:{blob:Blob;name:string};
-   if(mode==='image'){result={blob:await exportCardImage(options,selected),name:cardFilename(year,selected,cardRef.current,'png')}}
-   else if(mode==='map'){const video=await exportCardVideo(options,selected);result={blob:video.blob,name:cardFilename(year,selected,cardRef.current,video.extension)}}
+   if(mode==='image'&&selected){result={blob:await exportCardImage(options,selected),name:cardFilename(year,selected,exportScenes.indexOf(selected),'png')}}
+   else if(mode==='map'&&selected){const video=await exportCardVideo(options,selected);result={blob:video.blob,name:cardFilename(year,selected,exportScenes.indexOf(selected),video.extension)}}
    else if(mode==='all'){result={blob:await exportCardCollection(options,!!exportFormat()),name:`Delay-Queen-Wrapped-${year}-cards.zip`}}
    else {const video=await exportRecap(options);result={blob:video.blob,name:`Delay-Queen-Wrapped-${year}.${video.extension}`}}
    if(!abort.signal.aborted)setFile(result);
@@ -171,11 +173,13 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
    <div className="recap-export-title"><strong>{tr('匯出年度回顧','Export annual recap')}</strong><button ref={exportClose} type="button" onClick={closeExport} disabled={progress!==null} aria-label={tr('關閉匯出','Close export')}>×</button></div>
    <p className="recap-export-disclosure">{tr('回顧使用可匯出的獨立紀錄；受限制的供應商資料不包含在內。影片無音訊。','Recap uses export-eligible independent records; restricted provider data is excluded. Video is silent.')}</p>
    {data.travel.missingRoutes>0&&<p className="recap-export-disclosure">{tr(`${data.travel.missingRoutes} 班航班缺少機場座標，未顯示航線。`,`${data.travel.missingRoutes} flights lack airport coordinates and are not mapped.`)}</p>}
+   <p className="recap-export-disclosure">{tr(`私人回顧：${data.stats.done} 班已完成、${data.routes.length} 班有航線；可匯出：${exportData.stats.done} 班已完成、${exportData.routes.length} 班有航線。`,`Private recap: ${data.stats.done} completed, ${data.routes.length} mapped. Export: ${exportData.stats.done} completed, ${exportData.routes.length} mapped.`)}</p>
+   {!exportCard&&<p className="recap-export-disclosure">{tr('目前卡片沒有可匯出的資料。','This card has no exportable data.')}</p>}
    <div className="recap-export-selection">
     <span>{tr(`目前卡片 ${cardIndex+1} / ${scenes.length}`,`Current card ${cardIndex+1} / ${scenes.length}`)}</span>
-    {card.id==='map'&&videoSupported!==false?<button className="recap-export-primary" onClick={()=>start('map')} disabled={progress!==null||mapState==='loading'||videoSupported!==true}><strong>{tr('儲存目前卡片','Save current card')}</strong><small>{tr('飛行動畫 · MP4 / WebM','Flight animation · MP4 / WebM')}</small></button>:<button className="recap-export-primary" onClick={()=>start('image')} disabled={progress!==null||(card.id==='map'&&mapState==='loading')}><strong>{tr('儲存目前卡片','Save current card')}</strong><small>1080 × 1920 · PNG</small></button>}
-    {card.id==='map'&&videoSupported!==false&&<button onClick={()=>start('image')} disabled={progress!==null||mapState==='loading'}><strong>{tr('儲存飛行地圖圖片','Save map image')}</strong><small>1080 × 1920 · PNG</small></button>}
-    <button onClick={()=>start('all')} disabled={progress!==null||mapState==='loading'||videoSupported===null}><strong>{tr('匯出所有卡片','Export all cards')}</strong><small>{scenes.some(s=>s.id==='map')&&videoSupported?tr('所有 PNG 圖片＋飛行動畫 · ZIP','All PNG cards + flight clip · ZIP'):tr('所有 PNG 圖片 · ZIP','All PNG cards · ZIP')}</small></button>
+    {card.id==='map'&&videoSupported!==false?<button className="recap-export-primary" onClick={()=>start('map')} disabled={!exportCard||progress!==null||mapState==='loading'||videoSupported!==true}><strong>{tr('儲存目前卡片','Save current card')}</strong><small>{tr('飛行動畫 · MP4 / WebM','Flight animation · MP4 / WebM')}</small></button>:<button className="recap-export-primary" onClick={()=>start('image')} disabled={!exportCard||progress!==null||(card.id==='map'&&mapState==='loading')}><strong>{tr('儲存目前卡片','Save current card')}</strong><small>1080 × 1920 · PNG</small></button>}
+    {card.id==='map'&&videoSupported!==false&&<button onClick={()=>start('image')} disabled={!exportCard||progress!==null||mapState==='loading'}><strong>{tr('儲存飛行地圖圖片','Save map image')}</strong><small>1080 × 1920 · PNG</small></button>}
+    <button onClick={()=>start('all')} disabled={progress!==null||mapState==='loading'||videoSupported===null}><strong>{tr('匯出所有卡片','Export all cards')}</strong><small>{exportScenes.some(s=>s.id==='map')&&videoSupported?tr('所有 PNG 圖片＋飛行動畫 · ZIP','All PNG cards + flight clip · ZIP'):tr('所有 PNG 圖片 · ZIP','All PNG cards · ZIP')}</small></button>
     <button onClick={()=>start('full')} disabled={progress!==null||mapState==='loading'||videoSupported!==true}><strong>{tr('匯出完整影片','Create recap video')}</strong><small>{tr('完整年度動畫 · MP4 / WebM','Continuous recap · MP4 / WebM')}</small></button>
    </div>
    {videoSupported===true&&<><label>{tr('影片畫質','Video quality')} <select value={quality} disabled={progress!==null} onChange={e=>setQuality(e.target.value as '720'|'1080')}><option value="720">720p</option><option value="1080">1080p</option></select></label><p className="recap-export-disclosure">{tr('影片在裝置上即時錄製，請保持此頁面開啟。格式依瀏覽器支援而定；切換到背景會取消匯出。','Video records locally in real time. Keep this page open; backgrounding cancels export. Format depends on browser support.')}</p></>}

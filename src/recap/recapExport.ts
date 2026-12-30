@@ -8,7 +8,7 @@ import type {MontageRenderer} from './recap3d.js';
 export function exportFormat(){if(typeof MediaRecorder==='undefined'||!HTMLCanvasElement.prototype.captureStream)return null;return ['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(type=>MediaRecorder.isTypeSupported(type))??null}
 export type RecapExportOptions={data:RecapData;scenes:Scene[];english:boolean;intensity:Intensity;quality:'720'|'1080';logo:HTMLImageElement|null;reducedMotion:boolean;signal:AbortSignal;progress:(value:number)=>void;use3d?:boolean};
 export async function exportRecap(options:RecapExportOptions):Promise<{blob:Blob;extension:string}>{
- const {data,scenes,english,intensity,quality,logo,reducedMotion,signal,progress}=options;const mime=exportFormat();if(!mime)throw new Error('unsupported');if(signal.aborted)throw new DOMException('Cancelled','AbortError');
+ const {data,scenes,english,intensity,quality,logo,reducedMotion,signal,progress}=options;if(data.scope!=='export')throw new Error('Private recap cannot be exported');const mime=exportFormat();if(!mime)throw new Error('unsupported');if(signal.aborted)throw new DOMException('Cancelled','AbortError');
  const canvas=document.createElement('canvas');canvas.width=quality==='1080'?1080:720;canvas.height=quality==='1080'?1920:1280;const stream=canvas.captureStream(30);let recorder:MediaRecorder|undefined;let frame=0;let abort=()=>{};let montage:MontageRenderer|null=null;
  try {if(options.use3d&&data.routes.length&&scenes.some(s=>s.id==='map')){montage=await loadRecapMontage(data,english,canvas.width);if(signal.aborted)throw new DOMException('Cancelled','AbortError')}
   const chunks:Blob[]=[];recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:quality==='1080'?8000000:4000000});const recording=recorder;
@@ -38,6 +38,7 @@ export function cardFilename(year:string,scene:Scene,index:number,extension:stri
 export function cardVideoTimeline(scene:Scene):Scene[]{return [{...scene,start:0}]}
 export async function exportCardImage(options:RecapExportOptions,scene:Scene):Promise<Blob>{
  const {data,english,intensity,logo,signal}=options;
+ if(data.scope!=='export')throw new Error('Private recap cannot be exported');
  checkAbort(signal);
  const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
  let montage:MontageRenderer|null=null;
