@@ -25,10 +25,65 @@ export function greatCircle(a,b,previousLon=a.lon,steps=128){
 export function mapBudget(n){if(n<=5)return 10;if(n<=15)return 16;if(n<=30)return 21;if(n<=60)return 26;return 30}
 // For large histories individual hero shots are sampled; all routes remain in the network.
 export function chaseIndices(n){const limit=n<=15?n:n<=30?15:12;return Array.from({length:Math.min(n,limit)},(_,i)=>limit===1?0:Math.round(i*(n-1)/(limit-1)))}
-export function prepareItinerary(records=flights,locations=airports){let previous=null;return records.map((record,index)=>{const a=locations[record.from],b=locations[record.to];if(!a||!b)throw Error('Unknown fictional airport');const connected=index>0&&records[index-1].to===record.from;const anchor=previous===null?a.lon:previous;const points=greatCircle(a,b,anchor);previous=points.at(-1)[0];return {...record,index,connected,points,distance:km(a,b),tier:tier(record.delay)}})}
+export function prepareItinerary(records=flights,locations=airports){let previous=null;return alignItineraryLongitudes(records.map((record,index)=>{const a=locations[record.from],b=locations[record.to];if(!a||!b)throw Error('Unknown fictional airport');const connected=index>0&&records[index-1].to===record.from;const anchor=previous===null?a.lon:previous;const points=greatCircle(a,b,anchor);previous=points.at(-1)[0];return {...record,index,connected,points,distance:km(a,b),tier:tier(record.delay)}}))}
 export function flightDuration(flight){return flight.distance>6000?2.65:1.7}
 export function timelineFor(routes){
  const selected=chaseIndices(routes.length).map(i=>routes[i]);const weights=selected.map(flightDuration);const totalWeight=weights.reduce((a,b)=>a+b,0);const flightBudget=Math.max(0,mapBudget(routes.length)-5.2);let t=1.1;
- const segments=selected.map((route,i)=>{const start=t,duration=totalWeight?weights[i]/totalWeight*flightBudget:0;t+=duration;return {start,duration,end:t,route,connected:i>0&&selected[i-1].to===route.from}});
+ const segments=selected.map((route,i)=>{const start=t,duration=totalWeight?weights[i]/totalWeight*flightBudget:0;t+=duration;return {start,duration,end:t,route,connected:i>0&&selected[i-1].to===route.from&&Math.abs(selected[i-1].points.at(-1)[0]-route.points[0][0])<1e-5}});
  return {segments,overviewStart:t,duration:t+4.1};
+}
+
+export function alignItineraryLongitudes(routes){
+  // Place each unwrapped path in a common longitude neighborhood. The largest
+  // unused gap supplies a Pacific- or Atlantic-centered seam when appropriate.
+  // Keep each individual great-circle path continuous.
+  const values=[];
+  for(const route of routes)for(const [lon] of route.points)if(Number.isFinite(lon))values.push(((lon%360)+360)%360);
+  if(!values.length)return routes;
+  values.sort((a,b)=>a-b);
+  let gap=-1,start=values[0];
+  for(let i=0;i<values.length;i++){
+    const next=i+1<values.length?values[i+1]:values[0]+360;
+    if(next-values[i]>gap){gap=next-values[i];start=next%360}
+  }
+  let center=start+(360-gap)/2;
+  const anchor=routes[0].points[0][0];
+  center+=360*Math.round((anchor-center)/360);
+  return routes.map((route,i)=>{
+    let lo=Infinity,hi=-Infinity;
+    for(const [lon] of route.points){lo=Math.min(lo,lon);hi=Math.max(hi,lon)}
+    const shift=360*Math.round((center-(lo+hi)/2)/360);
+    return {...route,points:route.points.map(([lon,lat])=>[lon+shift,lat])};
+  }).map((route,i,all)=>({...route,connected:i>0&&all[i-1].to===route.from&&Math.abs(all[i-1].points.at(-1)[0]-route.points[0][0])<1e-5}));
+}
+
+export function overviewFrame(routes,{width=720,height=1280,fov=39}={}){
+  // Longitudes are continuous (unwrapped) in the prepared itinerary.
+  // Fit every sampled great-circle point, not just the airport endpoints.
+  let west=Infinity,east=-Infinity,south=Infinity,north=-Infinity;
+  const pairs=new Map();
+  for(const route of routes){
+    const key=[route.from,route.to].sort().join('|');
+    pairs.set(key,(pairs.get(key)||0)+1);
+    for(const [lon,lat] of route.points){
+      if(!Number.isFinite(lon)||!Number.isFinite(lat))continue;
+      west=Math.min(west,lon);east=Math.max(east,lon);
+      south=Math.min(south,lat);north=Math.max(north,lat);
+    }
+  }
+  if(!Number.isFinite(west))return null;
+  // lineFor() offsets repeated routes by 1.3 map units per rank.
+  const overlap=Math.max(0,...pairs.values())*.65;
+  const padding=Math.max(1.5,overlap+.6);
+  west-=padding;east+=padding;south-=padding;north+=padding;
+  const spanX=east-west,spanY=north-south;
+  const tan=Math.tan(fov*Math.PI/360),aspect=width/height;
+  // Keep room around the routes for markers and airport labels.
+  const safeWidth=.76,safeHeight=.43;
+  const altitude=Math.max(12,spanX/(2*tan*aspect*safeWidth),spanY/(2*tan*safeHeight));
+  const worldPerPixel=2*altitude*tan/height;
+  // A portrait video can contain a naturally horizontal map. Reserve the
+  // rest of the frame for the branded backdrop, headline and statistics.
+  const bandHeight=Math.min(height*.55,Math.max(height*.28,spanY/worldPerPixel+height*.13));
+  return {west,east,south,north,centerLon:(west+east)/2,centerLat:(south+north)/2,altitude,worldPerPixel,bandTop:(height-bandHeight)/2,bandBottom:(height+bandHeight)/2,up:[0,0,-1]};
 }

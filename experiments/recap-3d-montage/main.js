@@ -8,12 +8,15 @@ import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 import land from './land50.json';
 import boundaries from './borders50.json';
 import {statusColors} from '../../src/status-colors';
-import {airports,flights,prepareItinerary,timelineFor} from './itinerary.js';
+import {airports,flights,prepareItinerary,timelineFor,overviewFrame} from './itinerary.js';
 
 // A standalone, fictional review study: no authenticated records or provider calls.
-const DESIGN_W=720,DESIGN_H=1280, MIN_LON=88,MAX_LON=288,MIN_LAT=5,MAX_LAT=76;
+const DESIGN_W=720,DESIGN_H=1280;
 const output=document.querySelector('#film'),seek=document.querySelector('#seek'),play=document.querySelector('#play'),record=document.querySelector('#record'),quality=document.querySelector('#quality'),status=document.querySelector('#status');
 const ctx=output.getContext('2d',{alpha:false}),routes=prepareItinerary(),timeline=timelineFor(routes),totalKm=routes.reduce((s,r)=>s+r.distance,0);
+const networkFrame=overviewFrame(routes,{width:DESIGN_W,height:DESIGN_H,fov:39});
+const MIN_LON=Math.floor(networkFrame.west-34),MAX_LON=Math.ceil(networkFrame.east+34),MIN_LAT=Math.max(-90,Math.floor(networkFrame.south-32)),MAX_LAT=Math.min(90,Math.ceil(networkFrame.north+32));
+const longitudeCopies=Array.from({length:Math.ceil(MAX_LON/360)-Math.floor(MIN_LON/360)+3},(_,i)=>(Math.floor(MIN_LON/360)-1+i)*360);
 const visitedCodes=new Set(routes.flatMap(r=>[r.from,r.to])),visitedCountries=new Set([...visitedCodes].map(code=>airports[code].country).filter(Boolean));const pairs=new Map();for(const route of routes){const key=[route.from,route.to].sort().join('|'),items=pairs.get(key)||[];items.push(route);pairs.set(key,items)}
 seek.max=String(timeline.duration);
 const clamp=THREE.MathUtils.clamp,lerp=THREE.MathUtils.lerp;
@@ -28,14 +31,14 @@ const angle=v=>Math.atan2(v.x,v.z);
 function shortest(a,b){return ((b-a+Math.PI*3)%(Math.PI*2))-Math.PI}
 function compressed(t){const x=clamp(t,0,1);return .5+.5*Math.tanh(8.0*(x-.5))/Math.tanh(8.0/2)}
 function atlas(){
- const c=document.createElement('canvas');c.width=Math.min(6144,renderer.capabilities.maxTextureSize);c.height=Math.round(c.width*(MAX_LAT-MIN_LAT)/(MAX_LON-MIN_LON));const g=c.getContext('2d');g.fillStyle='#dcc8e8';g.fillRect(0,0,c.width,c.height);
+ const c=document.createElement('canvas');c.width=Math.min(6144,renderer.capabilities.maxTextureSize);c.height=Math.max(1,Math.min(renderer.capabilities.maxTextureSize,Math.round(c.width*(MAX_LAT-MIN_LAT)/(MAX_LON-MIN_LON))));const g=c.getContext('2d');g.fillStyle='#dcc8e8';g.fillRect(0,0,c.width,c.height);
  const xy=(p,shift)=>[(p[0]+shift-MIN_LON)/(MAX_LON-MIN_LON)*c.width,(MAX_LAT-p[1])/(MAX_LAT-MIN_LAT)*c.height];g.fillStyle='#fffaf6';g.strokeStyle='#bba7b9';g.lineWidth=1.6;
- for(const shape of land)for(const shift of [0,360]){g.beginPath();for(const ring of shape){for(let i=0;i<ring.length;i++){const [x,y]=xy(ring[i],shift);if(i===0)g.moveTo(x,y);else g.lineTo(x,y)}g.closePath()}g.fill('evenodd');g.stroke()}
- g.strokeStyle='#ad95aa';g.lineWidth=1.2;for(const shape of boundaries)for(const shift of [0,360]){g.beginPath();for(const ring of shape)ring.forEach((point,i)=>{const [x,y]=xy(point,shift);if(i===0)g.moveTo(x,y);else g.lineTo(x,y)});g.stroke()}
+ for(const shape of land)for(const shift of longitudeCopies){g.beginPath();for(const ring of shape){for(let i=0;i<ring.length;i++){const [x,y]=xy(ring[i],shift);if(i===0)g.moveTo(x,y);else g.lineTo(x,y)}g.closePath()}g.fill('evenodd');g.stroke()}
+ g.strokeStyle='#ad95aa';g.lineWidth=1.2;for(const shape of boundaries)for(const shift of longitudeCopies){g.beginPath();for(const ring of shape)ring.forEach((point,i)=>{const [x,y]=xy(point,shift);if(i===0)g.moveTo(x,y);else g.lineTo(x,y)});g.stroke()}
  const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return texture;
 }
 function vectorBoundaries(){
- const vertices=[];for(const source of [land,boundaries])for(const shape of source)for(const ring of shape)for(const shift of [0,360])for(let i=1;i<ring.length;i++){const a=ring[i-1],b=ring[i],ax=a[0]+shift,bx=b[0]+shift;if(Math.abs(ax-bx)>180||Math.max(ax,bx)<MIN_LON||Math.min(ax,bx)>MAX_LON||Math.max(a[1],b[1])<MIN_LAT||Math.min(a[1],b[1])>MAX_LAT)continue;vertices.push(ax,.045,-a[1],bx,.045,-b[1])}
+ const vertices=[];for(const source of [land,boundaries])for(const shape of source)for(const ring of shape)for(const shift of longitudeCopies)for(let i=1;i<ring.length;i++){const a=ring[i-1],b=ring[i],ax=a[0]+shift,bx=b[0]+shift;if(Math.abs(ax-bx)>180||Math.max(ax,bx)<MIN_LON||Math.min(ax,bx)>MAX_LON||Math.max(a[1],b[1])<MIN_LAT||Math.min(a[1],b[1])>MAX_LAT)continue;vertices.push(ax,.045,-a[1],bx,.045,-b[1])}
  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));const mesh=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:'#b6a2b2',transparent:true,opacity:.84}));scene.add(mesh);
 }
 function lineFor(route){
@@ -49,7 +52,7 @@ function airportMarker(code,lon,lat){
 async function init(){
  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});renderer.setPixelRatio(1);renderer.setSize(renderW,renderH,false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();playing=false;status.textContent='WebGL unavailable. Reload to retry.'});scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(39,DESIGN_W/DESIGN_H,.05,700);scene.add(new THREE.HemisphereLight(0xffffff,0xc7b8ce,1.65));const key=new THREE.DirectionalLight(0xfff6f8,2.25);key.position.set(80,150,90);scene.add(key);const fill=new THREE.DirectionalLight(0xded8ff,1);fill.position.set(-80,50,-90);scene.add(fill);
- const ocean=new THREE.Mesh(new THREE.PlaneGeometry(720,220),new THREE.MeshBasicMaterial({color:'#dcc8e8',side:THREE.DoubleSide,toneMapped:false,depthTest:false,depthWrite:false}));ocean.rotation.x=-Math.PI/2;ocean.position.set(180,-.04,-40);ocean.renderOrder=-20;scene.add(ocean);
+ const ocean=new THREE.Mesh(new THREE.PlaneGeometry(Math.max(720,MAX_LON-MIN_LON+200),220),new THREE.MeshBasicMaterial({color:'#dcc8e8',side:THREE.DoubleSide,toneMapped:false,depthTest:false,depthWrite:false}));ocean.rotation.x=-Math.PI/2;ocean.position.set(networkFrame.centerLon,-.04,-networkFrame.centerLat);ocean.renderOrder=-20;scene.add(ocean);
  mapTexture=atlas();const ground=new THREE.Mesh(new THREE.PlaneGeometry(MAX_LON-MIN_LON,MAX_LAT-MIN_LAT),new THREE.MeshBasicMaterial({map:mapTexture,side:THREE.DoubleSide,toneMapped:false,depthTest:false,depthWrite:false}));ground.rotation.x=-Math.PI/2;ground.position.set((MIN_LON+MAX_LON)/2,0,-(MIN_LAT+MAX_LAT)/2);ground.renderOrder=-19;scene.add(ground);vectorBoundaries();lines=routes.map(lineFor);
  for(const route of routes)for(const [code,p] of [[route.from,route.points[0]],[route.to,route.points.at(-1)]])if(!markers.has(code))markers.set(code,airportMarker(code,p[0],p[1]));
  ktxLoader=new KTX2Loader().setTranscoderPath('/recap-3d-demo/basis/').detectSupport(renderer);const gltf=await new GLTFLoader().setKTX2Loader(ktxLoader).setMeshoptDecoder(MeshoptDecoder).loadAsync('/recap-3d-demo/airliner.glb');const model=gltf.scene;model.traverse(o=>{if(/^gear_(main|nose)/.test(o.name)||o.name==='wheel_bays')o.visible=false;if(o.isMesh)o.frustumCulled=false});const bounds=new THREE.Box3().setFromObject(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));aircraft=new THREE.Group();aircraft.add(model);aircraft.scale.setScalar(.074);scene.add(aircraft);
@@ -63,7 +66,7 @@ function markerLabels(activeIndex,overview,progress){
  const candidates=[...markers.values()].filter(m=>overview||routes.slice(0,activeIndex).some(r=>r.from===m.code||r.to===m.code)||routes[activeIndex].from===m.code||(progress>.55&&routes[activeIndex].to===m.code)),placed=[];const aircraftScreen=aircraft.position.clone().project(camera),planeX=(aircraftScreen.x*.5+.5)*DESIGN_W,planeY=(-aircraftScreen.y*.5+.5)*DESIGN_H;
  for(const marker of candidates){const v=marker.group.position.clone().project(camera),x=(v.x*.5+.5)*DESIGN_W,y=(-v.y*.5+.5)*DESIGN_H;if(v.z< -1||v.z>1||x< -25||x>DESIGN_W+25||y<0||y>DESIGN_H)continue;
   const offsets=[[15,-36],[-125,-36],[15,14],[-125,14],[15,-86],[-125,-86],[15,64],[-125,64],[170,-80],[-285,-80],[170,70],[-285,70],[130,-36],[-240,-36]];let chosen=null;
-  for(const [dx,dy] of offsets){const lx=clamp(x+dx,18,DESIGN_W-125),ly=clamp(y+dy,overview?205:125,overview?975:1010);const overlapsPlane=!overview&&lx<planeX+150&&lx+108>planeX-150&&ly<planeY+100&&ly+41>planeY-100;if(!overlapsPlane&&!placed.some(b=>lx<b.x+118&&lx+118>b.x&&ly<b.y+48&&ly+48>b.y)){chosen={x:lx,y:ly};break}}
+  for(const [dx,dy] of offsets){const lx=clamp(x+dx,18,DESIGN_W-125),ly=clamp(y+dy,overview?networkFrame.bandTop+8:125,overview?networkFrame.bandBottom-49:1010);const overlapsPlane=!overview&&lx<planeX+150&&lx+108>planeX-150&&ly<planeY+100&&ly+41>planeY-100;if(!overlapsPlane&&!placed.some(b=>lx<b.x+118&&lx+118>b.x&&ly<b.y+48&&ly+48>b.y)){chosen={x:lx,y:ly};break}}
   if(!chosen)continue;placed.push(chosen);ctx.strokeStyle='#a7769eaa';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(chosen.x+8,chosen.y+27);ctx.stroke();rounded(ctx,chosen.x,chosen.y,108,41,12,'#fffaf6f5');label(marker.code,chosen.x+13,chosen.y+27,20,'#4e3b51',800,85)}
 }
 function drawOverlay(time,segment,progress,completed,distance,overview){
@@ -84,10 +87,16 @@ function render(time){
  const completed=time>=timeline.overviewStart?routes.length:route.index,distance=time>=timeline.overviewStart?totalKm:routes.slice(0,route.index).reduce((s,r)=>s+r.distance,0)+route.distance*progress;
  for(const marker of markers.values()){const isActive=route.from===marker.code||route.to===marker.code,visited=routes.slice(0,route.index).some(r=>r.from===marker.code||r.to===marker.code)||route.from===marker.code||(progress>.55&&route.to===marker.code);marker.group.visible=overview>.05||visited;const pulse=isActive?1+.18*Math.sin(Math.PI*progress):1;marker.ring.scale.setScalar(pulse);marker.ring.material.opacity=isActive?.85:.42}
  const cameraPos=point.clone().addScaledVector(forward,-14).addScaledVector(right,2.5).add(new THREE.Vector3(0,12,0));const look=point.clone().addScaledVector(forward,2.3);const open=smooth(0,1.1,time);cameraPos.add(new THREE.Vector3(0,(1-open)*8,0));
- const networkCenter=new THREE.Vector3(193,0,-38),networkPos=new THREE.Vector3(193,370,-38);camera.position.copy(cameraPos).lerp(networkPos,overview);const focus=look.clone().lerp(networkCenter,overview);camera.up.set(0,1,0).lerp(new THREE.Vector3(1,0,0),smooth(0,.7,overview)).normalize();camera.lookAt(focus);camera.updateMatrixWorld();
+ const networkCenter=position(networkFrame.centerLon,networkFrame.centerLat),networkPos=networkCenter.clone().setY(networkFrame.altitude);camera.position.copy(cameraPos).lerp(networkPos,overview);const focus=look.clone().lerp(networkCenter,overview);
+ // North is negative Z on the geographic plane. At the end the camera is
+ // directly overhead, with north at the top of the portrait canvas.
+ const northUp=new THREE.Vector3(...networkFrame.up);camera.up.set(0,1,0).lerp(northUp,smooth(0,1,overview)).normalize();
+ const sight=focus.clone().sub(camera.position).normalize();if(Math.abs(sight.dot(camera.up))>.995){camera.up.copy(northUp);if(Math.abs(sight.dot(camera.up))>.995)camera.up.set(1,0,0)}
+ camera.lookAt(focus);camera.updateMatrixWorld();
  renderer.render(scene,camera);
  // V2's plum-to-rose backdrop is visible beyond the tilted world and under composited overlays.
- ctx.setTransform(1,0,0,1,0,0);const bg=ctx.createLinearGradient(0,0,renderW,renderH);bg.addColorStop(0,'#17132e');bg.addColorStop(.57,'#5d345e');bg.addColorStop(1,'#d982a4');ctx.fillStyle=bg;ctx.fillRect(0,0,renderW,renderH);ctx.drawImage(renderer.domElement,0,0,renderW,renderH);ctx.setTransform(renderW/DESIGN_W,0,0,renderH/DESIGN_H,0,0);
+ ctx.setTransform(1,0,0,1,0,0);const bg=ctx.createLinearGradient(0,0,renderW,renderH);bg.addColorStop(0,'#17132e');bg.addColorStop(.57,'#5d345e');bg.addColorStop(1,'#d982a4');ctx.fillStyle=bg;ctx.fillRect(0,0,renderW,renderH);// The final network is a horizontal geographic panel inside a vertical film.
+ const scaleY=renderH/DESIGN_H,top=networkFrame.bandTop*overview*scaleY,bottom=(DESIGN_H-networkFrame.bandBottom)*overview*scaleY;ctx.save();ctx.beginPath();ctx.rect(0,top,renderW,renderH-top-bottom);ctx.clip();ctx.drawImage(renderer.domElement,0,0,renderW,renderH);ctx.restore();ctx.setTransform(renderW/DESIGN_W,0,0,renderH/DESIGN_H,0,0);
  markerLabels(route.index,overview>.7,progress);drawOverlay(time,segment,progress,completed,distance,overview>.7);
  if(index>0&&!segment.connected&&local<.22){ctx.save();ctx.globalAlpha=1-smooth(0,.22,local);ctx.fillStyle='#4e315c';ctx.fillRect(0,0,DESIGN_W,DESIGN_H);ctx.restore()}
 }
