@@ -12,10 +12,14 @@ const lines:Record<SceneId,Record<Intensity,Pair[]>>={
  rate:{mild:[['已知紀錄的結果。','The known records tell the story.']],sarcastic:[['準時，全靠機率。','Punctuality is a probability.']],savage:[['準時，限量供應。','Punctuality: a limited offer.']]},
  worst:{mild:[['這一班，令人難忘。','This one was memorable.']],sarcastic:[['登機門都認識你了。','The gate knew you by name.']],savage:[['機場深度旅遊，完成。','Terminal immersion: complete.']]},
  award:{mild:[['依你的紀錄頒獎。','Awarded from your records.']],sarcastic:[['感謝對等待的貢獻。','For services to waiting.']],savage:[['延誤方面，穩定發揮。','Consistently committed to delays.']]},
+ achievements:{mild:[['每一枚勳章都是旅程的見證。','Every medal tells a story.']],sarcastic:[['終於有些回饋不是里程。','Finally, rewards that aren’t miles.']],savage:[['航空公司沒賠的，自己頒獎。','The airline didn’t compensate you. So you gave yourself medals.'],['有些人集點，你集成就。','Some collect miles. You collect plot twists.']]},
  final:{mild:[['願下一程更順利。','Smoother journeys ahead.']],sarcastic:[['明年見，如果飛機有來。','See you at the gate. Plane permitting.']],savage:[['感謝素材，明年不用了。','Thanks for the material. Please stop.']]}
 };
 function hash(s:string){let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0}
 export function caption(data:RecapData,scene:SceneId,intensity:Intensity,english:boolean){
+ if(scene==='achievements'&&!data.achievements?.levels)return english?'A fresh page for next year.':'明年再來解鎖新成就。';
+ if(scene==='final'&&!data.stats.done&&!data.stats.cancelled)return english?'The runway is waiting.':'下一段旅程，等你出發。';
+ if(scene==='final'&&data.known.length>0&&data.stats.delayed===0)return english?'No recorded delays. Please share your secret.':'沒有記錄到延誤。請問拜哪間廟？';
  if(data.known.length>0&&data.stats.delayed===0){
   if(scene==='monthly')return english?'No recorded delays this year.':'今年沒有記錄到延誤。';
   if(scene==='outcomes')return english?'Known departures were on time.':'已知航班都準時。';

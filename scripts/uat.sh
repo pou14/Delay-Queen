@@ -78,6 +78,21 @@ for number,minutes in [('DQ109',27),('DQ110',240)]:
  base=datetime.datetime.combine(today-datetime.timedelta(days=18),datetime.time(15),datetime.timezone.utc);iso=lambda d:d.isoformat().replace('+00:00','Z');revised=base+datetime.timedelta(minutes=minutes)
  snap={'number':number,'date':date,'airline':'虛構航空','origin':'TPE','destination':'LAX','operational':'landed','departure_delay':minutes,'arrival_delay':10,'scheduled_departure':iso(base),'scheduled_arrival':iso(base+datetime.timedelta(hours=12)),'estimated_departure':iso(revised),'estimated_arrival':iso(base+datetime.timedelta(hours=12,minutes=10)),'actual_departure':None,'actual_arrival':None,'time_provenance':'approximate_historical','departure_movement':{'scheduled_local':base.astimezone(datetime.timezone(datetime.timedelta(hours=8))).isoformat(),'revised_local':revised.astimezone(datetime.timezone(datetime.timedelta(hours=8))).isoformat(),'runway_utc':iso(revised+datetime.timedelta(minutes=15)),'runway_local':None,'predicted_utc':None,'predicted_local':None,'quality':['Live'],'revised_event':'gate'}}
  c.execute('INSERT INTO historical_provider_snapshots VALUES (?,?,?,?)',(fid,json.dumps(snap),now,now+6*86400000))
+# Fictional achievement history, only in the disposable UAT database.
+# A previous-year medal and a legacy medal exercise annual filtering.
+for aid,level,source,stamp_ms in [
+ ('Vacation Cancelled',1,'earned',now),
+ ('bubble-tea',1,'earned',now),
+ ('two-movies',1,'earned',now),
+ ('globe-trotter',1,'earned',now),
+ ('globe-trotter',2,'earned',now),
+ ('almost-on-time',1,'earned',now),
+ ('delay-magnet',1,'earned',now),
+ ('weekend-delay',1,'earned',now),
+ ('Personal Best',1,'legacy',now),
+ ('Frequent Flyer',1,'earned',int(datetime.datetime(today.year-1,7,1,tzinfo=datetime.timezone.utc).timestamp()*1000))
+]:
+ c.execute('INSERT INTO achievement_unlocks (user_id,achievement_id,level,unlocked_at,source,notified_at) VALUES (?,?,?,?,?,?)',(users['admin'],aid,level,stamp_ms,source,stamp_ms))
 c.commit()
 PY
 cat > "$state_dir/login.py" <<'PY'

@@ -1,6 +1,7 @@
 import {uiText} from './ui-text';
 import {useEffect,useRef,useState} from 'react';
 import {achievementTiers} from './achievement-levels';
+import type {RecapUnlock} from './recap/recapAchievements';
 import type {AchievementProgress} from './achievement-progress';
 
 type Celebration = {
@@ -30,6 +31,7 @@ export function useAchievements({
   const [stored,setStored] = useState<{
     userId:string;
     levels:Record<string,number>;
+    unlocks?:RecapUnlock[];
   }>({userId:'',levels:{}});
 
   const [celebrations,setCelebrations] =
@@ -106,7 +108,7 @@ export function useAchievements({
           }
         }
 
-        setStored({userId,levels});
+        setStored({userId,levels,unlocks:data.unlocks});
 
         const definitions = new Map(
           activeDefinitions.current.map(item=>[

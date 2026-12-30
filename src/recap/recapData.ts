@@ -2,6 +2,7 @@ import {exportableFlights, stats, travelStats, type AirportInfo, type Flight} fr
 import {departureTier, isDiaryDelayed} from '../punctuality';
 import {airlineKey} from '../airlines';
 import {displayAirlineLabel} from '../ui-text';
+import {annualAchievements,type RecapUnlock} from './recapAchievements';
 
 export type Route = {flight: Flight; points: [number, number][]; tier: ReturnType<typeof departureTier>};
 // Spherical interpolation, with longitudes unwrapped to avoid a line across the date line.
@@ -20,7 +21,7 @@ export function greatCircle(a: AirportInfo, b: AirportInfo): [number, number][] 
   }
   return points;
 }
-export function prepareRecap(flights:Flight[],year:string,airports:Record<string,AirportInfo>) {
+export function prepareRecap(flights:Flight[],year:string,airports:Record<string,AirportInfo>,unlocks:readonly RecapUnlock[]|null=null) {
   // The caller supplies only the current user's diary, never friend or leaderboard data.
   // FlightAware live snapshots are also temporary overlays; API responses do not
   // expose their independent fields, so omit these records rather than guess.
@@ -39,6 +40,6 @@ export function prepareRecap(flights:Flight[],year:string,airports:Record<string
   // A missing month is unknown, not a recorded zero.
   const monthly=Array.from({length:12},(_,i)=>{const entries=known.filter(f=>Number(f.date.slice(5,7))===i+1);return {month:i+1,known:entries.length,minutes:entries.length?entries.reduce((sum,f)=>sum+(f.departure_delay??0),0):null}});
   const mappedAirports:Record<string,AirportInfo>=Object.fromEntries([...new Set(routes.flatMap(r=>[r.flight.origin,r.flight.destination]))].map(code=>[code,airports[code]]));
-  return {year,records,done,known,routes,mappedAirports,worst,airline:winner??null,ranking,outcomes,monthly,stats:stats(records),travel:travelStats(records,airports),flightaware:records.some(f=>f.provenance==='flightaware'||f.tracking?.source==='flightaware'),estimated:done.some(f=>f.completion_estimated||f.departure_source==='approximate_historical'||f.retained_departure_is_estimated)};
+  return {year,achievements:annualAchievements(unlocks,year),records,done,known,routes,mappedAirports,worst,airline:winner??null,ranking,outcomes,monthly,stats:stats(records),travel:travelStats(records,airports),flightaware:records.some(f=>f.provenance==='flightaware'||f.tracking?.source==='flightaware'),estimated:done.some(f=>f.completion_estimated||f.departure_source==='approximate_historical'||f.retained_departure_is_estimated)};
 }
 export type RecapData=ReturnType<typeof prepareRecap>;

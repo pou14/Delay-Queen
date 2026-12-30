@@ -9,7 +9,7 @@ const W=1080,H=1920;
 const ease=(x:number)=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
 function label(c:CanvasRenderingContext2D,text:string,x:number,y:number,size:number,color='#fff',weight=500,max=940){c.fillStyle=color;c.font=`${weight} ${size}px system-ui, sans-serif`;c.textAlign='left';c.fillText(text,x,y,max)}
 function lines(c:CanvasRenderingContext2D,text:string,x:number,y:number,size:number,max=900){c.font=`500 ${size}px system-ui, sans-serif`;let line='';let row=0;for(const word of text.split(/(?<=\s)|(?=[\u3400-\u9fff])/u)){const next=line+word;if(c.measureText(next).width>max&&line){label(c,line,x,y+row*size*1.45,size,'#e8ddea',500,max);line=word;row++}else line=next}label(c,line,x,y+row*size*1.45,size,'#e8ddea',500,max)}
-function bg(c:CanvasRenderingContext2D,id:string,t:number){const palettes:Record<string,[string,string,string]>={intro:['#17132e','#5d345e','#d982a4'],flights:['#221735','#7d446c','#ebaaa8'],map:['#101d31','#293c54','#6d5474'],outcomes:['#1a2636','#405e68','#ab8498'],monthly:['#201a35','#564369','#c18a9e'],delay:['#251329','#713c5a','#b96d83'],rate:['#191c37','#4c416e','#b581b6'],worst:['#281722','#72404c','#df987e'],award:['#21192a','#654966','#c59b80'],final:['#121b30','#444263','#b17a9d']};const p=palettes[id];const g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,p[0]);g.addColorStop(.57,p[1]);g.addColorStop(1,p[2]);c.fillStyle=g;c.fillRect(0,0,W,H);const glow=c.createRadialGradient(850,370,0,850,370,850);glow.addColorStop(0,'#f1b7d522');glow.addColorStop(1,'#ffffff00');c.fillStyle=glow;c.fillRect(0,0,W,H);c.strokeStyle='#ffffff12';c.lineWidth=2;for(let i=0;i<9;i++){c.beginPath();c.moveTo(-100,400+i*210+(t%1)*15);c.lineTo(1200,100+i*210+(t%1)*15);c.stroke()}}
+function bg(c:CanvasRenderingContext2D,id:string,t:number){const palettes:Record<string,[string,string,string]>={intro:['#17132e','#5d345e','#d982a4'],flights:['#221735','#7d446c','#ebaaa8'],map:['#101d31','#293c54','#6d5474'],outcomes:['#1a2636','#405e68','#ab8498'],monthly:['#201a35','#564369','#c18a9e'],delay:['#251329','#713c5a','#b96d83'],rate:['#191c37','#4c416e','#b581b6'],worst:['#281722','#72404c','#df987e'],award:['#21192a','#654966','#c59b80'],achievements:['#241832','#644271','#d79ab1'],final:['#21152f','#71416d','#d88aa7']};const p=palettes[id];const g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,p[0]);g.addColorStop(.57,p[1]);g.addColorStop(1,p[2]);c.fillStyle=g;c.fillRect(0,0,W,H);const glow=c.createRadialGradient(850,370,0,850,370,850);glow.addColorStop(0,'#f1b7d522');glow.addColorStop(1,'#ffffff00');c.fillStyle=glow;c.fillRect(0,0,W,H);c.strokeStyle='#ffffff12';c.lineWidth=2;for(let i=0;i<9;i++){c.beginPath();c.moveTo(-100,400+i*210+(t%1)*15);c.lineTo(1200,100+i*210+(t%1)*15);c.stroke()}}
 function header(c:CanvasRenderingContext2D,data:RecapData,kicker:string){label(c,'DELAY QUEEN  /  '+data.year,78,142,28,'#efc5dc',700);label(c,kicker,78,238,32,'#d9ccd9',700);c.strokeStyle='#ffffff55';c.beginPath();c.moveTo(78,275);c.lineTo(1002,275);c.stroke()}
 function footer(c:CanvasRenderingContext2D,text:string){lines(c,text,78,1515,40);label(c,'抵累 QUEEN  ·  ANNUAL RECAP',78,1790,25,'#ffffff99',700)}
 function formatMin(n:number,en:boolean){return en?`${Math.floor(n/60)}h ${n%60}m`:`${Math.floor(n/60)} 小時 ${n%60} 分`}
@@ -23,7 +23,52 @@ function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boo
  if(s.id==='rate'){header(c,data,tr('準時這件事','THE PUNCTUALITY REPORT'));c.strokeStyle='#ffffff30';c.lineWidth=22;c.beginPath();c.arc(540,800,260,0,Math.PI*2);c.stroke();c.strokeStyle='#f1b4d1';c.beginPath();c.arc(540,800,260,-Math.PI/2,-Math.PI/2+Math.PI*2*(data.stats.rate??0)/100*p);c.stroke();c.textAlign='center';c.font='800 160px system-ui';c.fillStyle='#fff';c.fillText(`${Math.round((data.stats.rate??0)*p)}%`,540,850);c.textAlign='left';label(c,tr(`已知出發延誤：${data.known.length} / ${data.stats.done} 班`,`Known departures: ${data.known.length} / ${data.stats.done}`),78,1210,32,'#f3d7e6');footer(c,caption(data,s.id,intensity,en))}
  if(s.id==='worst'&&data.worst){header(c,data,tr('年度最難忘航班','THE LONGEST WAIT'));worstFlightChart(c,data,local,en);footer(c,caption(data,s.id,intensity,en))}
  if(s.id==='award'&&data.airline){header(c,data,tr('個人延誤榜','YOUR DELAY LEADERBOARD'));airlineChart(c,data,local,en);footer(c,caption(data,s.id,intensity,en))}
- if(s.id==='final'){header(c,data,tr('這一年，你飛過了','YOUR YEAR, IN REVIEW'));label(c,data.year,78,600,150,'#fff',800);const metrics:[[string,string],[string,string],[string,string],[string,string]]=[[tr('已完成','COMPLETED'),String(data.stats.done)],[tr('延誤航班','DELAYED'),data.known.length?String(data.stats.delayed):'—'],[tr('已知延誤','KNOWN DELAY'),data.known.length?formatMin(data.stats.total,en):'—'],[tr('延誤率','DELAY RATE'),data.stats.rate===null?'—':`${data.stats.rate}%`]];metrics.forEach(([k,v],i)=>{const x=78+(i%2)*460,y=830+Math.floor(i/2)*220;label(c,v,x,y,68,'#fff',800,420);label(c,k,x,y+55,27,'#edc2d9',700,420)});label(c,data.travel.missingRoutes?tr(`距離至少 ${data.travel.distanceKm.toLocaleString()} 公里（部分航線缺座標）`,`At least ${data.travel.distanceKm.toLocaleString()} km (some routes lack coordinates)`):`${data.travel.distanceKm.toLocaleString()} KM`,78,1320,32,'#eee',600);label(c,tr(`已知出發延誤：${data.known.length} / ${data.stats.done} 班`,`Known departure delays: ${data.known.length} / ${data.stats.done}`),78,1375,26,'#eee');if(data.estimated)label(c,tr('部分航班資料為估算。','Some flight data is estimated.'),78,1420,25,'#eee');if(data.flightaware)label(c,'Contains AeroAPI data © FlightAware LLC',78,1460,22,'#eee');footer(c,caption(data,s.id,intensity,en))}
+ if(s.id==='achievements'){
+  header(c,data,tr('年度成就收藏','THE ACHIEVEMENT COLLECTION'));
+  const collection=data.achievements,items=collection?.items??[],page=s.page??0,pages=Math.max(1,Math.ceil(items.length/6));
+  label(c,tr('今年解鎖','UNLOCKED THIS YEAR'),78,360,34,'#f2c5dd',700);
+  label(c,String(collection?.levels??0),74,548,176,'#fff',800,300);
+  label(c,tr('枚新勳章','NEW MEDALS'),410,530,40,'#f4c5df',800,550);
+  label(c,tr(`${items.length} 項成就 · ${page+1}/${pages}`,`${items.length} achievements · ${page+1}/${pages}`),78,610,31,'#f4e4ef',600);
+  const visible=items.slice(page*6,page*6+6);
+  visible.forEach((item,i)=>{
+   const x=78+(i%2)*478,y=680+Math.floor(i/2)*254,w=446,h=230,show=ease((local-.18*i)/.65);
+   c.save();c.globalAlpha*=show;c.translate(0,(1-show)*22);
+   c.fillStyle='#ffffff15';c.strokeStyle='#ffffff36';c.lineWidth=2;c.beginPath();c.roundRect(x,y,w,h,26);c.fill();c.stroke();
+   c.fillStyle=item.tier.background;c.beginPath();c.arc(x+61,y+61,38,0,Math.PI*2);c.fill();
+   label(c,item.icon,x+31,y+79,48,'#fff',600,66);
+   label(c,tr(item.name,item.englishName),x+26,y+141,36,'#fff',750,w-52);
+   label(c,tr(`Lv.${item.level} · ${item.tier.name}`,`Lv.${item.level} · ${['Bronze','Silver','Gold','Diamond','Queen'][item.level-1]}`),x+26,y+183,27,'#f1d6e8',650,w-52);
+   label(c,`+${item.levels.length}`,x+w-102,y+77,40,'#f4c6df',800,78);c.restore();
+  });
+  if(!visible.length){label(c,'✦',78,925,140,'#f1c4df',500);label(c,tr('今年沒有新解鎖的成就','No new unlocks this year'),78,1030,48,'#fff',750);label(c,tr('收藏仍然保留，下次繼續。','Your existing collection is still yours.'),78,1100,34,'#efdaea',500)}
+  lines(c,caption(data,s.id,intensity,en),78,1515,36);
+  label(c,tr('依成就實際解鎖日期統計（台灣時間）','Based on recorded unlock dates (Taiwan time)'),78,1690,25,'#f1d7e7',500);
+  label(c,'抵累 QUEEN  ·  ANNUAL RECAP',78,1790,25,'#ffffff99',700);
+ }
+ if(s.id==='final'){
+  label(c,'DELAY QUEEN  /  '+data.year,78,140,29,'#f4cbe2',800);
+  if(logo?.complete&&logo.naturalWidth)c.drawImage(logo,862,96,120,120);
+  label(c,tr('年度飛行回顧','YOUR YEAR IN FLIGHT'),78,255,62,'#fff',800);
+  label(c,tr('飛過世界，也等過世界。','THE JOURNEY. THE WAIT. THE MEMORIES.'),78,322,33,'#f4d0e4',600);
+  const metrics:[string,string][]=[
+   [tr('完成航班','FLIGHTS'),String(data.stats.done)],
+   [tr('延誤航班','DELAYED'),data.known.length?String(data.stats.delayed):'—'],
+   [tr('已知延誤','KNOWN DELAY'),data.known.length?formatMin(data.stats.total,en):'—'],
+   [tr('延誤率','DELAY RATE'),data.stats.rate===null?'—':`${data.stats.rate}%`],
+   [tr('估算飛行距離','DISTANCE'),`${data.travel.missingRoutes?'≥ ':''}${data.travel.distanceKm.toLocaleString()} km`],
+   data.achievements!==null?[tr('新解鎖勳章','NEW MEDALS'),String(data.achievements.levels)]:[tr('造訪機場','AIRPORTS'),String(data.travel.airports)]
+  ];
+  metrics.forEach(([k,v],i)=>{const x=78+(i%2)*478,y=390+Math.floor(i/2)*220;const show=ease((local-i*.12)/.65);c.save();c.globalAlpha*=show;c.fillStyle='#ffffff15';c.strokeStyle='#ffffff30';c.lineWidth=2;c.beginPath();c.roundRect(x,y,446,194,24);c.fill();c.stroke();label(c,k,x+24,y+48,27,'#f3cde3',750,398);label(c,v,x+24,y+132,67,'#fff',800,398);c.restore()});
+  c.strokeStyle='#f2cde180';c.setLineDash([12,12]);c.beginPath();c.moveTo(78,1090);c.lineTo(1002,1090);c.stroke();c.setLineDash([]);
+  label(c,tr('下次登機見。','SEE YOU AT THE GATE.'),78,1195,61,'#fff',800);
+  lines(c,caption(data,s.id,intensity,en),78,1285,40);
+  label(c,tr(`已知出發延誤：${data.known.length} / ${data.stats.done} 班`,`Known departures: ${data.known.length} / ${data.stats.done}`),78,1480,27,'#f3deeb',500);
+  if(data.travel.missingRoutes)label(c,tr('部分航線缺少座標，距離僅為下限。','Missing coordinates: distance is a lower bound.'),78,1530,25,'#f3deeb',500);
+  if(data.estimated)label(c,tr('部分航班資料為估算。','Some flight data is estimated.'),78,1580,25,'#f3deeb',500);
+  if(data.flightaware)label(c,'Contains AeroAPI data © FlightAware LLC',78,1630,22,'#f3deeb',500);
+  label(c,'抵累 QUEEN  ·  ANNUAL RECAP',78,1790,25,'#ffffffaa',700);
+ }
  c.restore()}
 
 // Manual cards render exactly one scene, including its final frame. No

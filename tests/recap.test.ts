@@ -26,4 +26,13 @@ describe('annual recap',()=>{
   expect(advanceCard(first,first.duration,100)).toEqual({position:first.duration,finished:true});
   expect(advanceCard(cards[1],0,0)).toEqual({position:0,finished:false});
  });
+ it('uses only recorded earned unlocks in the selected Taiwan calendar year',()=>{
+  const row=(achievement_id:string,level:number,unlocked_at:number,source:'earned'|'legacy'='earned')=>({achievement_id,level,unlocked_at,source});
+  const before=Date.parse('2025-12-31T15:59:59Z'),after=Date.parse('2025-12-31T16:00:00Z');
+  const r=prepareRecap([],'2026',a,[row('globe-trotter',1,before),row('globe-trotter',2,after),row('globe-trotter',3,after),row('globe-trotter',3,after),row('Personal Best',1,after,'legacy'),row('unknown',1,after)]);
+  expect(r.achievements?.levels).toBe(2);expect(r.achievements?.items.map(x=>[x.id,x.level,x.levels])).toEqual([['globe-trotter',3,[2,3]]]);
+  expect(makeTimeline(r).map(s=>s.id)).toEqual(['intro','flights','achievements','final']);
+  expect(prepareRecap([],'2026',a).achievements).toBeNull();
+  expect(prepareRecap([],'2026',a,[]).achievements?.levels).toBe(0);
+ });
 });
