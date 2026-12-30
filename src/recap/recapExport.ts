@@ -25,11 +25,11 @@ export async function exportRecap(options:RecapExportOptions):Promise<{blob:Blob
 // Every independently shareable file must retain the attribution even if
 // the viewer never shares the final summary card.
 function exportCredit(canvas:HTMLCanvasElement,data:RecapData){
- if(!data.flightaware)return;
+ if(!data.flightaware&&!data.aerodatabox)return;
  const c=canvas.getContext('2d');if(!c)return;
  c.save();c.setTransform(canvas.width/1080,0,0,canvas.height/1920,0,0);c.globalAlpha=1;
  c.fillStyle='#21172c';c.fillRect(0,1880,1080,40);c.fillStyle='#ffffff';
- c.font='500 21px system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('Contains AeroAPI data © FlightAware LLC',540,1900,1020);c.restore();
+ c.font='500 21px system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText([data.flightaware?'Contains AeroAPI data © FlightAware LLC':'',data.aerodatabox?'Flight data: AeroDataBox':''].filter(Boolean).join(' · '),540,1900,1020);c.restore();
 }
 function checkAbort(signal:AbortSignal){if(signal.aborted)throw new DOMException('Cancelled','AbortError')}
 export function cardFilename(year:string,scene:Scene,index:number,extension:string){

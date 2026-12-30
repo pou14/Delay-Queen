@@ -27,7 +27,7 @@ function footer(c:CanvasRenderingContext2D,text:string){lines(c,text,78,1515,40)
 function formatMin(n:number,en:boolean){return en?`${Math.floor(n/60)}h ${n%60}m`:`${Math.floor(n/60)} 小時 ${n%60} 分`}
 function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boolean,intensity:Intensity,montage:MontageRenderer|null){const local=Math.max(0,t-s.start);if(s.id==='map'&&montage){montage.render(local,caption(data,s.id,intensity,en));const p=recapEntrance(local,true);if(p<1){c.fillStyle='#21172d';c.fillRect(0,0,W,H)}c.save();try{c.globalAlpha=p;c.drawImage(montage.canvas,0,0,W,H)}finally{c.restore()}return}bg(c,s.id,t);const p=recapEntrance(local);c.save();c.globalAlpha*=p;c.translate(0,(1-p)*30);const tr=(zh:string,english:string)=>en?english:zh;
  if(s.id==='intro'){label(c,data.year,75,800,220,'#fff',800);label(c,tr('年度飛行回顧','YOUR YEAR'),78,930,74,'#f5c4dc',800);label(c,tr('抵累 Queen','IN FLIGHT'),78,1020,74,'#fff',800);footer(c,caption(data,s.id,intensity,en))}
- if(s.id==='flights'){header(c,data,tr('今年的登機紀錄','THE BOARDING RECORD'));label(c,String(Math.round(data.stats.done*p)),75,790,270,'#fff',800);label(c,tr('班已完成航班','COMPLETED FLIGHTS'),80,895,55,'#f4c6dc',700);label(c,'BOARDING  /  '+data.year,80,1100,34,'#ffffffaa',700);footer(c,data.stats.done?caption(data,s.id,intensity,en):tr('這一年沒有已完成的航班。','No completed flights were recorded this year.'))}
+ if(s.id==='flights'){header(c,data,tr('今年的登機紀錄','THE BOARDING RECORD'));label(c,String(Math.round(data.stats.done*p)),75,790,270,'#fff',800);label(c,tr('班已完成航班','COMPLETED FLIGHTS'),80,895,55,'#f4c6dc',700);label(c,tr(`年度紀錄共 ${data.records.length} 班（含未完成）`,`${data.records.length} DIARY FLIGHTS · INCLUDING UNCOMPLETED`),80,1040,33,'#f4c6dc',650,930);label(c,'BOARDING  /  '+data.year,80,1100,34,'#ffffffaa',700);footer(c,data.stats.done?caption(data,s.id,intensity,en):tr('這一年沒有已完成的航班。','No completed flights were recorded this year.'))}
  if(s.id==='map'){header(c,data,tr('這一年的飛行足跡','YOUR YEAR IN ROUTES'));drawMap(c,data,local,s.duration,en);footer(c,caption(data,s.id,intensity,en))}
  if(s.id==='outcomes'){header(c,data,tr('年度航班結果','THE OUTCOME MIX'));outcomeChart(c,data,local,en);footer(c,caption(data,s.id,intensity,en))}
  if(s.id==='monthly'){header(c,data,tr('每月出發延誤','THE WAITING SEASONS'));monthlyChart(c,data,local,en);footer(c,caption(data,s.id,intensity,en))}
@@ -78,6 +78,7 @@ function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boo
   if(data.travel.missingRoutes)label(c,tr('部分航線缺少座標，距離僅為下限。','Missing coordinates: distance is a lower bound.'),78,1530,25,'#f3deeb',500);
   if(data.estimated)label(c,tr('部分航班資料為估算。','Some flight data is estimated.'),78,1580,25,'#f3deeb',500);
   if(data.flightaware)label(c,'Contains AeroAPI data © FlightAware LLC',78,1630,22,'#f3deeb',500);
+  if(data.aerodatabox)label(c,'Flight data source: AeroDataBox',78,1670,22,'#f3deeb',500);
   label(c,'抵累 QUEEN  ·  ANNUAL RECAP',78,1790,25,'#ffffffaa',700);
  }
  c.restore()}
