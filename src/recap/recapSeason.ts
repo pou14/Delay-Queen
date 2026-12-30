@@ -7,7 +7,8 @@ export function isRecapUnlocked(year:string,now=Date.now()){
  return selected<current||(selected===current&&today.getUTCMonth()===11);
 }
 
-/** Announce the newest unlocked year with actual completed diary records. */
+/** Home promotion is seasonal; previously unlocked reports remain in Statistics. */
 export function latestAvailableRecapYear(flights:readonly {date:string;operational:string}[],now=Date.now()){
- return [...new Set(flights.filter(f=>f.operational==='landed'||f.operational==='cancelled').map(f=>f.date.slice(0,4)))].filter(year=>isRecapUnlocked(year,now)).sort().at(-1)??null;
+ const today=new Date(now+taiwanOffsetMs),year=String(today.getUTCFullYear());
+ return today.getUTCMonth()===11&&flights.some(f=>f.date.slice(0,4)===year&&['landed','cancelled'].includes(f.operational))?year:null;
 }
