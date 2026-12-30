@@ -203,18 +203,16 @@ export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks
       78,monthlyTop+37,28,true);
 
     const months=Array.from({length:12},(_,i)=>
-      report.monthlyDelay.find(m=>Number(m.month)===i+1)?.minutes??0);
-    const max=Math.max(1,...months);
+      report.monthlyDelay.find(m=>Number(m.month)===i+1)?.minutes??null);
+    const max=Math.max(1,...months.map(v=>v??0));
 
     months.forEach((value,i)=>{
       const x=80+i*77;
-      const h=value/max*Math.max(20,1247-monthlyTop-76);
-      ctx.fillStyle='#d293bd';
-      ctx.beginPath();
-      ctx.roundRect(x,1247-Math.max(2,h),46,Math.max(2,h),4);
-      ctx.fill();
+      const h=(value??0)/max*Math.max(20,1247-monthlyTop-76);
+      if(value===null)text('—',x+23,1243,19,false,'#88758b',46,'center');
+      else{ctx.fillStyle='#d293bd';ctx.beginPath();ctx.roundRect(x,1247-Math.max(2,h),46,Math.max(2,h),4);ctx.fill()}
 
-      if(value>0)text(String(value),x+23,1239-h,
+      if(value!==null&&value>0)text(String(value),x+23,1239-h,
         19,true,'#65576a',72,'center');
 
       const label=tr(`${i+1}月`,

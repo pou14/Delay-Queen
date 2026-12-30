@@ -58,7 +58,7 @@ export function favoritesArt(c:C,d:RecapData,t:number,en:boolean){
  if(i.busiest){
   panel(c,78,y,924,525);icon(c,'calendar',110,y+30,58);const months=i.busiestMonths;const tied=months.length>1;const names=months.map(m=>new Intl.DateTimeFormat('en',{month:tied?'short':'long',timeZone:'UTC'}).format(new Date(Date.UTC(2020,m-1,1))));const name=tr(en,months.join('、')+' 月'+(tied?' 並列':''),names.join(' · ')+(tied?' (tie)':''));
   txt(c,tr(en,'飛行旺季','BUSIEST MONTHS'),184,y+70,30,pink);txt(c,name,110,y+155,68,white,800,550);txt(c,tr(en,tied?`各 ${i.busiest.count} 班`:`${i.busiest.count} 班`,tied?`${i.busiest.count} each`:`${i.busiest.count} flights`),735,y+155,40,white,700,225);
-  const counts=Array.from({length:12},(_,m)=>d.done.filter(f=>Number(f.date.slice(5,7))===m+1).length),max=Math.max(1,...counts);
+  const counts=Array.from({length:12},(_,m)=>d.monthCounts[m]??0),max=Math.max(1,...counts);
   counts.forEach((n,k)=>{const x=115+k*70,h=220*n/max*p;c.fillStyle=months.includes(k+1)?pink:'#ffffff53';if(h>0){c.beginPath();c.roundRect(x,y+430-h,45,h,Math.min(10,h/2));c.fill()}else{line(c,x,y+430,x+45,y+430)}center(c,String(k+1),x+22,y+472,26,muted,600,56)});
  }
 }

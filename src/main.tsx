@@ -9,7 +9,7 @@ import React,{Suspense,lazy,useEffect,useLayoutEffect,useMemo,useRef,useState} f
 import {createRoot} from 'react-dom/client';
 import {Plane,BarChart3,House,Map as MapIcon,Award,Plus,X,Percent,PlaneTakeoff,PlaneLanding,Clock3,ChartNoAxesCombined,Timer,RotateCcw} from 'lucide-react';
 import {Flight,punctuality,withLiveSnapshot,independentFlight,exportableFlights} from './model';
-import {buildAnalytics,validAnalytics,type AnalyticsSnapshot} from './flightAnalytics';
+import {approvedAnalyticsFlights,privateAnalytics,reusableExportAnalytics,validAnalytics,type AnalyticsSnapshot} from './flightAnalytics';
 import './style.css';
 import {latestAvailableRecapYear} from './recap/recapSeason';
 import {AviationLoading} from './AviationLoading';
@@ -210,8 +210,9 @@ function App(){
  const [recapTarget,setRecapTarget]=useState<{year:string}|null>(null);
  useEffect(()=>{const update=()=>setRecapBannerNow(Date.now());const timer=window.setInterval(update,60000);window.addEventListener('focus',update);document.addEventListener('visibilitychange',update);return()=>{window.clearInterval(timer);window.removeEventListener('focus',update);document.removeEventListener('visibilitychange',update)}},[]);
  const currentFlights=sample??flights;
- const visibleFlights=useMemo(()=>currentFlights.map(f=>withLiveSnapshot(f,recapBannerNow)),[currentFlights,recapBannerNow]),independentFlights=useMemo(()=>currentFlights.map(independentFlight),[currentFlights]);
- const analytics=useMemo(()=>buildAnalytics(visibleFlights,airports,'private'),[visibleFlights,airports]);
+ const visibleFlights=useMemo(()=>{const now=Date.now();return currentFlights.map(f=>withLiveSnapshot(f,now))},[currentFlights,recapBannerNow]),independentFlights=useMemo(()=>currentFlights.map(independentFlight),[currentFlights]);
+ const exportAnalytics=useMemo(()=>sample?null:reusableExportAnalytics(savedAnalytics,currentFlights,airports),[sample,savedAnalytics,currentFlights,airports]);
+ const analytics=useMemo(()=>privateAnalytics(visibleFlights,approvedAnalyticsFlights(currentFlights),airports,exportAnalytics),[visibleFlights,currentFlights,airports,exportAnalytics]);
  const recapBannerYear=latestAvailableRecapYear(visibleFlights,recapBannerNow);
  const achievementDemo=!!sample;
  const achievementUserId=(user?.id||'guest')+(sample?':sample':'');
@@ -339,7 +340,7 @@ function App(){
     </Suspense>
     <div className="statistics-full-width statistics-friends"><Friends airports={airports} revision={flights}/></div>
     <Suspense fallback={<p className="statistics-full-width">{uiText("正在載入年度報告…")}</p>}>
-     <div className="statistics-full-width statistics-wrapped"><Wrapped analytics={analytics} exportAnalytics={sample?null:savedAnalytics} recapTarget={recapTarget} onRecapTargetHandled={()=>setRecapTarget(null)} flights={visibleFlights} recapFlights={currentFlights} airports={airports} unlocks={!achievementDemo&&achievementState.stored.userId===achievementUserId?(achievementState.stored.unlocks??null):null}/></div>
+     <div className="statistics-full-width statistics-wrapped"><Wrapped analytics={analytics} exportAnalytics={exportAnalytics} recapTarget={recapTarget} onRecapTargetHandled={()=>setRecapTarget(null)} flights={visibleFlights} recapFlights={currentFlights} airports={airports} unlocks={!achievementDemo&&achievementState.stored.userId===achievementUserId?(achievementState.stored.unlocks??null):null}/></div>
     </Suspense>
    </div>
   )}

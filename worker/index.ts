@@ -250,7 +250,7 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
    }));
    if(url.searchParams.get('analytics')==='1'){
     let analytics=null;
-    try{const response=await env.ASSETS.fetch(new Request(new URL('/airports.json',request.url)));if(response.ok){const airports=await response.json() as Record<string,AirportInfo>;if(airports&&typeof airports==='object'&&!Array.isArray(airports))analytics=await savedAnalytics(env.DB,user.id,flights as Flight[],airports,!isLocalDevelopmentRequest(request,env))}}catch{}
+    try{const response=await env.ASSETS.fetch(new Request(new URL('/airports.json',request.url)));if(response.ok){const airports=await response.json() as Record<string,AirportInfo>;if(airports&&typeof airports==='object'&&!Array.isArray(airports))analytics=await savedAnalytics(env.DB,user.id,flights as Flight[],airports)}}catch{}
     return json({flights,analytics});
    }
    return json(flights);

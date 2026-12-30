@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {approvedAnalyticsFlights,buildAnalytics,monthTotals,rankFlights} from '../src/flightAnalytics';
+import {approvedAnalyticsFlights,buildAnalytics,monthTotals,rankFlights,privateAnalytics,reusableExportAnalytics} from '../src/flightAnalytics';
 import {prepareRecap} from '../src/recap/recapData';
 import {annualReport} from '../src/Wrapped';
 import {calculateMonthlyAchievements} from '../src/achievement-monthly';
@@ -26,4 +26,13 @@ describe('single analytics definitions',()=>{
   expect(rankFlights([row('x',NaN),row('y',0)],f=>f.airline)[0]).toMatchObject({known:1,minutes:0,completed:2});
   expect(monthTotals([row('x',null)])[0]).toMatchObject({known:0,completed:1,minutes:0});
  });
+});
+
+it('reuses the saved result across private and export views only when their inputs match',()=>{
+ const flights=[row('a',20)],approved=flights.map(f=>({...f,notes:''})),saved=buildAnalytics(approved,airports,'export');
+ expect(privateAnalytics(flights,approved,airports,saved).all).toBe(saved.all);
+ expect(privateAnalytics([{...flights[0],departure_delay:50}],approved,airports,saved).all.stats.total).toBe(50);
+ const changed={...airports,TPE:{...airports.TPE,lat:26}};
+ expect(reusableExportAnalytics(saved,approved,changed)).toBeNull();
+ expect(privateAnalytics(flights,approved,changed,saved).all.travel.distanceKm).not.toBe(saved.all.travel.distanceKm);
 });

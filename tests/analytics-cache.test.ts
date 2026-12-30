@@ -18,3 +18,14 @@ it('falls back without the migration and never persists development records',asy
  vi.mocked(db.prepare).mockClear();
  await savedAnalytics(db,'a',[{...f,development_seed:'demo'}],{});expect(db.prepare).not.toHaveBeenCalled();
 });
+
+it('rebuilds approved summaries when a provider projection is revoked or airport data changes',async()=>{
+ let row:{hash:string;payload:string}|undefined,writes=0;
+ const db={prepare:()=>({bind:(...args:unknown[])=>({first:async()=>row?.hash===args[1]?{payload:row.payload}:null,run:async()=>{writes++;row={hash:String(args[1]),payload:String(args[2])}}})})} as unknown as D1Database;
+ const airports={TPE:{city:'Taipei',country:'Taiwan',lat:25,lon:121},SFO:{city:'San Francisco',country:'US',lat:37,lon:-122}};
+ const a=await savedAnalytics(db,'owner',[f],airports);
+ const b=await savedAnalytics(db,'owner',[f],{...airports,TPE:{...airports.TPE,lat:26}});
+ expect(a.all.travel.distanceKm).not.toBe(b.all.travel.distanceKm);
+ expect((await savedAnalytics(db,'owner',[{...f,recap_export_fields:null}],airports)).all.stats.done).toBe(0);
+ expect(writes).toBe(3);
+});
