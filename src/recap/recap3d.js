@@ -9,7 +9,7 @@ import regionalLand from '../../experiments/recap-3d-montage/land50.json';
 import globalLand from './natural-earth-land.json';
 import regionalBorders from '../../experiments/recap-3d-montage/borders50.json';
 import {statusColors} from '../status-colors';
-import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState} from '../../experiments/recap-3d-montage/itinerary.js';
+import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState,northUpCamera} from '../../experiments/recap-3d-montage/itinerary.js';
 
 // Shared, deterministic renderer: the standalone study and real Wrapped
 // both composite these same frames into their own local recording canvas.
@@ -161,23 +161,18 @@ function render(time){
  // preceding arrival. A real diary gap gets a camera-only reposition:
  // hide the aircraft and preserve all counters, rather than drawing a
  // flight that the user never recorded or flashing to the next country.
- let cameraAnchor=point.clone(),cameraHeading=heading,extraHeight=0;
+ let cameraAnchor=point.clone(),extraHeight=0;
  if(transferring&&index>0){
   const prior=timeline.segments[index-1].route,arrival=pathAt(prior,1),departure=pathAt(route,0);
-  const u=smooth(0,1,transferProgress),oldHeading=angle(direction(prior,1));
+  const u=smooth(0,1,transferProgress);
   cameraAnchor=arrival.clone().lerp(departure,u);
-  cameraHeading=oldHeading+shortest(oldHeading,angle(direction(route,0)))*u;
   extraHeight=Math.min(180,arrival.distanceTo(departure)*.65)*Math.sin(Math.PI*u);
  }
- const cameraForward=new THREE.Vector3(Math.sin(cameraHeading),0,Math.cos(cameraHeading)),cameraRight=new THREE.Vector3(Math.cos(cameraHeading),0,-Math.sin(cameraHeading));
- const cameraPos=cameraAnchor.clone().addScaledVector(cameraForward,-14-extraHeight*.28).addScaledVector(cameraRight,2.5).add(new THREE.Vector3(0,12+extraHeight,0));
- const look=cameraAnchor.clone().addScaledVector(cameraForward,2.3);const open=smooth(0,1.1,time);cameraPos.add(new THREE.Vector3(0,(1-open)*8,0));
- const networkCenter=position(networkFrame.centerLon,networkFrame.centerLat),networkPos=networkCenter.clone().setY(networkFrame.altitude);camera.position.copy(cameraPos).lerp(networkPos,overview);const focus=look.clone().lerp(networkCenter,overview);
- // North is negative Z on the geographic plane. At the end the camera is
- // directly overhead, with north at the top of the portrait canvas.
- const northUp=new THREE.Vector3(...networkFrame.up);camera.up.set(0,1,0).lerp(northUp,smooth(0,1,overview)).normalize();
- const sight=focus.clone().sub(camera.position).normalize();if(Math.abs(sight.dot(camera.up))>.995){camera.up.copy(northUp);if(Math.abs(sight.dot(camera.up))>.995)camera.up.set(1,0,0)}
- camera.lookAt(focus);camera.updateMatrixWorld();
+ // Pan and zoom with the flight, but never rotate the geographic map.
+ // Only the aircraft uses its actual route heading. Negative Z is north.
+ const pose=northUpCamera([cameraAnchor.x,cameraAnchor.z],networkFrame,overview,extraHeight,8*(1-smooth(0,1.1,time)));
+ camera.position.set(...pose.position);camera.up.set(...pose.up);
+ camera.lookAt(...pose.target);camera.updateMatrixWorld();
  renderer.render(scene,camera);
  // V2's plum-to-rose backdrop is visible beyond the tilted world and under composited overlays.
  ctx.setTransform(1,0,0,1,0,0);const bg=ctx.createLinearGradient(0,0,renderW,renderH);bg.addColorStop(0,'#17132e');bg.addColorStop(.57,'#5d345e');bg.addColorStop(1,'#d982a4');ctx.fillStyle=bg;ctx.fillRect(0,0,renderW,renderH);// The final network is a horizontal geographic panel inside a vertical film.

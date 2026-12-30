@@ -13,8 +13,8 @@ function heading(a:Point,b:Point){return Math.atan2((b[0]-a[0])*Math.cos((a[1]+b
 function wrap(x:number){return ((x+540)%360)-180}
 /** The camera is centered on a point on the real great-circle path. */
 export function chaseState(route:Route,progress:number){const point=routePoint(route,progress),before=routePoint(route,Math.max(0,progress-.012)),after=routePoint(route,Math.min(1,progress+.012));const angle=heading(before,after);const ahead=progress>=.999?angle:heading(point,routePoint(route,Math.min(1,progress+.05)));const bank=clamp(wrap((ahead-angle)*180/Math.PI)/45,-1,1);return {point,angle,bank}}
-function plane(c:CanvasRenderingContext2D,x:number,y:number,bank:number){
- c.save();c.translate(x,y);c.rotate(bank*.14);c.shadowColor='#0008';c.shadowBlur=28;c.shadowOffsetY=16;
+function plane(c:CanvasRenderingContext2D,x:number,y:number,bank:number,bearing:number){
+ c.save();c.translate(x,y);c.rotate(bearing+bank*.14);c.shadowColor='#0008';c.shadowBlur=28;c.shadowOffsetY=16;
  // Swept wings, body, and tail are drawn as a single rear-facing aircraft.
  const wing=c.createLinearGradient(0,-80,0,110);wing.addColorStop(0,'#eef5ff');wing.addColorStop(.65,'#a9bdcd');wing.addColorStop(1,'#61798e');c.fillStyle=wing;c.strokeStyle='#e5f3f7';c.lineWidth=3;
  c.beginPath();c.moveTo(-18,-54);c.lineTo(-210,50);c.lineTo(-208,77);c.lineTo(-27,39);c.lineTo(-42,108);c.lineTo(-93,142);c.lineTo(-90,158);c.lineTo(-13,146);c.lineTo(0,164);c.lineTo(13,146);c.lineTo(90,158);c.lineTo(93,142);c.lineTo(42,108);c.lineTo(27,39);c.lineTo(208,77);c.lineTo(210,50);c.lineTo(18,-54);c.closePath();c.fill();c.stroke();
@@ -22,20 +22,20 @@ function plane(c:CanvasRenderingContext2D,x:number,y:number,bank:number){
  c.fillStyle='#67547b';c.beginPath();c.moveTo(-12,-100);c.lineTo(0,-125);c.lineTo(12,-100);c.closePath();c.fill();c.fillStyle='#d68cae';c.fillRect(-5,43,10,52);c.strokeStyle='#ffffffaa';c.lineWidth=2;c.beginPath();c.moveTo(-165,54);c.lineTo(-55,20);c.moveTo(165,54);c.lineTo(55,20);c.stroke();c.restore();
 }
 function hero(c:CanvasRenderingContext2D,route:Route,t:number,en:boolean){
- const progress=smooth((t-1)/7.3),state=chaseState(route,progress),[lon,lat]=state.point,cos=Math.cos(state.angle),sin=Math.sin(state.angle),latScale=Math.max(.25,Math.cos(lat*Math.PI/180));
+ const progress=smooth((t-1)/7.3),state=chaseState(route,progress),[lon,lat]=state.point,latScale=Math.max(.25,Math.cos(lat*Math.PI/180));
  const sky=c.createLinearGradient(0,260,0,1400);sky.addColorStop(0,'#12223c');sky.addColorStop(.38,'#496682');sky.addColorStop(.60,'#7b8293');sky.addColorStop(1,'#182c40');c.fillStyle=sky;c.fillRect(0,270,1080,1110);
  const glow=c.createRadialGradient(530,570,20,530,570,520);glow.addColorStop(0,'#eacac44b');glow.addColorStop(1,'#ffffff00');c.fillStyle=glow;c.fillRect(0,300,1080,750);
  c.save();c.beginPath();c.rect(0,560,1080,800);c.clip();const sea=c.createLinearGradient(0,560,0,1360);sea.addColorStop(0,'#627e89');sea.addColorStop(.24,'#314f5b');sea.addColorStop(1,'#112a38');c.fillStyle=sea;c.fillRect(0,560,1080,800);
- const project=(p:Point):Point=>{const east=wrap(p[0]-lon)*latScale,north=p[1]-lat;const right=east*cos-north*sin,forward=east*sin+north*cos;const perspective=clamp(1/(1+Math.max(-20,forward)*.018),.24,1.55);return [540+right*16*perspective,1120-forward*13*perspective]};
- // Coastlines slide under a route-oriented chase camera. Segments crossing the seam are lifted.
+ const project=(p:Point):Point=>{const east=wrap(p[0]-lon)*latScale,north=p[1]-lat;const right=east,forward=north;const perspective=clamp(1/(1+Math.max(-20,forward)*.018),.24,1.55);return [540+right*16*perspective,1120-forward*13*perspective]};
+ // Coastlines slide under a fixed north-up camera. Segments crossing the seam are lifted.
  c.strokeStyle='#d0e6d0a0';c.lineWidth=2.5;c.shadowColor='#a5dfd4';c.shadowBlur=5;for(const ring of land){c.beginPath();let prev:Point|null=null;for(const item of ring){const p=project([item[0],item[1]]);if(!prev||Math.abs(p[0]-prev[0])>450||Math.abs(p[1]-prev[1])>400)c.moveTo(...p);else c.lineTo(...p);prev=p}c.stroke()}c.shadowBlur=0;
  const drawPath=(from:number,to:number,stroke:string,width:number)=>{c.strokeStyle=stroke;c.lineWidth=width;c.lineJoin='round';c.lineCap='round';c.beginPath();let prior:Point|null=null;for(let i=0;i<=100;i++){const p=project(routePoint(route,from+(to-from)*i/100));if(!prior||Math.abs(p[0]-prior[0])>450||Math.abs(p[1]-prior[1])>400)c.moveTo(...p);else c.lineTo(...p);prior=p}c.stroke()};
  drawPath(0,1,'#e4eff055',5);c.shadowBlur=25;c.shadowColor=color[route.tier];drawPath(0,progress,color[route.tier],9);c.shadowBlur=0;
  for(const p of [route.points[0],route.points[route.points.length-1]]){const [x,y]=project(p);c.fillStyle='#f7fff5';c.beginPath();c.arc(x,y,9,0,Math.PI*2);c.fill()}c.restore();
  // Haze and contrails reinforce depth while the camera keeps the aircraft in frame.
  const haze=c.createLinearGradient(0,550,0,780);haze.addColorStop(0,'#dce4e477');haze.addColorStop(1,'#dce4e400');c.fillStyle=haze;c.fillRect(0,540,1080,240);
- c.strokeStyle='#e7fbff50';c.lineWidth=8;c.beginPath();c.moveTo(473,1195);c.lineTo(350,1430);c.moveTo(607,1195);c.lineTo(730,1430);c.stroke();
- plane(c,540,1120,state.bank);
+ c.save();c.translate(540,1120);c.rotate(state.angle);c.strokeStyle='#e7fbff50';c.lineWidth=8;c.beginPath();c.moveTo(-67,75);c.lineTo(-190,310);c.moveTo(67,75);c.lineTo(190,310);c.stroke();c.restore();
+ plane(c,540,1120,state.bank,state.angle);
  text(c,route.flight.origin||'—',90,660,64,'#fff',800);text(c,route.flight.destination||'—',842,660,64,'#fff',800,150);
  text(c,en?'DEPARTURE':'出發',90,705,24,'#e8f1f4b8',700);text(c,en?'ARRIVAL':'抵達',842,705,24,'#e8f1f4b8',700,150);
  text(c,`${route.flight.date}  ·  ${route.flight.number}`,90,1382,31,'#fff',700);const delay=route.flight.departure_delay;const status=en?({ontime:'On time','minor-delay':'Minor delay',delayed:'Delayed',unknown:'Unknown'}[route.tier]):({ontime:'準時','minor-delay':'輕微延誤',delayed:'延誤',unknown:'待確認'}[route.tier]);text(c,`${status}${typeof delay!=='number'||!Number.isFinite(delay)?'':` · ${delay} ${en?'min':'分'}`}`,90,1430,28,'#d7eff0');

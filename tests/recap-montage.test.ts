@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {airports,chaseIndices,flights,greatCircle,mapBudget,prepareItinerary,timelineFor,overviewFrame,alignItineraryLongitudes,routeGroups,clusterAirports,airportLabelLayout,denseFixture,montageState} from '../experiments/recap-3d-montage/itinerary';
+import {airports,chaseIndices,flights,greatCircle,mapBudget,prepareItinerary,timelineFor,overviewFrame,alignItineraryLongitudes,routeGroups,clusterAirports,airportLabelLayout,denseFixture,montageState,northUpCamera} from '../experiments/recap-3d-montage/itinerary';
 describe('fictional montage planning',()=>{
  it('keeps real endpoints and unwraps international date line paths',()=>{const p=greatCircle(airports.TPE,airports.SFO);expect(p[0][0]).toBeCloseTo(airports.TPE.lon);expect(p.at(-1)![0]).toBeCloseTo(airports.SFO.lon+360);for(let i=1;i<p.length;i++)expect(Math.abs(p[i][0]-p[i-1][0])).toBeLessThan(180)});
  it('keeps connected legs continuous and classifies all six records',()=>{const routes=prepareItinerary();expect(routes.map(x=>x.tier)).toEqual(['ontime','minorDelay','delayed','ontime','minorDelay','delayed']);for(let i=1;i<routes.length;i++){expect(routes[i].connected).toBe(true);expect(routes[i].points[0][0]).toBeCloseTo(routes[i-1].points.at(-1)![0]);expect(routes[i].points[0][1]).toBeCloseTo(routes[i-1].points.at(-1)![1])}expect(timelineFor(routes).duration).toBeGreaterThanOrEqual(15);expect(timelineFor(routes).duration).toBeLessThan(20)});
@@ -57,5 +57,21 @@ describe('fictional montage planning',()=>{
   const {records,locations}=denseFixture(),routes=prepareItinerary(records,locations),groups=routeGroups(routes);
   expect(routes).toHaveLength(60);expect(new Set(routes.flatMap(r=>[r.from,r.to])).size).toBeGreaterThan(20);
   expect(groups.reduce((s,g)=>s+g.count,0)).toBe(60);expect(routes.slice(1).every(r=>r.connected)).toBe(true);expect(timelineFor(routes).segments).toHaveLength(60);
+ });
+});
+
+describe('north-up flight camera',()=>{
+ it('holds geographic north at the top for every chase, transfer and pullback',()=>{
+  const routes=prepareItinerary(),frame=overviewFrame(routes)!;
+  for(const route of routes)for(const [lon,lat] of route.points.filter((_,i)=>i%8===0)){
+   for(const mix of [0,.25,.5,.75,1])for(const extra of [0,20,180]){
+    const pose=northUpCamera([lon,-lat],frame,mix,extra,8);
+    expect(pose.up).toEqual([0,0,-1]);
+    expect(pose.position[0]).toBe(pose.target[0]);
+    expect(pose.position[1]).toBeGreaterThan(0);
+    expect(pose.position[2]+1e-9).toBeGreaterThanOrEqual(pose.target[2]);
+   }
+  }
+  expect(northUpCamera([0,0],frame,1)).toEqual({position:[frame.centerLon,frame.altitude,-frame.centerLat],target:[frame.centerLon,0,-frame.centerLat],up:[0,0,-1]});
  });
 });

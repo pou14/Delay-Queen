@@ -19,3 +19,5 @@ export type ScreenAirport={code:string;x:number;y:number;visits?:number};
 export type AirportCluster={code:string;x:number;y:number;members:ScreenAirport[];count:number;visits:number};
 export function clusterAirports(points:ScreenAirport[],radius?:number):AirportCluster[];
 export function airportLabelLayout(groups:AirportCluster[],options?:{width?:number;top?:number;bottom?:number;maxLabels?:number}):{x:number;y:number;w:number;h:number;text:string;group:AirportCluster}[];
+
+export function northUpCamera(anchor:[number,number],frame:{centerLon:number;centerLat:number;altitude:number},overview?:number,extraHeight?:number,openingHeight?:number):{position:[number,number,number];target:[number,number,number];up:[number,number,number]};

@@ -181,3 +181,18 @@ export function airportLabelLayout(groups,{width=720,top=0,bottom=1280,maxLabels
   });
   return {locations,records};
  }
+
+// Fixed geographic bearing for chase, transfer and overview. World X is east,
+// negative Z is north. Keep the camera due south of its focus (or directly
+// overhead) so projected meridians cannot roll when an aircraft turns.
+export function northUpCamera(anchor,frame,overview=0,extraHeight=0,openingHeight=0){
+ const mix=Math.max(0,Math.min(1,overview)),blend=(a,b)=>a+(b-a)*mix;
+ const [x,z]=anchor;
+ const centerZ=-frame.centerLat,centerX=frame.centerLon;
+ const focusX=blend(x,centerX);
+ return {
+  position:[focusX,blend(12+extraHeight+openingHeight,frame.altitude),blend(z+14+extraHeight*.28,centerZ)],
+  target:[focusX,0,blend(z-2.3,centerZ)],
+  up:[0,0,-1]
+ };
+}
