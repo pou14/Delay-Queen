@@ -66,7 +66,7 @@
  .recap-player{width:100%;height:100dvh;max-width:none;border-radius:0;box-shadow:none;flex:1;min-height:0;background:linear-gradient(145deg,#21172c,#55395d)}
  /* Overlay controls on the actual artwork; reserve no toolbar row. The
     9:16 canvas uses all available space without stretching or cropping. */
- .recap-story-header{position:absolute;z-index:3;top:max(env(safe-area-inset-top),calc((100dvh - 100vw * 16 / 9) / 2));left:max(env(safe-area-inset-left),calc((100vw - 100dvh * 9 / 16) / 2));right:max(env(safe-area-inset-right),calc((100vw - 100dvh * 9 / 16) / 2));padding:3px 12px 0;background:transparent;pointer-events:none}
+ .recap-story-header{position:absolute;z-index:3;top:env(safe-area-inset-top);left:max(env(safe-area-inset-left),calc((100vw - 100dvh * 9 / 16) / 2));right:max(env(safe-area-inset-right),calc((100vw - 100dvh * 9 / 16) / 2));padding:3px 12px 0;background:transparent;pointer-events:none}
  .recap-story-header button{pointer-events:auto}
  .recap-card-steps{gap:4px}
  .recap-card-steps button{height:15px;filter:drop-shadow(0 1px 2px #0006)}
@@ -77,7 +77,10 @@
  .recap-story-toolbar .recap-top-export,.recap-story-toolbar .recap-close{background:#21172caa;box-shadow:0 2px 8px #0002}
  .recap-story-toolbar .recap-top-export{padding:6px 10px;font-size:12px;gap:5px}
  .recap-story-toolbar .recap-close{font-size:25px}
- .recap-card-art{flex:1;aspect-ratio:auto;background:transparent}
+ /* On short mobile viewports allow only the minimum extra top clearance
+    needed to keep the fixed brand mark out of the floating action buttons.
+    Tall phones retain their full-size, uncropped artwork. */
+ .recap-card-art{flex:1;aspect-ratio:auto;background:transparent;box-sizing:border-box;padding-top:max(0px,calc(2 * (env(safe-area-inset-top) + 66px) - 100dvh + .9 * min(100dvh,100vw * 16 / 9)))}
  .recap-card-art canvas{object-position:center center}
  .recap-tap-zones{display:flex;position:absolute;inset:0;z-index:1}
  .recap-tap-zones button{width:50%;height:100%;padding:0;margin:0;border:0;border-radius:0;background:transparent!important;box-shadow:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}

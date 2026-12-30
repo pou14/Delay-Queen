@@ -6,6 +6,11 @@ import {caption,type Intensity} from './recapNarration';
 import {sceneAt,type Scene} from './recapTimeline';
 
 const W=1080,H=1920;
+// One stationary brand mark for every scene, including the 3D map.
+// Preserve the original finale's exact artwork coordinates and size.
+function drawRecapLogo(c:CanvasRenderingContext2D,logo:HTMLImageElement|null){
+ if(logo?.complete&&logo.naturalWidth)c.drawImage(logo,862,96,120,120);
+}
 const ease=(x:number)=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
 function label(c:CanvasRenderingContext2D,text:string,x:number,y:number,size:number,color='#fff',weight=500,max=940){c.fillStyle=color;c.font=`${weight} ${size}px system-ui, sans-serif`;c.textAlign='left';c.fillText(text,x,y,max)}
 function lines(c:CanvasRenderingContext2D,text:string,x:number,y:number,size:number,max=900){c.font=`500 ${size}px system-ui, sans-serif`;let line='';let row=0;for(const word of text.split(/(?<=\s)|(?=[\u3400-\u9fff])/u)){const next=line+word;if(c.measureText(next).width>max&&line){label(c,line,x,y+row*size*1.45,size,'#e8ddea',500,max);line=word;row++}else line=next}label(c,line,x,y+row*size*1.45,size,'#e8ddea',500,max)}
@@ -13,8 +18,8 @@ function bg(c:CanvasRenderingContext2D,id:string,t:number){const palettes:Record
 function header(c:CanvasRenderingContext2D,data:RecapData,kicker:string){label(c,'DELAY QUEEN  /  '+data.year,78,142,28,'#efc5dc',700);label(c,kicker,78,238,32,'#d9ccd9',700);c.strokeStyle='#ffffff55';c.beginPath();c.moveTo(78,275);c.lineTo(1002,275);c.stroke()}
 function footer(c:CanvasRenderingContext2D,text:string){lines(c,text,78,1515,40);label(c,'抵累 QUEEN  ·  ANNUAL RECAP',78,1790,25,'#ffffff99',700)}
 function formatMin(n:number,en:boolean){return en?`${Math.floor(n/60)}h ${n%60}m`:`${Math.floor(n/60)} 小時 ${n%60} 分`}
-function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boolean,intensity:Intensity,logo:HTMLImageElement|null,montage:MontageRenderer|null){if(s.id==='map'&&montage){montage.render(Math.max(0,t-s.start),caption(data,s.id,intensity,en));c.drawImage(montage.canvas,0,0,W,H);return}bg(c,s.id,t);const local=Math.max(0,t-s.start),p=ease(local/1.5);c.save();c.globalAlpha*=p;c.translate(0,(1-p)*30);const tr=(zh:string,english:string)=>en?english:zh;
- if(s.id==='intro'){if(logo?.complete&&logo.naturalWidth)c.drawImage(logo,78,315,150,150);label(c,data.year,75,800,220,'#fff',800);label(c,tr('年度飛行回顧','YOUR YEAR'),78,930,74,'#f5c4dc',800);label(c,tr('抵累 Queen','IN FLIGHT'),78,1020,74,'#fff',800);footer(c,caption(data,s.id,intensity,en))}
+function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boolean,intensity:Intensity,montage:MontageRenderer|null){if(s.id==='map'&&montage){montage.render(Math.max(0,t-s.start),caption(data,s.id,intensity,en));c.drawImage(montage.canvas,0,0,W,H);return}bg(c,s.id,t);const local=Math.max(0,t-s.start),p=ease(local/1.5);c.save();c.globalAlpha*=p;c.translate(0,(1-p)*30);const tr=(zh:string,english:string)=>en?english:zh;
+ if(s.id==='intro'){label(c,data.year,75,800,220,'#fff',800);label(c,tr('年度飛行回顧','YOUR YEAR'),78,930,74,'#f5c4dc',800);label(c,tr('抵累 Queen','IN FLIGHT'),78,1020,74,'#fff',800);footer(c,caption(data,s.id,intensity,en))}
  if(s.id==='flights'){header(c,data,tr('今年的登機紀錄','THE BOARDING RECORD'));label(c,String(Math.round(data.stats.done*p)),75,790,270,'#fff',800);label(c,tr('班已完成航班','COMPLETED FLIGHTS'),80,895,55,'#f4c6dc',700);label(c,'BOARDING  /  '+data.year,80,1100,34,'#ffffffaa',700);footer(c,data.stats.done?caption(data,s.id,intensity,en):tr('這一年沒有已完成的航班。','No completed flights were recorded this year.'))}
  if(s.id==='map'){header(c,data,tr('這一年的飛行足跡','YOUR YEAR IN ROUTES'));drawMap(c,data,local,s.duration,en);footer(c,caption(data,s.id,intensity,en))}
  if(s.id==='outcomes'){header(c,data,tr('年度航班結果','THE OUTCOME MIX'));outcomeChart(c,data,local,en);footer(c,caption(data,s.id,intensity,en))}
@@ -48,7 +53,6 @@ function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boo
  }
  if(s.id==='final'){
   label(c,'DELAY QUEEN  /  '+data.year,78,140,29,'#f4cbe2',800);
-  if(logo?.complete&&logo.naturalWidth)c.drawImage(logo,862,96,120,120);
   label(c,tr('年度飛行回顧','YOUR YEAR IN FLIGHT'),78,255,62,'#fff',800);
   label(c,tr('飛過世界，也等過世界。','THE JOURNEY. THE WAIT. THE MEMORIES.'),78,322,33,'#f4d0e4',600);
   const metrics:[string,string][]=[
@@ -77,7 +81,9 @@ export function renderRecapCard(canvas:HTMLCanvasElement,data:RecapData,card:Sce
  const c=canvas.getContext('2d');if(!c)return;
  c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';
  const time=card.start+(reducedMotion?card.duration:Math.max(0,Math.min(card.duration,local)));
- c.save();try{scene(c,data,card,time,en,intensity,logo,montage)}finally{c.restore()}
+ c.save();try{scene(c,data,card,time,en,intensity,montage)}finally{c.restore()}
+ // Draw after scene animation so the mark never fades, slides or changes size.
+ c.save();try{c.globalAlpha=1;drawRecapLogo(c,logo)}finally{c.restore()}
 }
 const transitionLayers=new WeakMap<HTMLCanvasElement,HTMLCanvasElement>();
 export function renderRecap(canvas:HTMLCanvasElement,data:RecapData,scenes:Scene[],time:number,en:boolean,intensity:Intensity,logo:HTMLImageElement|null,reducedMotion=false,montage:MontageRenderer|null=null){

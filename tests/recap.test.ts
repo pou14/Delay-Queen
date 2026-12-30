@@ -1,4 +1,5 @@
-import {describe,expect,it} from 'vitest';
+import {describe,expect,it,vi} from 'vitest';
+import {renderRecapCard} from '../src/recap/recapRenderer';
 import {prepareRecap,greatCircle} from '../src/recap/recapData';
 import {caption} from '../src/recap/recapNarration';
 import {chaseState} from '../src/recap/recapMap';
@@ -34,5 +35,26 @@ describe('annual recap',()=>{
   expect(makeTimeline(r).map(s=>s.id)).toEqual(['intro','flights','achievements','final']);
   expect(prepareRecap([],'2026',a).achievements).toBeNull();
   expect(prepareRecap([],'2026',a,[]).achievements?.levels).toBe(0);
+ });
+});
+
+describe('consistent annual recap branding',()=>{
+ it('draws the original finale logo once at the same position across every card and animation time',()=>{
+  const drawImage=vi.fn(),noop=()=>{},gradient={addColorStop:noop};
+  const c=new Proxy({drawImage,globalAlpha:1,measureText:(s:string)=>({width:s.length*16}),createLinearGradient:()=>gradient,createRadialGradient:()=>gradient},{get(target,key){return Reflect.has(target,key)?Reflect.get(target,key):noop}});
+  const canvas={width:720,height:1280,getContext:()=>c} as unknown as HTMLCanvasElement;
+  const logo={complete:true,naturalWidth:120} as HTMLImageElement;
+  const data=prepareRecap([f('logo')],'2025',a,[{achievement_id:'globe-trotter',level:1,source:'earned',unlocked_at:Date.parse('2025-06-01T00:00:00Z')}]);
+  const cards=makeTimeline(data);
+  expect(cards.map(card=>card.id)).toContain('achievements');
+  expect(cards.map(card=>card.id)).toContain('map');
+  for(const card of cards){
+   for(const local of [0,card.duration/2,card.duration]){
+    drawImage.mockClear();
+    const montage=card.id==='map'?{canvas:{},render:noop,resize:noop,dispose:noop} as unknown as import('../src/recap/recap3d.js').MontageRenderer:null;
+    renderRecapCard(canvas,data,card,local,true,'savage',logo,false,montage);
+    expect(drawImage.mock.calls.filter(args=>args[0]===logo)).toEqual([[logo,862,96,120,120]]);
+   }
+  }
  });
 });
