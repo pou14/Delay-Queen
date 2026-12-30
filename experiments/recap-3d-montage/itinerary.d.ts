@@ -21,3 +21,7 @@ export function clusterAirports(points:ScreenAirport[],radius?:number):AirportCl
 export function airportLabelLayout(groups:AirportCluster[],options?:{width?:number;top?:number;bottom?:number;maxLabels?:number}):{x:number;y:number;w:number;h:number;text:string;group:AirportCluster}[];
 
 export function northUpCamera(anchor:[number,number],frame:{centerLon:number;centerLat:number;altitude:number},overview?:number,extraHeight?:number,openingHeight?:number):{position:[number,number,number];target:[number,number,number];up:[number,number,number]};
+
+export type RegionalFrame=NonNullable<ReturnType<typeof overviewFrame>>;
+export function regionalFrames(routes:MontageRoute[],options?:{width?:number;height?:number;fov?:number}):RegionalFrame[];
+export function regionalCamera(timeline:MontageTimeline,time:number,frames:RegionalFrame[],network:RegionalFrame):{position:[number,number,number];target:[number,number,number];up:[number,number,number]}|null;

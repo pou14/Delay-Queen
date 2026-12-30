@@ -9,7 +9,7 @@ import regionalLand from '../../experiments/recap-3d-montage/land50.json';
 import globalLand from './natural-earth-land.json';
 import regionalBorders from '../../experiments/recap-3d-montage/borders50.json';
 import {statusColors} from '../status-colors';
-import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState,northUpCamera} from '../../experiments/recap-3d-montage/itinerary.js';
+import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState,regionalFrames,regionalCamera} from '../../experiments/recap-3d-montage/itinerary.js';
 
 // Shared, deterministic renderer: the standalone study and real Wrapped
 // both composite these same frames into their own local recording canvas.
@@ -23,7 +23,8 @@ export async function createMontageRenderer({routes,locations:airports,timeline,
  // public-domain global geography for itineraries beyond its coverage.
  const regional=routes.every(r=>r.points.every(([lon,lat])=>{const x=((lon%360)+360)%360;return x>=88&&x<=288&&lat>=5&&lat<=76}));
  const land=regional?regionalLand:globalLand.map(ring=>[ring]),boundaries=regional?regionalBorders:[];
-const networkFrame=overviewFrame(routes,{width:DESIGN_W,height:DESIGN_H,fov:39});
+const frameOptions={width:DESIGN_W,height:DESIGN_H,fov:39};
+const networkFrame=overviewFrame(routes,frameOptions),regionFrames=regionalFrames(routes,frameOptions);
 const MIN_LON=Math.floor(networkFrame.west-34),MAX_LON=Math.ceil(networkFrame.east+34),MIN_LAT=Math.max(-90,Math.floor(networkFrame.south-32)),MAX_LAT=Math.min(90,Math.ceil(networkFrame.north+32));
 const longitudeCopies=Array.from({length:Math.ceil(MAX_LON/360)-Math.floor(MIN_LON/360)+3},(_,i)=>(Math.floor(MIN_LON/360)-1+i)*360);
 const visitedCodes=new Set(routes.flatMap(r=>[r.from,r.to])),visitedCountries=new Set([...visitedCodes].map(code=>airports[code].country).filter(Boolean));
@@ -31,6 +32,7 @@ const groups=routeGroups(routes),pairCount=new Set(groups.map(g=>g.key)).size,vi
 const clamp=THREE.MathUtils.clamp,lerp=THREE.MathUtils.lerp;
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 const palette={ontime:statusColors.onTime,minorDelay:statusColors.minorDelay,delayed:statusColors.delayed,unknown:statusColors.unknown};
+let aircraftSpan=1;
 let renderer,scene,camera,aircraft,aircraftShadow,shadowTexture,ktxLoader,lines=[],markers=new Map(),disposed=false,lost=false;
 let renderW=width,renderH=width*16/9,currentCaption='';
 const position=(lon,lat,y=0)=>new THREE.Vector3(lon,y,-lat);
@@ -96,7 +98,7 @@ async function init(){
  const ocean=new THREE.Mesh(new THREE.PlaneGeometry(Math.max(720,MAX_LON-MIN_LON+200),220),new THREE.MeshBasicMaterial({color:mapPaint.ocean,side:THREE.DoubleSide,toneMapped:false,depthTest:false,depthWrite:false}));ocean.rotation.x=-Math.PI/2;ocean.position.set(networkFrame.centerLon,-.04,-networkFrame.centerLat);ocean.renderOrder=-20;scene.add(ocean);
  vectorLand();vectorBoundaries();lines=groups.map(lineFor);
  for(const route of routes)for(const [code,p] of [[route.from,route.points[0]],[route.to,route.points.at(-1)]])if(!markers.has(code))markers.set(code,airportMarker(code,p[0],p[1]));
- ktxLoader=new KTX2Loader().setTranscoderPath('/recap-3d-demo/basis/').detectSupport(renderer);const gltf=await new GLTFLoader().setKTX2Loader(ktxLoader).setMeshoptDecoder(MeshoptDecoder).loadAsync('/recap-3d-demo/airliner.glb');const model=gltf.scene;model.traverse(o=>{if(/^gear_(main|nose)/.test(o.name)||o.name==='wheel_bays')o.visible=false;if(o.isMesh)o.frustumCulled=false});const bounds=new THREE.Box3().setFromObject(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));aircraft=new THREE.Group();aircraft.add(model);aircraft.scale.setScalar(.074);scene.add(aircraft);
+ ktxLoader=new KTX2Loader().setTranscoderPath('/recap-3d-demo/basis/').detectSupport(renderer);const gltf=await new GLTFLoader().setKTX2Loader(ktxLoader).setMeshoptDecoder(MeshoptDecoder).loadAsync('/recap-3d-demo/airliner.glb');const model=gltf.scene;model.traverse(o=>{if(/^gear_(main|nose)/.test(o.name)||o.name==='wheel_bays')o.visible=false;if(o.isMesh)o.frustumCulled=false});const bounds=new THREE.Box3().setFromObject(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));const modelSize=bounds.getSize(new THREE.Vector3());aircraftSpan=Math.max(modelSize.x,modelSize.z,.001);aircraft=new THREE.Group();aircraft.add(model);aircraft.scale.setScalar(.074);scene.add(aircraft);
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=128;shadowCanvas.height=128;const sg=shadowCanvas.getContext('2d'),gradient=sg.createRadialGradient(64,64,5,64,64,62);gradient.addColorStop(0,'rgba(69,44,76,.24)');gradient.addColorStop(1,'rgba(69,44,76,0)');sg.fillStyle=gradient;sg.fillRect(0,0,128,128);shadowTexture=new THREE.CanvasTexture(shadowCanvas);aircraftShadow=new THREE.Mesh(new THREE.PlaneGeometry(3.5,4),new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,toneMapped:false}));aircraftShadow.rotation.x=-Math.PI/2;scene.add(aircraftShadow);
  render(0);
 }
@@ -146,7 +148,7 @@ function drawOverlay(time,segment,progress,completed,distance,overview,transferr
 function render(time){
  if(lost)throw Error('WebGL context lost');if(!renderer||!aircraft||disposed)return;const overview=smooth(timeline.overviewStart,timeline.duration-1.1,time),state=montageState(timeline,time);if(!state)return;const {index,segment,local,transferring,transferProgress,completed}=state,route=segment.route,progress=compressed(local),point=pathAt(route,progress),dir=direction(route,progress);let heading=angle(dir);
  if(index>0&&segment.connected&&local<.22){const prior=timeline.segments[index-1].route,previous=angle(direction(prior,1)),mix=smooth(0,.22,local);heading=previous+shortest(previous,heading)*mix}
- const forward=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading)),right=new THREE.Vector3(Math.cos(heading),0,-Math.sin(heading));aircraft.position.copy(point).setY(.75+.25*Math.sin(Math.PI*progress));const basis=new THREE.Matrix4().makeBasis(right,new THREE.Vector3(0,1,0),forward);aircraft.quaternion.setFromRotationMatrix(basis);const ahead=direction(route,Math.min(.999,progress+.03));const curve=clamp(shortest(heading,angle(ahead)),-.15,.15);aircraft.rotateZ(-curve*.7);aircraft.visible=overview<.72&&!transferring;aircraftShadow.position.copy(point).setY(.07);aircraftShadow.visible=aircraft.visible;aircraftShadow.material.opacity=1-overview;
+ const forward=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading)),right=new THREE.Vector3(Math.cos(heading),0,-Math.sin(heading));aircraft.position.copy(point).setY(.75+.25*Math.sin(Math.PI*progress));const basis=new THREE.Matrix4().makeBasis(right,new THREE.Vector3(0,1,0),forward);aircraft.quaternion.setFromRotationMatrix(basis);const ahead=direction(route,Math.min(.999,progress+.03));const curve=clamp(shortest(heading,angle(ahead)),-.15,.15);aircraft.rotateZ(-curve*.7);aircraft.visible=overview<.72&&!transferring&&time>=segment.start;aircraftShadow.position.copy(point).setY(.07);aircraftShadow.visible=aircraft.visible;aircraftShadow.material.opacity=1-overview;
  for(let i=0;i<groups.length;i++){
   const group=groups[i],first=group.indices[0],shown=first<route.index?1:first===route.index?progress:0;
   const network=smooth(0,.65,overview),amount=Math.max(shown,network);
@@ -157,24 +159,17 @@ function render(time){
  }
  const distance=time>=timeline.overviewStart?totalKm:routes.slice(0,completed).reduce((s,r)=>s+r.distance,0)+(transferring?0:route.distance*progress);
  for(const marker of markers.values()){const isActive=route.from===marker.code||route.to===marker.code,visited=routes.slice(0,route.index).some(r=>r.from===marker.code||r.to===marker.code)||route.from===marker.code||(progress>.55&&route.to===marker.code);marker.group.visible=overview<=.7&&(overview>.05||visited);const pulse=isActive?1+.18*Math.sin(Math.PI*progress):1;marker.ring.scale.setScalar(pulse);marker.ring.material.opacity=isActive?.85:.42}
- // Connected flights share the same airport and heading eases from the
- // preceding arrival. A real diary gap gets a camera-only reposition:
- // hide the aircraft and preserve all counters, rather than drawing a
- // flight that the user never recorded or flashing to the next country.
- let cameraAnchor=point.clone(),extraHeight=0;
- if(transferring&&index>0){
-  const prior=timeline.segments[index-1].route,arrival=pathAt(prior,1),departure=pathAt(route,0);
-  const u=smooth(0,1,transferProgress);
-  cameraAnchor=arrival.clone().lerp(departure,u);
-  extraHeight=Math.min(180,arrival.distanceTo(departure)*.65)*Math.sin(Math.PI*u);
- }
- // Pan and zoom with the flight, but never rotate the geographic map.
- // Only the aircraft uses its actual route heading. Negative Z is north.
- const pose=northUpCamera([cameraAnchor.x,cameraAnchor.z],networkFrame,overview,extraHeight,8*(1-smooth(0,1.1,time)));
+ // Fixed overhead camera fits the current regional route. During reframing
+ // the aircraft is hidden and no new route or distance is invented.
+ const pose=regionalCamera(timeline,time,regionFrames,networkFrame);
  camera.position.set(...pose.position);camera.up.set(...pose.up);
  camera.lookAt(...pose.target);camera.updateMatrixWorld();
+ const worldPerPixel=2*pose.position[1]*Math.tan(39*Math.PI/360)/DESIGN_H;
+ aircraft.scale.setScalar(92*worldPerPixel/aircraftSpan);
+ aircraftShadow.scale.setScalar(92*worldPerPixel/3.5);
+ for(const marker of markers.values())marker.group.scale.setScalar(Math.max(.15,worldPerPixel*13/.42));
  renderer.render(scene,camera);
- // V2's plum-to-rose backdrop is visible beyond the tilted world and under composited overlays.
+ // The branded backdrop frames the north-up annual network.
  ctx.setTransform(1,0,0,1,0,0);const bg=ctx.createLinearGradient(0,0,renderW,renderH);bg.addColorStop(0,'#17132e');bg.addColorStop(.57,'#5d345e');bg.addColorStop(1,'#d982a4');ctx.fillStyle=bg;ctx.fillRect(0,0,renderW,renderH);// The final network is a horizontal geographic panel inside a vertical film.
  const scaleY=renderH/DESIGN_H,top=networkFrame.bandTop*overview*scaleY,bottom=(DESIGN_H-networkFrame.bandBottom)*overview*scaleY;ctx.save();ctx.beginPath();ctx.rect(0,top,renderW,renderH-top-bottom);ctx.clip();ctx.drawImage(renderer.domElement,0,0,renderW,renderH);ctx.restore();ctx.setTransform(renderW/DESIGN_W,0,0,renderH/DESIGN_H,0,0);
  if(!transferring)markerLabels(route.index,overview>.7,progress);drawOverlay(time,segment,progress,completed,distance,overview>.7,transferring);

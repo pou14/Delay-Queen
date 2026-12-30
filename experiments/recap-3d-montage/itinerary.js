@@ -40,7 +40,8 @@ export function timelineFor(routes){
   const gap=!!prior&&!connected;
   const from=prior?.points.at(-1),to=route.points[0];
   const separation=gap?Math.hypot(to[0]-from[0],to[1]-from[1]):0;
-  const transferDuration=gap?Math.min(.85,.30+separation*.003):0;
+  // Even connected flights get a short camera-only regional reframe.
+  const transferDuration=gap?Math.min(.85,.30+separation*.003):connected?Math.min(.45,routes.length>30?.22:.35):0;
   const transitionStart=t,start=t+transferDuration;
   const duration=Math.max(route.distance>6000?minLong:minShort,totalWeight?weights[i]/totalWeight*flightBudget:0);
   t=start+duration;
@@ -195,4 +196,27 @@ export function northUpCamera(anchor,frame,overview=0,extraHeight=0,openingHeigh
   target:[focusX,0,blend(z-2.3,centerZ)],
   up:[0,0,-1]
  };
+}
+
+/** Fixed overhead camera, with a fitted region for each recorded leg. */
+export function regionalFrames(routes,options){
+ return routes.map(route=>overviewFrame([route],options));
+}
+export function regionalCamera(timeline,time,frames,network){
+ const state=montageState(timeline,time);
+ if(!state)return null;
+ const ease=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t)};
+ const mix=(a,b,t)=>({
+  centerLon:a.centerLon+(b.centerLon-a.centerLon)*t,
+  centerLat:a.centerLat+(b.centerLat-a.centerLat)*t,
+  altitude:a.altitude+(b.altitude-a.altitude)*t
+ });
+ const current=frames[state.index];
+ let frame=current;
+ if(state.index===0&&time<state.segment.start)frame=mix(network,current,ease(time/state.segment.start));
+ else if(state.transferring&&state.index>0)frame=mix(frames[state.index-1],current,ease(state.transferProgress));
+ else if(time>=timeline.overviewStart)frame=mix(current,network,ease((time-timeline.overviewStart)/Math.max(.01,timeline.duration-1.1-timeline.overviewStart)));
+ // Exact overhead throughout: only X/Z translation and altitude change.
+ const x=frame.centerLon,z=-frame.centerLat;
+ return {position:[x,frame.altitude,z],target:[x,0,z],up:[0,0,-1]};
 }
