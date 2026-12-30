@@ -20,8 +20,8 @@ for(const size of [{width:390,height:844},{width:430,height:932}])test(`fullscre
  await dialog.getByRole('button',{name:'關閉',exact:true}).click();await expect(dialog).toHaveCount(0);
  await expect(page.getByRole('button',{name:'儲存／分享圖片'})).toBeVisible();
 });
-test('English player allows cancellation of local export',async({page})=>{await setup(page,true);await page.getByRole('button',{name:'Download Recap'}).click();const dialog=page.getByRole('dialog',{name:'Annual flight recap'});await expect(dialog).toContainText('restricted provider data is excluded');await dialog.getByRole('button',{name:'Create recap video'}).click();await expect(dialog.getByRole('button',{name:'Cancel'})).toBeVisible();await dialog.getByRole('button',{name:'Cancel'}).click();await expect(dialog.getByRole('button',{name:'Create recap video'})).toBeVisible();await dialog.getByRole('button',{name:'Close export'}).click();await dialog.getByRole('button',{name:'Close',exact:true}).click()});
-test('empty recap can be recorded and downloaded locally',async({page})=>{test.setTimeout(45000);await setup(page,true,true);await page.getByRole('button',{name:'Download Recap'}).click();const dialog=page.getByRole('dialog',{name:'Annual flight recap'});await dialog.getByRole('button',{name:'Create recap video'}).click();const download=dialog.getByRole('button',{name:/Download (MP4|WebM)/});await expect(download).toBeVisible({timeout:30000});const pending=page.waitForEvent('download');await download.click();const file=await pending;expect(file.suggestedFilename()).toMatch(/\.((mp4)|(webm))$/)});
+test('English player allows cancellation of local export',async({page})=>{await setup(page,true);await page.getByRole('button',{name:'Download Recap'}).click();const dialog=page.getByRole('dialog',{name:'Annual flight recap'});await expect(dialog).toContainText('restricted provider data is excluded');await dialog.getByRole('button',{name:/Create recap video/}).click();await expect(dialog.getByRole('button',{name:'Cancel'})).toBeVisible();await dialog.getByRole('button',{name:'Cancel'}).click();await expect(dialog.getByRole('button',{name:/Create recap video/})).toBeEnabled();await dialog.getByRole('button',{name:'Close export'}).click();await dialog.getByRole('button',{name:'Close',exact:true}).click()});
+test('empty recap can be recorded and downloaded locally',async({page})=>{test.setTimeout(45000);await setup(page,true,true);await page.getByRole('button',{name:'Download Recap'}).click();const dialog=page.getByRole('dialog',{name:'Annual flight recap'});await dialog.getByRole('button',{name:/Create recap video/}).click();const download=dialog.getByRole('button',{name:/Download (MP4|WebM)/});await expect(download).toBeVisible({timeout:30000});const pending=page.waitForEvent('download');await download.click();const file=await pending;expect(file.suggestedFilename()).toMatch(/\.((mp4)|(webm))$/)});
 test('existing annual PNG export still downloads',async({page})=>{await setup(page);await page.evaluate(()=>{Object.defineProperty(navigator,'share',{value:undefined,configurable:true})});const pending=page.waitForEvent('download');await page.getByRole('button',{name:'儲存／分享圖片'}).click();const file=await pending;expect(file.suggestedFilename()).toBe('Delay-Queen-Wrapped-2025.png')});
 
 test('populated recap exports chase and chart scenes',async({page},testInfo)=>{
@@ -42,7 +42,7 @@ test('populated recap exports chase and chart scenes',async({page},testInfo)=>{
   await canvas.screenshot({path:testInfo.outputPath(`${name}-playback.png`)});
  }
  await dialog.getByRole('button',{name:'Export',exact:true}).click();
- await dialog.getByRole('button',{name:'Create recap video'}).click();
+ await dialog.getByRole('button',{name:/Create recap video/}).click();
  await expect(dialog.getByRole('button',{name:/Download (MP4|WebM)/})).toBeVisible({timeout:85000});
  const pending=page.waitForEvent('download');await dialog.getByRole('button',{name:/Download (MP4|WebM)/}).click();
  const download=await pending;const videoPath=testInfo.outputPath(download.suggestedFilename());await download.saveAs(videoPath);
@@ -90,4 +90,30 @@ test('manual recap holds the completed card until Next is clicked',async({page})
  await expect(canvas).toHaveAttribute('data-card-index','1');
  await dialog.getByRole('button',{name:'Previous scene'}).click();
  await expect(canvas).toHaveAttribute('data-card-index','0');
+});
+
+test('current static card exports a complete 1080p PNG without recording',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await setup(page,true,true);
+ await page.getByRole('button',{name:'Play Annual Recap'}).click();
+ const dialog=page.getByRole('dialog',{name:'Annual flight recap'});
+ await dialog.locator('[data-tap="next"]').click();
+ await dialog.getByRole('button',{name:'Export',exact:true}).click();
+ await dialog.getByRole('button',{name:/Save current card/}).click();
+ const save=dialog.getByRole('button',{name:'Download PNG'});await expect(save).toBeVisible();
+ const pending=page.waitForEvent('download');await save.click();const download=await pending;
+ expect(download.suggestedFilename()).toMatch(/-02-flights\.png$/);
+ const bytes=await (await import('node:fs/promises')).readFile((await download.path())!);
+ expect(bytes.readUInt32BE(16)).toBe(1080);expect(bytes.readUInt32BE(20)).toBe(1920);
+});
+test('all static cards can be downloaded as one ZIP without MediaRecorder',async({page})=>{
+ await page.addInitScript(()=>Object.defineProperty(window,'MediaRecorder',{value:undefined,configurable:true}));
+ await setup(page,true,true);await page.getByRole('button',{name:'Download Recap'}).click();
+ const dialog=page.getByRole('dialog',{name:'Annual flight recap'});
+ await dialog.getByRole('button',{name:/Export all cards/}).click();
+ const save=dialog.getByRole('button',{name:'Download ZIP'});await expect(save).toBeVisible();
+ const pending=page.waitForEvent('download');await save.click();const download=await pending;
+ expect(download.suggestedFilename()).toMatch(/-cards\.zip$/);
+ const bytes=await (await import('node:fs/promises')).readFile((await download.path())!);
+ expect(bytes.readUInt32LE(0)).toBe(0x04034b50);expect(bytes.readUInt32LE(bytes.length-22)).toBe(0x06054b50);
+ expect(bytes.readUInt16LE(bytes.length-12)).toBeGreaterThanOrEqual(3);
 });
