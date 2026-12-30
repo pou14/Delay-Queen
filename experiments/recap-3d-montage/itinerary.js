@@ -64,7 +64,7 @@ export function overviewFrame(routes,{width=720,height=1280,fov=39}={}){
   const pairs=new Map();
   for(const route of routes){
     const key=[route.from,route.to].sort().join('|');
-    pairs.set(key,(pairs.get(key)||0)+1);
+    if(!pairs.has(key))pairs.set(key,new Set());pairs.get(key).add(route.tier);
     for(const [lon,lat] of route.points){
       if(!Number.isFinite(lon)||!Number.isFinite(lat))continue;
       west=Math.min(west,lon);east=Math.max(east,lon);
@@ -72,8 +72,8 @@ export function overviewFrame(routes,{width=720,height=1280,fov=39}={}){
     }
   }
   if(!Number.isFinite(west))return null;
-  // lineFor() offsets repeated routes by 1.3 map units per rank.
-  const overlap=Math.max(0,...pairs.values())*.65;
+  // Reserve room for the bounded status lanes, not every repeated flight.
+  const overlap=Math.max(0,...[...pairs.values()].map(tiers=>tiers.size))*.65;
   const padding=Math.max(1.5,overlap+.6);
   west-=padding;east+=padding;south-=padding;north+=padding;
   const spanX=east-west,spanY=north-south;
@@ -87,3 +87,58 @@ export function overviewFrame(routes,{width=720,height=1280,fov=39}={}){
   const bandHeight=Math.min(height*.55,Math.max(height*.28,spanY/worldPerPixel+height*.13));
   return {west,east,south,north,centerLon:(west+east)/2,centerLat:(south+north)/2,altitude,worldPerPixel,bandTop:(height-bandHeight)/2,bandBottom:(height+bandHeight)/2,up:[0,0,-1]};
 }
+
+export function routeGroups(routes){
+  const pairs=new Map(),order=['ontime','minorDelay','delayed','unknown'];
+  for(const route of routes){
+    const key=[route.from,route.to].sort().join('|');
+    if(!pairs.has(key))pairs.set(key,new Map());
+    const tiers=pairs.get(key);
+    if(!tiers.has(route.tier))tiers.set(route.tier,{key,tier:route.tier,route,indices:[]});
+    tiers.get(route.tier).indices.push(route.index);
+  }
+  return [...pairs.values()].flatMap(tiers=>{
+    const lanes=[...tiers.values()].sort((a,b)=>order.indexOf(a.tier)-order.indexOf(b.tier)||a.tier.localeCompare(b.tier));
+    return lanes.map((group,i)=>({...group,lane:i-(lanes.length-1)/2,count:group.indices.length}));
+  });
+}
+
+export function clusterAirports(points,radius=36){
+  const ordered=[...points].sort((a,b)=>(b.visits||0)-(a.visits||0)||a.code.localeCompare(b.code)),groups=[];
+  for(const point of ordered){
+    const group=groups.find(g=>Math.hypot(point.x-g.anchor.x,point.y-g.anchor.y)<=radius&&g.members.every(p=>Math.hypot(point.x-p.x,point.y-p.y)<=radius*1.6));
+    if(group)group.members.push(point);else groups.push({anchor:point,members:[point]});
+  }
+  return groups.map(g=>({x:g.members.reduce((s,p)=>s+p.x,0)/g.members.length,y:g.members.reduce((s,p)=>s+p.y,0)/g.members.length,members:g.members,code:g.anchor.code,count:g.members.length,visits:g.members.reduce((s,p)=>s+(p.visits||0),0)}));
+}
+
+export function airportLabelLayout(groups,{width=720,top=0,bottom=1280,maxLabels=18}={}){
+  const placed=[],sorted=[...groups].sort((a,b)=>(b.count>1)-(a.count>1)||b.visits-a.visits||a.code.localeCompare(b.code));
+  for(const g of sorted){
+    if(placed.length>=maxLabels)break;
+    const text=g.count>1?`${g.count} airports`:g.code,w=g.count>1?112:58,h=28;
+    for(const [dx,dy] of [[17,-h-8],[-w-17,-h-8],[17,10],[-w-17,10],[-w/2,-h-20],[-w/2,20]]){
+      const x=g.x+dx,y=g.y+dy;
+      if(x<12||x+w>width-12||y<top+8||y+h>bottom-8)continue;
+      if(placed.some(p=>x<p.x+p.w+6&&x+w+6>p.x&&y<p.y+p.h+5&&y+h+5>p.y))continue;
+      if(groups.some(p=>p!==g&&p.x>x-12&&p.x<x+w+12&&p.y>y-12&&p.y<y+h+12))continue;
+      placed.push({x,y,w,h,text,group:g});break;
+    }
+  }
+  return placed;
+}
+
+ // Fictional stress fixture; coordinates are approximate, not live data.
+ export function denseFixture(){
+  const extra=[
+   ['OAK','Oakland','US',37.7213,-122.221],['SJC','San Jose','US',37.3639,-121.929],['SMF','Sacramento','US',38.6954,-121.591],
+   ['BUR','Burbank','US',34.2007,-118.358],['LGB','Long Beach','US',33.8177,-118.152],['SNA','Orange County','US',33.6757,-117.868],['ONT','Ontario','US',34.056,-117.601],['SAN','San Diego','US',32.7336,-117.190],
+   ['DAL','Dallas','US',32.8471,-96.8518],['HOU','Houston','US',29.6454,-95.2789],['AUS','Austin','US',30.1945,-97.6699],['SAT','San Antonio','US',29.5337,-98.4698],
+   ['PHX','Phoenix','US',33.4343,-112.012],['LAS','Las Vegas','US',36.084,-115.1537],
+   ['TSA','Taipei','TW',25.0697,121.552],['KHH','Kaohsiung','TW',22.5771,120.350],['NRT','Tokyo','JP',35.772,140.393],['HND','Tokyo','JP',35.5494,139.7798],['KIX','Osaka','JP',34.4347,135.244]
+  ];
+  const locations={...airports,...Object.fromEntries(extra.map(([code,city,country,lat,lon])=>[code,{code,city,country,lat,lon}]))};
+  const pairs=[['TPE','SFO'],['SFO','OAK'],['SFO','SJC'],['SJC','SMF'],['SMF','LAX'],['LAX','BUR'],['LAX','LGB'],['LAX','SNA'],['ONT','SAN'],['SAN','PHX'],['PHX','LAS'],['LAS','DFW'],['DFW','DAL'],['DAL','AUS'],['AUS','SAT'],['SAT','HOU'],['HOU','IAH'],['IAH','SFO'],['SFO','TPE'],['TPE','TSA'],['TSA','KHH'],['KHH','KIX'],['KIX','HND'],['HND','NRT'],['NRT','TPE']];
+  const records=Array.from({length:60},(_,i)=>{const pair=pairs[i%pairs.length],reverse=i>=pairs.length&&i<pairs.length*2;return {from:pair[reverse?1:0],to:pair[reverse?0:1],number:'DQ'+(201+i),delay:[0,22,85,null,0,42][i%6]}});
+  return {locations,records};
+ }

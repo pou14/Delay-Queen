@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {airports,chaseIndices,flights,greatCircle,mapBudget,prepareItinerary,timelineFor,overviewFrame,alignItineraryLongitudes} from '../experiments/recap-3d-montage/itinerary';
+import {airports,chaseIndices,flights,greatCircle,mapBudget,prepareItinerary,timelineFor,overviewFrame,alignItineraryLongitudes,routeGroups,clusterAirports,airportLabelLayout,denseFixture} from '../experiments/recap-3d-montage/itinerary';
 describe('fictional montage planning',()=>{
  it('keeps real endpoints and unwraps international date line paths',()=>{const p=greatCircle(airports.TPE,airports.SFO);expect(p[0][0]).toBeCloseTo(airports.TPE.lon);expect(p.at(-1)![0]).toBeCloseTo(airports.SFO.lon+360);for(let i=1;i<p.length;i++)expect(Math.abs(p[i][0]-p[i-1][0])).toBeLessThan(180)});
  it('keeps connected legs continuous and classifies all six records',()=>{const routes=prepareItinerary();expect(routes.map(x=>x.tier)).toEqual(['ontime','minorDelay','delayed','ontime','minorDelay','delayed']);for(let i=1;i<routes.length;i++){expect(routes[i].connected).toBe(true);expect(routes[i].points[0][0]).toBeCloseTo(routes[i-1].points.at(-1)![0]);expect(routes[i].points[0][1]).toBeCloseTo(routes[i-1].points.at(-1)![1])}expect(timelineFor(routes).duration).toBeGreaterThanOrEqual(15);expect(timelineFor(routes).duration).toBeLessThan(20)});
@@ -22,5 +22,27 @@ describe('fictional montage planning',()=>{
   expect(frame.east-frame.west).toBeLessThan(180);expect(routes[1].connected).toBe(false);
   const aligned=alignItineraryLongitudes([{from:'TPE',to:'SFO',points:[[121,25],[238,38]]},{from:'SFO',to:'DFW',points:[[-122,38],[-97,33]]}]);
   expect(aligned[1].connected).toBe(true);expect(aligned[1].points[0][0]).toBeCloseTo(238);
+ });
+ it('combines repeat flights by pair and status without dropping any records',()=>{
+  const sample=prepareItinerary(Array.from({length:100},(_,i)=>({...flights[i%2?0:5],delay:[0,22,85,null][i%4]})));
+  const groups=routeGroups(sample);
+  expect(groups).toHaveLength(4);expect(groups.reduce((sum,g)=>sum+g.count,0)).toBe(100);
+  expect(new Set(groups.map(g=>g.tier)).size).toBe(4);
+  expect(overviewFrame(sample)!.east-overviewFrame(sample)!.west).toBeLessThan(150);
+ });
+ it('clusters nearby airport markers, preserves their total, and places nonoverlapping labels',()=>{
+  const pts=Array.from({length:50},(_,i)=>({code:'X'+i,x:50+(i%10)*3,y:50+Math.floor(i/10)*3,visits:i}));
+  const clusters=clusterAirports(pts);
+  expect(clusters).toHaveLength(1);expect(clusters[0].count).toBe(50);
+  const more=clusterAirports([...pts,{code:'FAR',x:300,y:200,visits:1}]);
+  expect(more.reduce((s,g)=>s+g.count,0)).toBe(51);
+  const labels=airportLabelLayout(more,{width:720,top:0,bottom:360});
+  expect(labels.some(l=>l.text==='50 airports')).toBe(true);
+  labels.forEach((a,i)=>labels.slice(i+1).forEach(b=>expect(a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y).toBe(false)));
+ });
+ it('provides a dense review fixture with repeated routes and many nearby airports',()=>{
+  const {records,locations}=denseFixture(),routes=prepareItinerary(records,locations),groups=routeGroups(routes);
+  expect(routes).toHaveLength(60);expect(new Set(routes.flatMap(r=>[r.from,r.to])).size).toBeGreaterThan(20);
+  expect(groups.reduce((s,g)=>s+g.count,0)).toBe(60);expect(timelineFor(routes).duration).toBeCloseTo(26);
  });
 });
