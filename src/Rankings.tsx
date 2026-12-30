@@ -6,30 +6,14 @@ import {duration} from './duration';
 import {airlineKey} from './airlines';
 import {useEffect, useState, type ReactNode} from 'react';
 import type {Flight} from './model';
-import {punctuality} from './model';
+import {rankFlights,type Rank,type AnalyticsPeriod} from './flightAnalytics';
 import type {Airports} from './Map';
 import {localizeCity} from './localization';
 import type {StatisticsDrilldownSelection} from './StatisticsDrilldown';
 import {PaginationControls, paginateItems} from './Pagination';
 
-type Rank = {name: string; known: number; delayed: number; minutes: number; completed: number};
 type RankingMetric = 'minutes' | 'count' | 'rate' | 'flights';
-
-export function ranks(flights: Flight[], key: (flight: Flight) => string) {
-  const groups = new Map<string, Rank>();
-  for (const flight of flights) {
-    const name = key(flight);
-    if (!name || flight.operational !== 'landed') continue;
-    const item = groups.get(name) ?? {name, known: 0, delayed: 0, minutes: 0, completed: 0};
-    item.completed++;
-    if (flight.departure_delay !== null) item.known++;
-    if (punctuality(flight) === 'Delayed') item.delayed++;
-    item.minutes += flight.departure_delay ?? 0;
-    groups.set(name, item);
-  }
-  return [...groups.values()]
-    .sort((a, b) => b.delayed - a.delayed || a.name.localeCompare(b.name));
-}
+export const ranks=rankFlights;
 
 function metricValue(item: Rank, metric: RankingMetric) {
   if (metric === 'minutes') return item.minutes;
@@ -53,6 +37,7 @@ function RankingModule({
   getLabel,
   onSelect,
   groupingControl,
+  computed,
 }: {
   title: string;
   flights: Flight[];
@@ -61,10 +46,11 @@ function RankingModule({
   getLabel?: (key: string) => string;
   onSelect: (selection: StatisticsDrilldownSelection) => void;
   groupingControl?: ReactNode;
+  computed?:Rank[];
 }) {
   const [metric, setMetric] = useState<RankingMetric>('minutes');
   const [page, setPage] = useState(1);
-  const items = ranks(flights, getKey).sort((a, b) =>
+  const items = [...(computed??ranks(flights,getKey))].sort((a, b) =>
     metricValue(b, metric) - metricValue(a, metric) || b.known - a.known || a.name.localeCompare(b.name),
   );
   const slice = paginateItems(items, page);
@@ -122,9 +108,11 @@ export function Rankings({
   flights,
   airports,
   onSelect,
+  analytics,
 }: {
   flights: Flight[];
   airports: Airports;
+  analytics?:AnalyticsPeriod;
   onSelect: (selection: StatisticsDrilldownSelection) => void;
 }) {
   const [grouping, setGrouping] = useState<'city' | 'airport'>('airport');
@@ -139,6 +127,7 @@ export function Rankings({
       <RankingModule
         title={auditText("浪費我生命的元兇","Airlines with most delays")}
         flights={flights}
+        computed={analytics?.airlines}
         kind="airline"
         getKey={flight => airlineKey(flight.airline,flight.date)}
         getLabel={airlineLabel}
@@ -147,6 +136,7 @@ export function Rankings({
       <RankingModule
         title={auditText("惡夢開始的地方","Departure locations with most delays")}
         flights={flights}
+        computed={grouping==='city'?analytics?.cities:analytics?.origins}
         kind={grouping}
         getKey={grouping === 'city' ? city : flight => flight.origin}
         getLabel={grouping === 'airport' ? airportLabel : key=>displayCity(Object.values(airports).find(a=>localizeCity(a.city)===key)?.city??key,localizeCity)}

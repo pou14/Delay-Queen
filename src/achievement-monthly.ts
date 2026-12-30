@@ -1,8 +1,5 @@
-import {
-  completed,
-  punctuality,
-  type Flight,
-} from './model';
+import type {Flight} from './model';
+import {monthTotals} from './flightAnalytics';
 
 export type MonthlyAchievementResult = {
   month: string;
@@ -30,48 +27,8 @@ export function calculateMonthlyAchievements(
 ) {
   const cutoff = currentMonth(now);
 
-  const groups = new Map<
-    string,
-    {delayed: number; onTime: number}
-  >();
-
-  for (const flight of flights) {
-    if (!completed(flight)) continue;
-
-    const outcome = punctuality(flight);
-
-    if (
-      outcome !== 'Delayed' &&
-      outcome !== 'On time'
-    ) continue;
-
-    if (!/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(
-      flight.date
-    )) continue;
-
-    const month = flight.date.slice(0, 7);
-
-    // Current and future months cannot qualify.
-    if (month >= cutoff) continue;
-
-    const group = groups.get(month) ?? {
-      delayed: 0,
-      onTime: 0,
-    };
-
-    if (outcome === 'Delayed') {
-      group.delayed++;
-    } else {
-      group.onTime++;
-    }
-
-    groups.set(month, group);
-  }
-
-  const months: MonthlyAchievementResult[] =
-    [...groups.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([month, group]) => {
+  const months: MonthlyAchievementResult[] = monthTotals(flights).filter(m=>m.known>0&&m.month<cutoff).map(m=>{
+        const month=m.month,group={delayed:m.delayed,onTime:m.known-m.delayed};
         const total = group.delayed + group.onTime;
         const eligible = total >= 3;
 

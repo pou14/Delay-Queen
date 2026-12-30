@@ -2,7 +2,7 @@ import type {RecapUnlock} from './recap/recapAchievements';
 import {auditText,outcomeLabel,countLabel} from './ui-text';
 import {displayAirlineLabel as airlineLabel} from './ui-text';
 import {uiText} from './ui-text';
-import {airlineKey} from './airlines';
+import {approvedAnalyticsFlights,summarizeAnalytics,validAnalytics,type AnalyticsPeriod,type AnalyticsSnapshot} from './flightAnalytics';
 import {lazy, Suspense, useEffect, useState} from 'react';
 import {isRecapUnlocked,currentReportYear,reportYears} from './recap/recapSeason';
 import {unlockRecapAudio} from './recap/recapSound';
@@ -25,46 +25,21 @@ import {
 } from 'recharts';
 import type {Flight} from './model';
 import {flightStatus} from './localization';
-import {isDiaryDelayed} from './punctuality';
+
 import {outcomeColor, outcomeDetails} from './outcomeChartModel';
 
 const outcomes = ['延誤', '輕微延誤', '準時', '取消', '待出發', '飛行中', '轉降', '待確認'];
 
-export function annualReport(flights: Flight[], year: string) {
-  const records = flights.filter(flight => flight.date.slice(0, 4) === year);
-  const completed = records.filter(flight => flight.operational === 'landed');
-  const delayed = completed.filter(flight => isDiaryDelayed(flight.departure_delay));
-  const totalDelay = completed.reduce((sum, flight) => sum + (flight.departure_delay ?? 0), 0);
-  const airlines = new Map<string, number>();
-  delayed.forEach(flight => {
-    if (flight.airline) {const airline=airlineKey(flight.airline,flight.date);airlines.set(airline, (airlines.get(airline) ?? 0) + 1);}
-  });
-  const topAirline = [...airlines].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
-  const totals = new Map<string, number>(outcomes.map(outcome => [outcome, 0]));
-  records.forEach(flight => {
-    const outcome = flightStatus(flight);
-    totals.set(outcome, (totals.get(outcome) ?? 0) + 1);
-  });
-  const months = new Map<string, {month: string; minutes: number; flights: number}>();
-  completed.filter(flight => flight.departure_delay !== null).forEach(flight => {
-    const month = flight.date.slice(5, 7);
-    const value = months.get(month) ?? {month, minutes: 0, flights: 0};
-    value.minutes += flight.departure_delay ?? 0;
-    value.flights++;
-    months.set(month, value);
-  });
-  return {
-    completed: completed.length,
-    delayed: delayed.length,
-    totalDelay,
-    knownDeparture: completed.some(flight => flight.departure_delay !== null),
-    topAirline: topAirline ? {name: airlineLabel(topAirline[0]), delayed: topAirline[1]} : null,
-    chartOutcomes: outcomes.map(name => ({name, value: totals.get(name) ?? 0})).filter(item => item.value > 0),
-    monthlyDelay: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)),
-  };
+export function annualReport(flights:Flight[],year:string,analytics?:AnalyticsPeriod){
+ const records=flights.filter(f=>f.date.slice(0,4)===year);
+ const summary=analytics??summarizeAnalytics(records);
+ const totals=new Map<string,number>(outcomes.map(outcome=>[outcome,0]));
+ for(const f of records){const outcome=flightStatus(f);totals.set(outcome,(totals.get(outcome)??0)+1)}
+ const topAirline=summary.airlines.find(a=>a.delayed>0);
+ return {completed:summary.stats.done,delayed:summary.stats.delayed,totalDelay:summary.stats.total,knownDeparture:summary.stats.rate!==null,stats:summary.stats,topAirline:topAirline?{name:airlineLabel(topAirline.name),delayed:topAirline.delayed}:null,chartOutcomes:outcomes.map(name=>({name,value:totals.get(name)??0})).filter(x=>x.value>0),monthlyDelay:summary.months.filter(m=>m.known>0).map(m=>({month:m.month.slice(5,7),minutes:m.minutes,flights:m.known}))};
 }
 
-export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks=null,recapTarget,onRecapTargetHandled}: {flights: Flight[]; recapFlights?: Flight[]; airports?: Record<string, AirportInfo>;unlocks?:readonly RecapUnlock[]|null;recapTarget?:{year:string}|null;onRecapTargetHandled?:()=>void}) {
+export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks=null,recapTarget,onRecapTargetHandled,analytics,exportAnalytics}: {analytics?:AnalyticsSnapshot;exportAnalytics?:AnalyticsSnapshot|null;flights: Flight[]; recapFlights?: Flight[]; airports?: Record<string, AirportInfo>;unlocks?:readonly RecapUnlock[]|null;recapTarget?:{year:string}|null;onRecapTargetHandled?:()=>void}) {
   const [recap, setRecap] = useState<null | 'play' | 'export'>(null);
   const [now,setNow]=useState(()=>Date.now());
   const years=reportYears(flights,now);
@@ -87,7 +62,7 @@ export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks
   };
   const [message, setMessage] = useState('');
   const [selectedOutcome, setSelectedOutcome] = useState<string | null>(null);
-  const report = annualReport(flights, year);
+  const report = annualReport(flights,year,validAnalytics(analytics,'private')?analytics.years[year]:undefined);
   const outcomeTotal = report.chartOutcomes.reduce((sum, outcome) => sum + outcome.value, 0);
   const outcomeItems = outcomeDetails(report.chartOutcomes);
   const selectedOutcomeData = outcomeItems.find(item => item.name === selectedOutcome);
@@ -95,6 +70,9 @@ export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks
 
   async function save() {
     setMessage('');
+    const approved=approvedAnalyticsFlights(recapFlights);
+    const report=annualReport(approved,year,validAnalytics(exportAnalytics,'export')?exportAnalytics.years[year]:undefined);
+    const outcomeTotal=report.chartOutcomes.reduce((sum,row)=>sum+row.value,0);
     const canvas = document.createElement('canvas');
     canvas.width = 2160;
     canvas.height = 2700;
@@ -133,20 +111,9 @@ export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks
       ctx!.fillText(value,x,y,maxWidth);
     }
 
-    const completedRecords=flights.filter(f=>
-      f.date.slice(0,4)===year && f.operational==='landed');
-    const known=completedRecords.filter(f=>
-      typeof f.departure_delay==='number' &&
-      Number.isFinite(f.departure_delay));
-    const minutes=report.totalDelay;
-    const hours=Math.floor(minutes/60);
-    const remainder=minutes%60;
-    const rate=known.length
-      ? `${Math.round(report.delayed/known.length*100)}%`:'—';
-    const average=known.length
-      ? String(Math.round(minutes/known.length)):'—';
-    const longest=known.length
-      ? String(Math.max(0,...known.map(f=>f.departure_delay??0))):'—';
+    const minutes=report.totalDelay,hours=Math.floor(minutes/60),remainder=minutes%60;
+    const rate=report.stats.rate===null?'—':`${report.stats.rate}%`;
+    const average=String(report.stats.average??'—'),longest=String(report.stats.longest??'—');
 
     text(tr('抵累Queen','DELAY QUEEN'),54,68,30,true,'#a66a9a');
     text(tr(`${year} 年度倒楣報告`,`${year} Flight Wrapped`),
@@ -183,9 +150,9 @@ export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks
     // Additional statistics
     const extra=[
       [tr('平均出發延誤','Average delay'),
-        known.length?tr(`${average} 分鐘`,`${average} min`):'—'],
+        report.knownDeparture?tr(`${average} 分鐘`,`${average} min`):'—'],
       [tr('最慘的一次','Longest delay'),
-        known.length?tr(`${longest} 分鐘`,`${longest} min`):'—'],
+        report.knownDeparture?tr(`${longest} 分鐘`,`${longest} min`):'—'],
     ];
     extra.forEach(([label,value],i)=>{
       const x=48+i*498;
@@ -258,8 +225,9 @@ export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks
       text(label,x+23,1278,20,false,'#65576a',72,'center');
     });
 
-    text(tr('明年加油，但不要繼續延誤！','Better luck next year!'),
-      540,1330,23,false,'#9a7899',960,'center');
+    const sources=approved.filter(f=>f.date.slice(0,4)===year);
+    const credits=[sources.some(f=>f.provenance==='flightaware'||f.tracking?.source==='flightaware')?'Contains AeroAPI data © FlightAware LLC':'',sources.some(f=>f.provenance==='aerodatabox')?'Flight data: AeroDataBox':''].filter(Boolean).join(' · ');
+    text(credits||tr('明年加油，但不要繼續延誤！','Better luck next year!'),540,1330,20,false,'#9a7899',960,'center');
 
     try {
       const blob=await new Promise<Blob>((resolve,reject)=>{
@@ -305,7 +273,7 @@ export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks
         </label>
       </div>
       {recapSeason&&<div id="annual-recap-section" className="recap-preview"><div className="recap-preview-copy"><span>DELAY QUEEN / {year}</span><h3>{auditText("年度飛行回顧","Your Year in Flight")}</h3><p>{auditText("這一年，你到底飛去哪裡受苦了？","A year of takeoffs, touchdowns, and questionable punctuality.")}</p><div><button type="button" onClick={()=>openRecap('play')}>{auditText("播放年度回顧","Play Annual Recap")}</button><button type="button" onClick={()=>openRecap('export')}>{auditText("下載年度回顧","Download Recap")}</button></div></div><div className="recap-preview-art" aria-hidden="true"><span>✈</span><b>{year}</b><i>YOUR YEAR<br/>IN FLIGHT</i></div></div>}
-      {recapSeason && recap && <Suspense fallback={<p role="status">{auditText("正在載入回顧…","Loading recap…")}</p>}><RecapPlayer key={year} unlocks={unlocks} flights={recapFlights} airports={airports} year={year} english={auditText("zh","en")==="en"} startExport={recap==='export'} onClose={()=>setRecap(null)}/></Suspense>}
+      {recapSeason && recap && <Suspense fallback={<p role="status">{auditText("正在載入回顧…","Loading recap…")}</p>}><RecapPlayer key={year} privateFlights={flights} analytics={analytics} exportAnalytics={exportAnalytics} unlocks={unlocks} flights={recapFlights} airports={airports} year={year} english={auditText("zh","en")==="en"} startExport={recap==='export'} onClose={()=>setRecap(null)}/></Suspense>}
       <div className="wrapped-preview">
         <h3>{year} {auditText("年度倒楣報告","Annual flight report")}</h3><p>{auditText("來看看你今年浪費了多少生命。","See how much time you spent waiting this year.")}</p>{flights.some(f=>f.date.slice(0,4)===year&&f.tracking?.source==='aerodatabox')&&<p>{auditText("歷史航班時間可能包含估算值。航班資料來源：","Historical flight times may include estimates. Flight data source: ")}<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a>。</p>}
         <div className="wrapped-metrics">
@@ -402,7 +370,7 @@ export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks
           ) : <p className="empty">{uiText("尚無已知的出發延誤資料。")}</p>}
         </section>
       </div>
-      <div className="wrapped-export"><p>{auditText("這麼倒楣，當然要分享一下。","Share your annual report.")}</p><button onClick={save}><Download size={16} aria-hidden="true"/> {auditText("儲存／分享圖片","Save / Share image")}</button><small>{auditText("保存你這一年浪費生命的證據","Save a record of your year in flight delays.")}</small></div>
+      <div className="wrapped-export"><p>{auditText("這麼倒楣，當然要分享一下。","Share your annual report.")}</p><button onClick={save}><Download size={16} aria-hidden="true"/> {auditText("儲存／分享圖片","Save / Share image")}</button><small>{auditText("圖片僅使用可匯出的紀錄；數據可能與私人統計不同。","Shared images use export-eligible records and may differ from private statistics.")}</small></div>
       {message && <p role="status">{message}</p>}
     </section>
   );

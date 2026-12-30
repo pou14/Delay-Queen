@@ -5,10 +5,11 @@ import {uiText} from './ui-text';
 import {useTranslation} from 'react-i18next';
 import {refreshSuccess,refreshFailure} from './refresh-feedback';
 import {airlineSearchText} from './airlines';
-import React,{Suspense,lazy,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import React,{Suspense,lazy,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Plane,BarChart3,House,Map as MapIcon,Award,Plus,X,Percent,PlaneTakeoff,PlaneLanding,Clock3,ChartNoAxesCombined,Timer,RotateCcw} from 'lucide-react';
-import {Flight,stats,punctuality,withLiveSnapshot,independentFlight,exportableFlights} from './model';
+import {Flight,punctuality,withLiveSnapshot,independentFlight,exportableFlights} from './model';
+import {buildAnalytics,validAnalytics,type AnalyticsSnapshot} from './flightAnalytics';
 import './style.css';
 import {latestAvailableRecapYear} from './recap/recapSeason';
 import {AviationLoading} from './AviationLoading';
@@ -99,6 +100,7 @@ function App(){
  const [pendingModal,setPendingModal]=useState(false);
  const pendingShown=useRef(false);
  const [historyPage,setHistoryPage]=useState(1),[recentPage,setRecentPage]=useState(1);
+ const [savedAnalytics,setSavedAnalytics]=useState<AnalyticsSnapshot|null>(null);
  const [flightsReady,setFlightsReady]=useState(false),[airportsReady,setAirportsReady]=useState(false);
  const [statisticsDrilldown,setStatisticsDrilldown]=useState<StatisticsDrilldownSelection|null>(null);
  const statisticsReturnScroll=useRef<number|null>(null);
@@ -147,10 +149,12 @@ function App(){
    const version=++refreshVersion.current;
    refreshBusy.current=true;
    try{
-     const data=await api('/flights',{signal,cache:'no-store'});
+     const response=await api('/flights?analytics=1',{signal,cache:'no-store'});
+     const data=Array.isArray(response)?response:response?.flights;
      if(signal?.aborted||version!==refreshVersion.current)return;
      if(!Array.isArray(data))throw new Error('Invalid flight data');
      setFlights(data);
+     setSavedAnalytics(!Array.isArray(response)&&validAnalytics(response?.analytics,'export')?response.analytics:null);
      setInitialFlightError(false);
      setFlightsReady(true);
    }catch(e){
@@ -206,7 +210,8 @@ function App(){
  const [recapTarget,setRecapTarget]=useState<{year:string}|null>(null);
  useEffect(()=>{const update=()=>setRecapBannerNow(Date.now());const timer=window.setInterval(update,60000);window.addEventListener('focus',update);document.addEventListener('visibilitychange',update);return()=>{window.clearInterval(timer);window.removeEventListener('focus',update);document.removeEventListener('visibilitychange',update)}},[]);
  const currentFlights=sample??flights;
- const visibleFlights=currentFlights.map(f=>withLiveSnapshot(f,Date.now())),independentFlights=currentFlights.map(independentFlight);
+ const visibleFlights=useMemo(()=>currentFlights.map(f=>withLiveSnapshot(f,recapBannerNow)),[currentFlights,recapBannerNow]),independentFlights=useMemo(()=>currentFlights.map(independentFlight),[currentFlights]);
+ const analytics=useMemo(()=>buildAnalytics(visibleFlights,airports,'private'),[visibleFlights,airports]);
  const recapBannerYear=latestAvailableRecapYear(visibleFlights,recapBannerNow);
  const achievementDemo=!!sample;
  const achievementUserId=(user?.id||'guest')+(sample?':sample':'');
@@ -229,7 +234,7 @@ function App(){
  const pendingFlights=visibleFlights.filter(f=>f.tracking?.state==='needs_confirmation');
  useEffect(()=>{if(flightsReady&&pendingFlights.length&&!pendingShown.current&&user?.role!=='viewer'){pendingShown.current=true;setPendingModal(true)}},[flightsReady,pendingFlights.length,user?.role]);
  async function reviewPending(f:Flight){if(searchLock.current||saveLock.current)return;searchLock.current=true;setSearching(true);setPendingModal(false);invalidateSearch();setEditing(flights.find(saved=>saved.id===f.id)||f);setAttachId(f.id);setManual(false);setEntryMode('upcoming');setMatches([]);setChoice(null);setLookupSource('flightaware');setMessage(auditText("正在載入已查詢的航班資料…","Loading previously retrieved flight data…"));const version=searchVersion.current;try{const r=await api('/flights/'+f.id+'/pending-cache');if(version!==searchVersion.current)return;setMatches(r.matches);setMessage(r.expired?auditText("先前的查詢結果已過期。請按搜尋航班，再選擇正確的航班。","Previous results expired. Search again and select the correct flight."):auditText("請選擇正確的航班。","Select the correct flight."))}catch(e){if(version===searchVersion.current)setMessage(localizeServiceMessage((e as Error).message))}finally{searchLock.current=false;setSearching(false)}}
- const s=stats(visibleFlights);
+ const s=analytics.all.stats;
  const monthFlights=visibleFlights.filter(f=>f.date.slice(0,7)===month);
  const years=[...new Set(visibleFlights.map(f=>f.date.slice(0,4)))].sort((a,b)=>b.localeCompare(a));
  const terms=search.trim().toLocaleLowerCase('zh-TW').split(/\s+/).filter(Boolean);
@@ -323,23 +328,23 @@ function App(){
     </div>
     <div className="statistics-row statistics-row-two">
      <Suspense fallback={<p className="statistics-full-width">{uiText("正在載入統計資料…")}</p>}>
-      <StatisticsDetails part="footprint" flights={visibleFlights} airports={airports} onSelect={openStatisticsDrilldown}/>
+      <StatisticsDetails analytics={analytics.all} part="footprint" flights={visibleFlights} airports={airports} onSelect={openStatisticsDrilldown}/>
      </Suspense>
     </div>
     <div className="statistics-row statistics-row-two">
-     <Rankings flights={visibleFlights} airports={airports} onSelect={openStatisticsDrilldown}/>
+     <Rankings analytics={analytics.all} flights={visibleFlights} airports={airports} onSelect={openStatisticsDrilldown}/>
     </div>
     <Suspense fallback={<p className="statistics-full-width">{uiText("正在載入統計資料…")}</p>}>
-     <StatisticsDetails part="period" flights={visibleFlights} airports={airports} onSelect={openStatisticsDrilldown}/>
+     <StatisticsDetails analytics={analytics.all} part="period" flights={visibleFlights} airports={airports} onSelect={openStatisticsDrilldown}/>
     </Suspense>
     <div className="statistics-full-width statistics-friends"><Friends airports={airports} revision={flights}/></div>
     <Suspense fallback={<p className="statistics-full-width">{uiText("正在載入年度報告…")}</p>}>
-     <div className="statistics-full-width statistics-wrapped"><Wrapped recapTarget={recapTarget} onRecapTargetHandled={()=>setRecapTarget(null)} flights={visibleFlights} recapFlights={currentFlights} airports={airports} unlocks={!achievementDemo&&achievementState.stored.userId===achievementUserId?(achievementState.stored.unlocks??null):null}/></div>
+     <div className="statistics-full-width statistics-wrapped"><Wrapped analytics={analytics} exportAnalytics={sample?null:savedAnalytics} recapTarget={recapTarget} onRecapTargetHandled={()=>setRecapTarget(null)} flights={visibleFlights} recapFlights={currentFlights} airports={airports} unlocks={!achievementDemo&&achievementState.stored.userId===achievementUserId?(achievementState.stored.unlocks??null):null}/></div>
     </Suspense>
    </div>
   )}
  </>}
- {page==='Map'&&<><div className="kicker">{uiText("到處抵累的證據")}</div><h1>{uiText("我的旅行地圖")}</h1><p>{uiText("每條航線，都記錄著一段旅程。")}</p><section className="card"><Suspense fallback={<p>{uiText("正在載入地圖…")}</p>}><TravelMap flights={visibleFlights} airports={airports} focus={focus} flightsReady={!!sample||flightsReady} airportsReady={airportsReady}/></Suspense></section><section className="card"><h2>{uiText("護照印章")}</h2><div className="stamp-grid">{[...new Set(visibleFlights.filter(f=>f.operational==='landed').flatMap(f=>[f.origin,f.destination]).filter(x=>airports[x]))].map(code=>{const a=airports[code],trips=visibleFlights.filter(f=>f.operational==='landed'&&(f.origin===code||f.destination===code)).sort((x,y)=>x.date.localeCompare(y.date));return <button className="stamp" key={code} onClick={()=>setFocus({code})}><b>{code}</b><span>{displayCity(a.city,localizeAirportCity)}, {displayCountry(a.country,localizeAirportCountry)}</span><span>{countLabel(trips.length,"次造訪","visit")}</span><small>{auditText("首次 ","First: ")}{trips[0]?.date} {auditText("· 最近 "," · Latest: ")}{trips.at(-1)?.date}</small></button>})}</div></section></>}
+ {page==='Map'&&<><div className="kicker">{uiText("到處抵累的證據")}</div><h1>{uiText("我的旅行地圖")}</h1><p>{uiText("每條航線，都記錄著一段旅程。")}</p><section className="card"><Suspense fallback={<p>{uiText("正在載入地圖…")}</p>}><TravelMap flights={visibleFlights} airports={airports} focus={focus} flightsReady={!!sample||flightsReady} airportsReady={airportsReady}/></Suspense></section><section className="card"><h2>{uiText("護照印章")}</h2><div className="stamp-grid">{analytics.all.visits.map(visit=>{const code=visit.code,a=airports[code];return <button className="stamp" key={code} onClick={()=>setFocus({code})}><b>{code}</b><span>{displayCity(a.city,localizeAirportCity)}, {displayCountry(a.country,localizeAirportCountry)}</span><span>{countLabel(visit.count,"次造訪","visit")}</span><small>{auditText("首次 ","First: ")}{visit.first} {auditText("· 最近 "," · Latest: ")}{visit.last}</small></button>})}</div></section></>}
  {page==='Achievements'&&<><div className="kicker">{uiText("收藏旅程成就")}</div><h1>{uiText("把等待化為成就。")}</h1><p>{uiText("每一段等待，都留下了紀錄。")}</p><AchievementsBoard
       progress={achievementProgress}
       achievementState={achievementState}
@@ -397,7 +402,7 @@ function App(){
       <label>{uiText("出發延誤（分鐘）")}<input type="number" min="0" value={editing.departure_delay??''} onChange={e=>setEditing({...editing,departure_delay:e.target.value===''?null:Number(e.target.value)})}/></label>
       <label>{uiText("抵達延誤（分鐘）")}<input type="number" min="0" value={editing.arrival_delay??''} onChange={e=>setEditing({...editing,arrival_delay:e.target.value===''?null:Number(e.target.value)})}/></label>
       {editing.id&&<><div className="timestamp-field"><label>{uiText("自行輸入實際出發時間")}<input type="text" placeholder="2026-01-01T12:30+08:00" value={editing.manual_actual_departure??''} onChange={e=>setEditing({...editing,manual_actual_departure:e.target.value||null,clear_actual_departure:!e.target.value})}/></label><label className="timestamp-clear"><input type="checkbox" checked={editing.clear_actual_departure??editing.field_overrides?.actual_departure?.kind==='cleared'} disabled={editing.field_overrides?.actual_departure?.kind==='cleared'&&editing.clear_actual_departure!==false} onChange={e=>setEditing({...editing,clear_actual_departure:e.target.checked,...(e.target.checked?{manual_actual_departure:null}:{})})}/> {uiText("清除實際出發時間")}</label></div><div className="timestamp-field"><label>{uiText("自行輸入實際抵達時間")}<input type="text" placeholder="2026-01-01T16:30-05:00" value={editing.manual_actual_arrival??''} onChange={e=>setEditing({...editing,manual_actual_arrival:e.target.value||null,clear_actual_arrival:!e.target.value})}/></label><label className="timestamp-clear"><input type="checkbox" checked={editing.clear_actual_arrival??editing.field_overrides?.actual_arrival?.kind==='cleared'} disabled={editing.field_overrides?.actual_arrival?.kind==='cleared'&&editing.clear_actual_arrival!==false} onChange={e=>setEditing({...editing,clear_actual_arrival:e.target.checked,...(e.target.checked?{manual_actual_arrival:null}:{})})}/> {uiText("清除實際抵達時間")}</label></div><small className="wide">{auditText("請輸入含 UTC 時差的時間，例如 2026-01-01T12:30+08:00。這些時間由你自行提供。","Enter a time with UTC offset, for example 2026-01-01T12:30+08:00. These times are supplied by you.")}</small></>}
-      {editing.id&&editing.field_overrides&&Object.keys(editing.field_overrides).length>0&&<div className="wide"><small>{uiText("手動修正／既有資料。先儲存其他編輯，再恢復使用航班服務資料。")}</small>{Object.entries(editing.field_overrides).filter(([field])=>['airline','origin','destination','operational','departure_delay','arrival_delay','actual_departure','actual_arrival'].includes(field)).map(([field])=><button key={field} type="button" disabled={(()=>{const saved=flights.find(f=>f.id===editing.id);return !saved||['number','date','airline','origin','destination','operational','departure_delay','arrival_delay','notes','manual_actual_departure','manual_actual_arrival','clear_actual_departure','clear_actual_arrival'].some(k=>saved[k as keyof Flight]!==editing[k as keyof Flight])})()} onClick={async()=>{try{await api('/flights/'+editing.id+'/overrides/'+field+'/reset',{method:'POST'});const all=await api('/flights') as Flight[];setFlights(all);setAchievementRevision(n=>n+1);setEditing(all.find(f=>f.id===editing.id)??null);setMessage(auditText("已恢復使用航班服務資料。","Flight provider data restored."))}catch(e){setMessage(localizeServiceMessage((e as Error).message))}}}>{{airline:'航空公司',origin:'出發機場',destination:'抵達機場',operational:'航班狀態',departure_delay:'出發延誤',arrival_delay:'抵達延誤',actual_departure:'實際出發時間',actual_arrival:'實際抵達時間'}[field]}{auditText("：恢復使用航班服務資料",": Restore flight provider data")}</button>)}</div>}
+      {editing.id&&editing.field_overrides&&Object.keys(editing.field_overrides).length>0&&<div className="wide"><small>{uiText("手動修正／既有資料。先儲存其他編輯，再恢復使用航班服務資料。")}</small>{Object.entries(editing.field_overrides).filter(([field])=>['airline','origin','destination','operational','departure_delay','arrival_delay','actual_departure','actual_arrival'].includes(field)).map(([field])=><button key={field} type="button" disabled={(()=>{const saved=flights.find(f=>f.id===editing.id);return !saved||['number','date','airline','origin','destination','operational','departure_delay','arrival_delay','notes','manual_actual_departure','manual_actual_arrival','clear_actual_departure','clear_actual_arrival'].some(k=>saved[k as keyof Flight]!==editing[k as keyof Flight])})()} onClick={async()=>{try{await api('/flights/'+editing.id+'/overrides/'+field+'/reset',{method:'POST'});const all=await api('/flights') as Flight[];setFlights(all);setSavedAnalytics(null);setAchievementRevision(n=>n+1);setEditing(all.find(f=>f.id===editing.id)??null);setMessage(auditText("已恢復使用航班服務資料。","Flight provider data restored."))}catch(e){setMessage(localizeServiceMessage((e as Error).message))}}}>{{airline:'航空公司',origin:'出發機場',destination:'抵達機場',operational:'航班狀態',departure_delay:'出發延誤',arrival_delay:'抵達延誤',actual_departure:'實際出發時間',actual_arrival:'實際抵達時間'}[field]}{auditText("：恢復使用航班服務資料",": Restore flight provider data")}</button>)}</div>}
       <label className="wide">{uiText("私人備註")}<textarea value={editing.notes} onChange={e=>setEditing({...editing,notes:e.target.value})}/></label>
      </div>
      <button disabled={saving||searching} className="primary">{saving?auditText("儲存中…","Saving…"):uiText("儲存航班")}</button>

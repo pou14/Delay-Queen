@@ -4,7 +4,7 @@ import {airlineKey} from './airlines';
 import {Fragment, useEffect, useState, type ReactNode} from 'react';
 import {ArrowLeft} from 'lucide-react';
 import {localizeCity, matchesHistoryFilter, type HistoryFilter} from './localization';
-import {completed, punctuality, type Flight, type AirportInfo} from './model';
+import {stats, type Flight, type AirportInfo} from './model';
 import {FLIGHTS_PER_PAGE, PaginationControls, paginateItems} from './Pagination';
 
 export type StatisticsDrilldownSelection = {
@@ -70,9 +70,7 @@ export function StatisticsDrilldown({
       return b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
     });
   const slice = paginateItems(sortedFlights, page, FLIGHTS_PER_PAGE);
-  const delayed = periodFlights.filter(flight => completed(flight) && punctuality(flight) === 'Delayed').length;
-  const delayMinutes = periodFlights.reduce((total, flight) =>
-    total + (completed(flight) ? flight.departure_delay ?? 0 : 0), 0);
+  const {delayed,total:delayMinutes}=stats(periodFlights);
 
   useEffect(() => setPage(current => Math.min(current, Math.max(1, slice.totalPages))), [slice.totalPages]);
 

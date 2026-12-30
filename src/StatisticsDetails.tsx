@@ -1,7 +1,8 @@
 import {auditText} from './ui-text';
 import {uiText} from './ui-text';
 import {Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
-import {punctuality, streaks, travelStats, type Flight, type AirportInfo} from './model';
+import {type Flight, type AirportInfo} from './model';
+import {summarizeAnalytics,type AnalyticsPeriod} from './flightAnalytics';
 import type {StatisticsDrilldownSelection} from './StatisticsDrilldown';
 
 export function StatisticsDetails({
@@ -9,27 +10,20 @@ export function StatisticsDetails({
   airports,
   onSelect,
   part,
+  analytics,
 }: {
   flights: Flight[];
   airports: Record<string, AirportInfo>;
   onSelect: (selection: StatisticsDrilldownSelection) => void;
   part: 'footprint' | 'period';
+  analytics?:AnalyticsPeriod;
 }) {
-  const streak = streaks(flights);
-  const travel = travelStats(flights, airports);
-  const months = new Map<string, {month: string; delayed: number; known: number}>();
-  for (const flight of flights) {
-    if (flight.operational !== 'landed' || flight.departure_delay === null) continue;
-    const key = flight.date.slice(0, 7);
-    const month = months.get(key) ?? {month: key, delayed: 0, known: 0};
-    month.known++;
-    if (punctuality(flight) === 'Delayed') month.delayed++;
-    months.set(key, month);
-  }
-  const bars = [...months.values()].sort((a, b) => a.month.localeCompare(b.month));
-  const yearly = new Map<string, number>();
-  for (const row of bars) yearly.set(row.month.slice(0, 4), (yearly.get(row.month.slice(0, 4)) ?? 0) + row.delayed);
-  const yearBars = [...yearly].map(([year, delayed]) => ({year, delayed}));
+  const summary=analytics??summarizeAnalytics(flights,airports);
+  const {streak,travel}=summary;
+  const bars=summary.months.filter(m=>m.known>0).map(({month,delayed,known})=>({month,delayed,known}));
+  const yearly=new Map<string,number>();
+  for(const row of bars)yearly.set(row.month.slice(0,4),(yearly.get(row.month.slice(0,4))??0)+row.delayed);
+  const yearBars=[...yearly].map(([year,delayed])=>({year,delayed}));
 
   return (
     <>

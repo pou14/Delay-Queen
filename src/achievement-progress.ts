@@ -291,7 +291,7 @@ export function calculateAchievementProgress(
 
   values.set(
     'ultimate-queen',
-    done.reduce((sum, flight) => sum + delayMinutes(flight), 0)
+    totals.total
   );
 
 

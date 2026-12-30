@@ -1,6 +1,7 @@
 import type {RecapUnlock} from './recapAchievements';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {Flight,AirportInfo} from '../model';
+import type {AnalyticsSnapshot} from '../flightAnalytics';
 import {prepareRecap} from './recapData';
 import {makeTimeline,advanceCard} from './recapTimeline';
 import {renderRecapCard} from './recapRenderer';
@@ -11,13 +12,13 @@ import type {MontageRenderer} from './recap3d.js';
 import type {Intensity} from './recapNarration';
 import './recap.css';
 
-type Props={flights:Flight[];airports:Record<string,AirportInfo>;year:string;english:boolean;onClose:()=>void;startExport?:boolean;unlocks?:readonly RecapUnlock[]|null};
-export default function RecapPlayer({flights,airports,year,english:en,onClose,startExport=false,unlocks=null}:Props){
+type Props={privateFlights?:Flight[];analytics?:AnalyticsSnapshot;exportAnalytics?:AnalyticsSnapshot|null;flights:Flight[];airports:Record<string,AirportInfo>;year:string;english:boolean;onClose:()=>void;startExport?:boolean;unlocks?:readonly RecapUnlock[]|null};
+export default function RecapPlayer({flights,airports,year,english:en,onClose,startExport=false,unlocks=null,privateFlights,analytics,exportAnalytics}:Props){
  const tr=(zh:string,eng:string)=>en?eng:zh;
  const reducedMotion=useMemo(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches,[]);
  // Keep one immutable report per open recap; background flight refreshes must
  // not restart cards or dispose/reload the aircraft mid-animation.
- const [{data,exportData}]=useState(()=>{const now=Date.now();return {data:prepareRecap(flights,year,airports,unlocks,'private',now),exportData:prepareRecap(flights,year,airports,unlocks,'export',now)}});
+ const [{data,exportData}]=useState(()=>{const now=Date.now();return {data:prepareRecap(flights,year,airports,unlocks,'private',now,analytics,privateFlights),exportData:prepareRecap(flights,year,airports,unlocks,'export',now,exportAnalytics)}});
  const scenes=useMemo(()=>makeTimeline(data),[data]),exportScenes=useMemo(()=>makeTimeline(exportData),[exportData]);
  const montage=useRef<MontageRenderer|null>(null),montagePending=useRef(data.routes.length>0);
  const [mapState,setMapState]=useState<'loading'|'3d'|'fallback'|'none'>(data.routes.length?'loading':'none');
