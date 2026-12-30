@@ -1,0 +1,34 @@
+import {departureTier} from '../../src/punctuality';
+// Fictional route data. Coordinates are from the existing OurAirports dataset.
+export const airports={
+ TPE:{code:'TPE',city:'Taoyuan',country:'TW',lat:25.0777,lon:121.233002},
+ SFO:{code:'SFO',city:'San Francisco',country:'US',lat:37.619806,lon:-122.374821},
+ LAX:{code:'LAX',city:'Los Angeles',country:'US',lat:33.942501,lon:-118.407997},
+ DFW:{code:'DFW',city:'Dallas–Fort Worth',country:'US',lat:32.896801,lon:-97.038002},
+ IAH:{code:'IAH',city:'Houston',country:'US',lat:29.9844,lon:-95.3414}
+};
+export const flights=[
+ {from:'TPE',to:'SFO',number:'DQ101',delay:0},
+ {from:'SFO',to:'LAX',number:'DQ102',delay:22},
+ {from:'LAX',to:'DFW',number:'DQ103',delay:76},
+ {from:'DFW',to:'IAH',number:'DQ104',delay:0},
+ {from:'IAH',to:'SFO',number:'DQ105',delay:18},
+ {from:'SFO',to:'TPE',number:'DQ106',delay:52}
+];
+const rad=Math.PI/180;
+export function tier(minutes){const value=departureTier(minutes);return value==='minor-delay'?'minorDelay':value}
+export function km(a,b){const dlat=(b.lat-a.lat)*rad,dlon=(b.lon-a.lon)*rad,h=Math.sin(dlat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dlon/2)**2;return 6371*2*Math.asin(Math.sqrt(Math.min(1,h)))}
+export function greatCircle(a,b,previousLon=a.lon,steps=128){
+ const xyz=p=>[Math.cos(p.lat*rad)*Math.cos(p.lon*rad),Math.cos(p.lat*rad)*Math.sin(p.lon*rad),Math.sin(p.lat*rad)];const x=xyz(a),y=xyz(b);const angle=Math.acos(Math.max(-1,Math.min(1,x.reduce((s,v,i)=>s+v*y[i],0))));const sin=Math.sin(angle),points=[];
+ for(let i=0;i<=steps;i++){const t=i/steps;let lat,lon;if(angle<1e-9){lat=a.lat;lon=a.lon}else if(Math.abs(sin)<1e-9){lat=a.lat+(b.lat-a.lat)*t;lon=a.lon+((((b.lon-a.lon)+540)%360)-180)*t}else{const v=x.map((n,j)=>n*Math.sin((1-t)*angle)/sin+y[j]*Math.sin(t*angle)/sin);lon=Math.atan2(v[1],v[0])/rad;lat=Math.atan2(v[2],Math.hypot(v[0],v[1]))/rad}const prev=points.length?points.at(-1)[0]:previousLon;while(lon-prev>180)lon-=360;while(lon-prev< -180)lon+=360;points.push([lon,lat])}return points;
+}
+export function mapBudget(n){if(n<=5)return 10;if(n<=15)return 16;if(n<=30)return 21;if(n<=60)return 26;return 30}
+// For large histories individual hero shots are sampled; all routes remain in the network.
+export function chaseIndices(n){const limit=n<=15?n:n<=30?15:12;return Array.from({length:Math.min(n,limit)},(_,i)=>limit===1?0:Math.round(i*(n-1)/(limit-1)))}
+export function prepareItinerary(records=flights,locations=airports){let previous=null;return records.map((record,index)=>{const a=locations[record.from],b=locations[record.to];if(!a||!b)throw Error('Unknown fictional airport');const connected=index>0&&records[index-1].to===record.from;const anchor=previous===null?a.lon:previous;const points=greatCircle(a,b,anchor);previous=points.at(-1)[0];return {...record,index,connected,points,distance:km(a,b),tier:tier(record.delay)}})}
+export function flightDuration(flight){return flight.distance>6000?2.65:1.7}
+export function timelineFor(routes){
+ const selected=chaseIndices(routes.length).map(i=>routes[i]);const weights=selected.map(flightDuration);const totalWeight=weights.reduce((a,b)=>a+b,0);const flightBudget=Math.max(0,mapBudget(routes.length)-5.2);let t=1.1;
+ const segments=selected.map((route,i)=>{const start=t,duration=totalWeight?weights[i]/totalWeight*flightBudget:0;t+=duration;return {start,duration,end:t,route,connected:i>0&&selected[i-1].to===route.from}});
+ return {segments,overviewStart:t,duration:t+4.1};
+}

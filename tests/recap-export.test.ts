@@ -1,0 +1,9 @@
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import {exportFormat,exportRecap} from '../src/recap/recapExport';
+import {prepareRecap} from '../src/recap/recapData';
+import {makeTimeline} from '../src/recap/recapTimeline';
+afterEach(()=>vi.unstubAllGlobals());
+describe('local video export',()=>{
+ it('selects an actual supported format and reports unsupported browsers',()=>{class Canvas{captureStream(){return null}};vi.stubGlobal('HTMLCanvasElement',Canvas);vi.stubGlobal('MediaRecorder',class {static isTypeSupported(type:string){return type==='video/webm;codecs=vp8'}});expect(exportFormat()).toBe('video/webm;codecs=vp8');vi.stubGlobal('MediaRecorder',undefined);expect(exportFormat()).toBeNull()});
+ it('stops captured tracks and releases the canvas when cancelled',async()=>{const stop=vi.fn();class Canvas{width=0;height=0;captureStream(){return {getTracks:()=>[{stop}]}}getContext(){return null}}const canvas=new Canvas();class Recorder{static isTypeSupported(type:string){return type==='video/webm'}state='inactive';onstop:()=>void=()=>{};ondataavailable=()=>{};onerror=()=>{};start(){this.state='recording'}stop(){this.state='inactive';queueMicrotask(()=>this.onstop())}}vi.stubGlobal('HTMLCanvasElement',Canvas);vi.stubGlobal('MediaRecorder',Recorder);vi.stubGlobal('document',{createElement:()=>canvas});vi.stubGlobal('requestAnimationFrame',()=>1);vi.stubGlobal('cancelAnimationFrame',vi.fn());const controller=new AbortController();const data=prepareRecap([],'2025',{});const result=exportRecap({data,scenes:makeTimeline(data),english:true,intensity:'mild',quality:'720',logo:null,reducedMotion:false,signal:controller.signal,progress:()=>{}});controller.abort();await expect(result).rejects.toMatchObject({name:'AbortError'});expect(stop).toHaveBeenCalledOnce();expect(canvas.width).toBe(0);expect(canvas.height).toBe(0)});
+});

@@ -22,6 +22,7 @@
     "react-dom": "latest",
     "react-i18next": "^18.0.3",
     "recharts": "latest",
+    "three": "0.180.0",
     "typescript": "latest",
     "vite": "latest"
   },
