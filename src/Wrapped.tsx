@@ -5,6 +5,7 @@ import {uiText} from './ui-text';
 import {airlineKey} from './airlines';
 import {lazy, Suspense, useEffect, useState} from 'react';
 import {isRecapUnlocked} from './recap/recapSeason';
+import {unlockRecapAudio} from './recap/recapSound';
 import type {AirportInfo} from './model';
 import './recap/recap.css';
 const RecapPlayer = lazy(() => import('./recap/RecapPlayer'));
@@ -82,7 +83,7 @@ export function Wrapped({flights, recapFlights = flights, airports = {}, unlocks
   const openRecap=(mode:'play'|'export')=>{
     const time=Date.now();
     setNow(time);
-    if(isRecapUnlocked(year,time))setRecap(mode);
+    if(isRecapUnlocked(year,time)){if(mode==='play')unlockRecapAudio();setRecap(mode)}
   };
   const [message, setMessage] = useState('');
   const [selectedOutcome, setSelectedOutcome] = useState<string | null>(null);

@@ -5,6 +5,7 @@ import {prepareRecap} from './recapData';
 import {makeTimeline,advanceCard} from './recapTimeline';
 import {renderRecapCard} from './recapRenderer';
 import {presentRecap} from './recapViewport';
+import {createRecapSound,unlockRecapAudio} from './recapSound';
 import {loadRecapMontage} from './recapMontage';
 import type {MontageRenderer} from './recap3d.js';
 import type {Intensity} from './recapNarration';
@@ -24,6 +25,17 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
  const [videoSupported,setVideoSupported]=useState<boolean|null>(null);
  const [cardIndex,setCardIndex]=useState(0),[position,setPosition]=useState(0),[isPlaying,setPlaying]=useState(!startExport),[quality,setQuality]=useState<'720'|'1080'>('720'),[exportOpen,setExportOpen]=useState(startExport),[progress,setProgress]=useState<number|null>(null),[error,setError]=useState(''),[file,setFile]=useState<{blob:Blob;name:string}|null>(null),[exportMode,setExportMode]=useState<'image'|'map'|'all'|'full'|null>(null);
  useEffect(()=>{let alive=true;if(exportOpen)void import('./recapExport').then(m=>{if(alive)setVideoSupported(!!m.exportFormat())},()=>{if(alive)setVideoSupported(false)});return()=>{alive=false}},[exportOpen]);
+ const [muted,setMuted]=useState(startExport);
+ const sound=useRef<ReturnType<typeof createRecapSound>|null>(null);
+ useEffect(()=>{
+  if(muted||exportOpen)return;
+  const ctx=unlockRecapAudio();if(!ctx)return;
+  let track:ReturnType<typeof createRecapSound>;
+  try{track=createRecapSound(ctx);sound.current=track;track.start()}catch{return}
+  const sync=()=>track.volume(document.hidden?0:.7);
+  sync();document.addEventListener('visibilitychange',sync);
+  return()=>{document.removeEventListener('visibilitychange',sync);track.stop();sound.current=null};
+ },[muted,exportOpen]);
  const intensity:Intensity='savage';
  const card=scenes[cardIndex],exportCard=exportScenes.find(s=>s.id===card.id&&s.page===card.page);
  const exportTrigger=useRef<HTMLButtonElement>(null),exportPanel=useRef<HTMLDivElement>(null),exportClose=useRef<HTMLButtonElement>(null);
@@ -152,6 +164,7 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
     <div className="recap-story-toolbar">
      <span className="recap-story-count" aria-live="polite">{cardIndex+1} / {scenes.length}</span>
      <div className="recap-top-actions">
+      <button type="button" className="recap-sound-toggle" aria-label={muted?tr("開啟音樂","Unmute music"):tr("關閉音樂","Mute music")} aria-pressed={!muted} disabled={exportOpen} onClick={()=>{if(muted)unlockRecapAudio();setMuted(v=>!v)}}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/>{muted?<path d="m16 9 5 6m0-6-5 6"/>:<><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 5a9 9 0 0 1 0 14"/></>}</svg></button>
       <button ref={exportTrigger} type="button" className="recap-top-export" aria-expanded={exportOpen} onClick={openExport} disabled={exportOpen}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg>{tr('匯出','Export')}</button>
       <button ref={closeRef} type="button" className="recap-close" onClick={onClose} disabled={exportOpen} aria-label={tr('關閉','Close')}>×</button>
      </div>
