@@ -25,6 +25,7 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
  const intensity:Intensity='savage';
  const card=scenes[cardIndex];
  const exportTrigger=useRef<HTMLButtonElement>(null),exportPanel=useRef<HTMLDivElement>(null),exportClose=useRef<HTMLButtonElement>(null);
+ const resumeAfterExport=useRef(startExport),resumeAfterVisibility=useRef(false);
  const transition=useRef<{canvas:HTMLCanvasElement;start:number}|null>(null),revision=useRef(0);
  useEffect(()=>{const previousFocus=document.activeElement as HTMLElement|null;const image=new Image();image.src='/branding/logo-mark.png';logo.current=image;closeRef.current?.focus();const old=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{controller.current?.abort();document.body.style.overflow=old;logo.current=null;previousFocus?.focus()}},[]);
  useEffect(()=>{let active=true;montagePending.current=!!data.routes.length;setMapState(data.routes.length?'loading':'none');if(data.routes.length){loadRecapMontage(data,en).then(value=>{if(!active){value.dispose();return}montage.current=value;montagePending.current=false;setMapState('3d')},(error:unknown)=>{if(active){console.warn('[Delay Queen] 3D map initialization failed:',error);montagePending.current=false;setMapState('fallback')}})}return()=>{active=false;montage.current?.dispose();montage.current=null}},[data,en]);
@@ -58,7 +59,20 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
   frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame)
  },[data,scenes,en,intensity,reducedMotion,mapState]);
  useEffect(()=>()=>{const fade=transition.current;if(fade)fade.canvas.width=fade.canvas.height=0;transition.current=null},[]);
- useEffect(()=>{const hide=()=>{if(document.hidden){playing.current=false;setPlaying(false);controller.current?.abort()}};document.addEventListener('visibilitychange',hide);return()=>document.removeEventListener('visibilitychange',hide)},[]);
+ useEffect(()=>{
+  const visibility=()=>{
+   if(document.hidden){
+    // Mobile has no pause/play control: remember whether its card was running.
+    resumeAfterVisibility.current=!exportOpen&&playing.current&&window.matchMedia('(max-width:720px)').matches;
+    playing.current=false;setPlaying(false);controller.current?.abort();
+   }else if(resumeAfterVisibility.current){
+    resumeAfterVisibility.current=false;
+    if(!exportOpen&&!controller.current&&time.current<scenes[cardRef.current].duration){playing.current=true;setPlaying(true)}
+   }
+  };
+  document.addEventListener('visibilitychange',visibility);
+  return()=>document.removeEventListener('visibilitychange',visibility)
+ },[exportOpen,scenes]);
  const seek=(v:number)=>{const current=scenes[cardRef.current];time.current=Math.max(0,Math.min(current.duration,v));playing.current=false;setPlaying(false);setPosition(time.current);revision.current++};
  const go=(index:number)=>{
   if(index<0||index>=scenes.length||index===cardRef.current||controller.current||exportOpen)return;
@@ -72,8 +86,15 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
  const toggle=()=>{const current=scenes[cardRef.current];if(time.current>=current.duration){time.current=0;setPosition(0);playing.current=true}else playing.current=!playing.current;revision.current++;setPlaying(playing.current)};
  const previous=()=>go(cardRef.current-1);
  const next=()=>go(cardRef.current+1);
- const openExport=()=>{playing.current=false;setPlaying(false);setError('');setFile(null);setExportMode(null);setExportOpen(true)};
- const closeExport=()=>{if(controller.current)return;setExportOpen(false);requestAnimationFrame(()=>exportTrigger.current?.focus())};
+ const openExport=()=>{resumeAfterExport.current=playing.current;playing.current=false;setPlaying(false);setError('');setFile(null);setExportMode(null);setExportOpen(true)};
+ const closeExport=()=>{
+  if(controller.current)return;
+  setExportOpen(false);
+  // Restore a running mobile card, but never restart an already finished one.
+  if(window.matchMedia('(max-width:720px)').matches&&resumeAfterExport.current&&time.current<scenes[cardRef.current].duration){playing.current=true;setPlaying(true)}
+  resumeAfterExport.current=false;
+  requestAnimationFrame(()=>exportTrigger.current?.focus());
+ };
  useEffect(()=>{if(exportOpen)exportClose.current?.focus()},[exportOpen]);
  const playLabel=isPlaying?tr('暫停','Pause'):position>=card.duration?tr('重新播放','Replay'):tr('播放','Play');
  async function start(mode:'image'|'map'|'all'|'full'){
@@ -115,7 +136,6 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
     <div className="recap-card-steps" aria-label={tr('回顧卡片','Recap cards')}>{scenes.map((s,i)=><button key={`${s.id}-${s.start}`} type="button" className={i===cardIndex?'current':i<cardIndex?'complete':''} data-card-target={i} aria-label={tr(`第 ${i+1} 張卡片`,`Card ${i+1}`)} aria-current={i===cardIndex?'step':undefined} disabled={exportOpen} onClick={()=>go(i)}><span style={{width:`${i<cardIndex?100:i===cardIndex?Math.min(100,position/card.duration*100):0}%`}}/></button>)}</div>
     <div className="recap-story-toolbar">
      <span className="recap-story-count" aria-live="polite">{cardIndex+1} / {scenes.length}</span>
-     <button type="button" className="recap-mobile-play" onClick={toggle} disabled={exportOpen} aria-label={playLabel}>{isPlaying?'Ⅱ':position>=card.duration?'↻':'▶'}</button>
      <div className="recap-top-actions">
       <button ref={exportTrigger} type="button" className="recap-top-export" aria-expanded={exportOpen} onClick={openExport} disabled={exportOpen}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg>{tr('匯出','Export')}</button>
       <button ref={closeRef} type="button" className="recap-close" onClick={onClose} disabled={exportOpen} aria-label={tr('關閉','Close')}>×</button>

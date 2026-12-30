@@ -18,7 +18,7 @@
 .recap-story-toolbar button,.recap-control-row button,.recap-export button{border:0;border-radius:12px;background:#ffffff16;color:#fff;min-height:44px;padding:8px 12px;font-size:13px;font-weight:650}
 .recap-story-toolbar .recap-top-export{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px}
 .recap-story-toolbar .recap-close{width:44px;padding:0;border-radius:50%;font-size:28px;line-height:1}
-.recap-mobile-play,.recap-tap-zones,.recap-mobile-hint{display:none}
+.recap-tap-zones,.recap-mobile-hint{display:none}
 .recap-card-art{position:relative;aspect-ratio:9/16;width:100%;flex:none;min-height:0;overflow:hidden;background:linear-gradient(145deg,#21172c,#55395d)}
 .recap-card-art canvas{display:block;width:100%;height:100%;object-fit:contain}
 .recap-card-controls{padding:10px 12px 12px;background:#21172c}
@@ -51,17 +51,29 @@
     composition rather than cropping important map labels or statistics. */
  .recap-overlay{padding:0;overflow:hidden;background:#21172c;align-items:stretch}
  .recap-player{width:100%;height:100dvh;max-width:none;border-radius:0;box-shadow:none;flex:1;min-height:0;background:linear-gradient(145deg,#21172c,#55395d)}
- .recap-story-header{flex:none;padding:calc(4px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));background:transparent}
- .recap-story-toolbar{min-height:44px}
- .recap-story-toolbar .recap-mobile-play{display:inline-flex;align-items:center;justify-content:center;width:44px;min-height:44px;padding:0;font-size:20px}
+ /* Overlay controls on the actual artwork; reserve no toolbar row. The
+    9:16 canvas uses all available space without stretching or cropping. */
+ .recap-story-header{position:absolute;z-index:3;top:max(env(safe-area-inset-top),calc((100dvh - 100vw * 16 / 9) / 2));left:max(env(safe-area-inset-left),calc((100vw - 100dvh * 9 / 16) / 2));right:max(env(safe-area-inset-right),calc((100vw - 100dvh * 9 / 16) / 2));padding:3px 12px 0;background:transparent;pointer-events:none}
+ .recap-story-header button{pointer-events:auto}
+ .recap-card-steps{gap:4px}
+ .recap-card-steps button{height:15px;filter:drop-shadow(0 1px 2px #0006)}
+ .recap-card-steps button:before,.recap-card-steps button span{top:5px;height:3px}
+ .recap-story-toolbar{min-height:44px;justify-content:flex-end;gap:0}
+ .recap-story-count{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+ .recap-top-actions{gap:6px}
+ .recap-story-toolbar .recap-top-export,.recap-story-toolbar .recap-close{background:#21172caa;box-shadow:0 2px 8px #0002}
+ .recap-story-toolbar .recap-top-export{padding:6px 10px;font-size:12px;gap:5px}
+ .recap-story-toolbar .recap-close{font-size:25px}
  .recap-card-art{flex:1;aspect-ratio:auto;background:transparent}
+ .recap-card-art canvas{object-position:center center}
  .recap-tap-zones{display:flex;position:absolute;inset:0;z-index:1}
  .recap-tap-zones button{width:50%;height:100%;padding:0;margin:0;border:0;border-radius:0;background:transparent!important;box-shadow:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
  .recap-tap-zones button:disabled{opacity:1}
  .recap-tap-zones button:focus-visible{outline-offset:-4px}
  .recap-card-controls{display:none}
- .recap-mobile-hint{display:block;flex:none;font-size:11px;text-align:center;color:#e6cfe0;padding:7px 12px max(9px,env(safe-area-inset-bottom));line-height:1.4}
- .recap-story-notices{flex:none;text-align:center}
+ .recap-mobile-hint{display:block;position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+ .recap-story-notices{flex:none;text-align:center;padding-bottom:max(4px,env(safe-area-inset-bottom))}
+ .recap-story-notices:empty{display:none}
  .recap-export-backdrop{align-items:flex-end;padding:0}
  .recap-export{width:100%;max-height:calc(100dvh - env(safe-area-inset-top) - 12px);border-radius:24px 24px 0 0;padding:18px max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
 }

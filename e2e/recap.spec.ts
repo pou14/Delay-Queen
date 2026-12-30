@@ -10,12 +10,24 @@ for(const size of [{width:390,height:844},{width:430,height:932}])test(`fullscre
  const dialog=page.getByRole('dialog',{name:'年度飛行回顧'}),canvas=dialog.locator('canvas');
  await expect(dialog).toBeVisible();
  await expect(dialog.locator('.recap-card-controls')).toBeHidden();
+ await expect(dialog.locator('.recap-mobile-play')).toHaveCount(0);
+ await expect(dialog.getByRole('button',{name:'暫停',exact:true})).toHaveCount(0);
+ await expect(dialog.getByRole('button',{name:'播放',exact:true})).toHaveCount(0);
+ expect(await dialog.locator('.recap-story-count').evaluate(node=>node.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
+ await expect(dialog.locator('.recap-card-steps')).toBeVisible();
+ expect(await dialog.locator('.recap-story-header').evaluate(node=>getComputedStyle(node).position)).toBe('absolute');
+ const art=await dialog.locator('.recap-card-art').boundingBox(),header=await dialog.locator('.recap-story-header').boundingBox();
+ expect(art?.height).toBeCloseTo(size.height);expect(art?.width).toBeCloseTo(size.width);
+ expect(header!.y).toBeGreaterThanOrEqual(art!.y);expect(header!.y+header!.height).toBeLessThan(art!.y+art!.height);
  await expect(dialog.getByText('回顧設定',{exact:true})).toHaveCount(0);
  const bounds=await dialog.locator('.recap-player').boundingBox();expect(bounds?.width).toBeCloseTo(size.width);expect(bounds?.height).toBeCloseTo(size.height);
  await dialog.locator('[data-tap="next"]').click();await expect(canvas).toHaveAttribute('data-card-index','1');
  await dialog.locator('[data-tap="previous"]').click();await expect(canvas).toHaveAttribute('data-card-index','0');
  await dialog.getByRole('button',{name:'匯出',exact:true}).click();await expect(dialog.getByRole('region',{name:'匯出年度回顧'})).toBeVisible();
  await dialog.getByRole('button',{name:'關閉匯出'}).click();await expect(dialog.getByRole('region',{name:'匯出年度回顧'})).toHaveCount(0);
+ // A mobile user has no play button, so dismissing export must resume an unfinished card.
+ const bar=dialog.locator('.recap-card-steps button.current span');const before=await bar.evaluate(node=>parseFloat((node as HTMLElement).style.width));
+ await expect.poll(()=>bar.evaluate(node=>parseFloat((node as HTMLElement).style.width))).toBeGreaterThan(before);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await dialog.getByRole('button',{name:'關閉',exact:true}).click();await expect(dialog).toHaveCount(0);
  await expect(page.getByRole('button',{name:'儲存／分享圖片'})).toBeVisible();
