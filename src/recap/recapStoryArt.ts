@@ -15,7 +15,8 @@ function icon(c:C,kind:Icon,x:number,y:number,size:number,color=pink){
  const path=(points:number[][],close=false)=>{c.beginPath();points.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));if(close)c.closePath();c.stroke()};
  const rect=(a:number,b:number,w:number,h:number,r=4)=>{c.beginPath();c.roundRect(a,b,w,h,r);c.stroke()};
  const circle=(a:number,b:number,r:number)=>{c.beginPath();c.arc(a,b,r,0,Math.PI*2);c.stroke()};
- if(kind==='plane'){path([[3,28],[24,28],[36,5],[44,5],[39,28],[55,28],[61,33],[55,38],[39,38],[44,59],[36,59],[24,38],[3,38],[8,33]],true)}
+ // Nose points right; wings sweep backward toward the tail on the left.
+ if(kind==='plane'){path([[61,32],[55,27],[40,27],[24,5],[16,5],[25,27],[12,27],[6,19],[2,19],[6,32],[2,45],[6,45],[12,37],[25,37],[16,59],[24,59],[40,37],[55,37]],true)}
  if(kind==='globe'){circle(32,32,27);c.beginPath();c.ellipse(32,32,13,27,0,0,Math.PI*2);c.stroke();line(c,5,32,59,32);c.beginPath();c.ellipse(32,32,25,13,0,0,Math.PI*2);c.stroke()}
  if(kind==='film'){rect(5,10,54,44);line(c,5,23,59,23);line(c,5,41,59,41);for(let i=0;i<4;i++){line(c,15+i*11,10,15+i*11,23);line(c,15+i*11,41,15+i*11,54)}path([[27,27],[27,37],[38,32]],true)}
  if(kind==='moon'){c.beginPath();c.arc(30,30,25,.6,5.0);c.quadraticCurveTo(17,42,51,44);c.stroke();path([[48,4],[48,18]]);path([[41,11],[55,11]])}
