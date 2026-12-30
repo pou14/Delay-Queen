@@ -25,3 +25,5 @@ export function northUpCamera(anchor:[number,number],frame:{centerLon:number;cen
 export type RegionalFrame=NonNullable<ReturnType<typeof overviewFrame>>;
 export function regionalFrames(routes:MontageRoute[],options?:{width?:number;height?:number;fov?:number}):RegionalFrame[];
 export function regionalCamera(timeline:MontageTimeline,time:number,frames:RegionalFrame[],network:RegionalFrame):{position:[number,number,number];target:[number,number,number];up:[number,number,number]}|null;
+
+export function flightProgress(local:number):number;

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {airports,chaseIndices,flights,greatCircle,mapBudget,prepareItinerary,timelineFor,overviewFrame,alignItineraryLongitudes,routeGroups,clusterAirports,airportLabelLayout,denseFixture,montageState,northUpCamera,regionalFrames,regionalCamera} from '../experiments/recap-3d-montage/itinerary';
+import {airports,chaseIndices,flights,greatCircle,mapBudget,prepareItinerary,timelineFor,overviewFrame,alignItineraryLongitudes,routeGroups,clusterAirports,airportLabelLayout,denseFixture,montageState,northUpCamera,regionalFrames,regionalCamera,flightProgress} from '../experiments/recap-3d-montage/itinerary';
 describe('fictional montage planning',()=>{
  it('keeps real endpoints and unwraps international date line paths',()=>{const p=greatCircle(airports.TPE,airports.SFO);expect(p[0][0]).toBeCloseTo(airports.TPE.lon);expect(p.at(-1)![0]).toBeCloseTo(airports.SFO.lon+360);for(let i=1;i<p.length;i++)expect(Math.abs(p[i][0]-p[i-1][0])).toBeLessThan(180)});
  it('keeps connected legs continuous and classifies all six records',()=>{const routes=prepareItinerary();expect(routes.map(x=>x.tier)).toEqual(['ontime','minorDelay','delayed','ontime','minorDelay','delayed']);for(let i=1;i<routes.length;i++){expect(routes[i].connected).toBe(true);expect(routes[i].points[0][0]).toBeCloseTo(routes[i-1].points.at(-1)![0]);expect(routes[i].points[0][1]).toBeCloseTo(routes[i-1].points.at(-1)![1])}expect(timelineFor(routes).duration).toBeGreaterThanOrEqual(15);expect(timelineFor(routes).duration).toBeLessThan(20)});
@@ -76,26 +76,39 @@ describe('north-up flight camera',()=>{
  });
 });
 
-describe('fixed overhead regional camera',()=>{
- it('opens wide, holds the regional map still during flight, and returns to the full network',()=>{
+describe('north-up animated tracking camera',()=>{
+ it('opens wide, follows every aircraft and zooms toward each destination before the final overview',()=>{
   const routes=prepareItinerary(),timeline=timelineFor(routes),network=overviewFrame(routes)!,frames=regionalFrames(routes);
-  expect(frames[1].altitude).toBeLessThan(frames[0].altitude);
   const first=regionalCamera(timeline,0,frames,network)!;
   expect(first.position).toEqual([network.centerLon,network.altitude,-network.centerLat]);
   for(const [i,s] of timeline.segments.entries()){
-   const pose=regionalCamera(timeline,s.start+s.duration*.25,frames,network)!;
-   expect(regionalCamera(timeline,s.start+s.duration*.75,frames,network)).toEqual(pose);
-   expect(pose.up).toEqual([0,0,-1]);expect(pose.position[0]).toBe(pose.target[0]);expect(pose.position[2]).toBe(pose.target[2]);
-   const f=frames[i];
-   for(const [lon,lat] of s.route.points){expect(Math.abs(lon-f.centerLon)/f.worldPerPixel).toBeLessThan(360);expect(Math.abs(lat-f.centerLat)/f.worldPerPixel).toBeLessThan(640)}
-   if(i>0){const before=regionalCamera(timeline,s.transitionStart-1e-7,frames,network)!;const after=regionalCamera(timeline,s.transitionStart,frames,network)!;expect(after.position).toEqual(before.position);expect(montageState(timeline,s.transitionStart)?.completed).toBe(i)}
+   const from=regionalCamera(timeline,s.start,frames,network)!;
+   const mid=regionalCamera(timeline,s.start+s.duration*.5,frames,network)!;
+   const nearEnd=regionalCamera(timeline,s.start+s.duration*(1-1e-8),frames,network)!;
+   expect(Math.hypot(nearEnd.position[0]-from.position[0],nearEnd.position[2]-from.position[2])).toBeGreaterThan(.0001);
+   expect(mid.position[1]+1e-9).toBeGreaterThanOrEqual(from.position[1]);
+   expect(mid.position[1]+1e-9).toBeGreaterThanOrEqual(nearEnd.position[1]);
+   for(let j=0;j<100;j++){
+    const local=j/100,pose=regionalCamera(timeline,s.start+s.duration*local,frames,network)!;
+    expect(pose.up).toEqual([0,0,-1]);expect(pose.position[0]).toBe(pose.target[0]);expect(pose.position[2]).toBe(pose.target[2]);
+    const p=flightProgress(local),n=p*(s.route.points.length-1),k=Math.floor(n),u=n-k,a=s.route.points[k],b=s.route.points[Math.min(k+1,s.route.points.length-1)];
+    const lon=a[0]+(b[0]-a[0])*u,lat=a[1]+(b[1]-a[1])*u,worldPerPixel=frames[i].worldPerPixel*pose.position[1]/frames[i].altitude;
+    expect(Math.abs(lon-pose.position[0])/worldPerPixel).toBeLessThan(360);
+    expect(Math.abs(lat+pose.position[2])/worldPerPixel).toBeLessThan(640);
+   }
+   if(i>0){const before=regionalCamera(timeline,s.transitionStart-1e-7,frames,network)!,after=regionalCamera(timeline,s.transitionStart,frames,network)!;after.position.forEach((v,j)=>expect(v).toBeCloseTo(before.position[j],6));expect(montageState(timeline,s.transitionStart)?.completed).toBe(i)}
   }
   expect(regionalCamera(timeline,timeline.duration,frames,network)?.position).toEqual(first.position);
  });
  it('pans disconnected flights continuously without a fictional leg',()=>{
   const routes=prepareItinerary([flights[1],flights[0],flights[3]]),timeline=timelineFor(routes),network=overviewFrame(routes)!,frames=regionalFrames(routes),s=timeline.segments[1];
-  const mid=regionalCamera(timeline,s.transitionStart+s.transferDuration/2,frames,network)!;
-  expect(mid.position[0]).toBeCloseTo((frames[0].centerLon+frames[1].centerLon)/2);
+  const a=regionalCamera(timeline,s.transitionStart,frames,network)!,b=regionalCamera(timeline,s.start,frames,network)!,mid=regionalCamera(timeline,s.transitionStart+s.transferDuration/2,frames,network)!;
+  mid.position.forEach((v,i)=>expect(v).toBeCloseTo((a.position[i]+b.position[i])/2));
   expect(montageState(timeline,s.transitionStart+s.transferDuration/2)?.completed).toBe(1);
+ });
+ it('uses monotonic motion with exact endpoints and no jump at acceleration boundaries',()=>{
+  expect(flightProgress(0)).toBe(0);expect(flightProgress(1)).toBe(1);
+  for(let i=0;i<1000;i++)expect(flightProgress((i+1)/1000)).toBeGreaterThan(flightProgress(i/1000));
+  for(const edge of [.18,.82])expect(flightProgress(edge-1e-8)).toBeCloseTo(flightProgress(edge+1e-8),6);
  });
 });

@@ -9,7 +9,7 @@ import regionalLand from '../../experiments/recap-3d-montage/land50.json';
 import globalLand from './natural-earth-land.json';
 import regionalBorders from '../../experiments/recap-3d-montage/borders50.json';
 import {statusColors} from '../status-colors';
-import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState,regionalFrames,regionalCamera} from '../../experiments/recap-3d-montage/itinerary.js';
+import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState,regionalFrames,regionalCamera,flightProgress} from '../../experiments/recap-3d-montage/itinerary.js';
 
 // Shared, deterministic renderer: the standalone study and real Wrapped
 // both composite these same frames into their own local recording canvas.
@@ -40,7 +40,6 @@ const pathAt=(route,t)=>{const n=clamp(t,0,1)*(route.points.length-1),i=Math.min
 const direction=(route,t)=>{const a=pathAt(route,Math.max(0,t-.006)),b=pathAt(route,Math.min(1,t+.006));return b.sub(a).setY(0).normalize()};
 const angle=v=>Math.atan2(v.x,v.z);
 function shortest(a,b){return ((b-a+Math.PI*3)%(Math.PI*2))-Math.PI}
-function compressed(t){const x=clamp(t,0,1);return .60*x+.40*x*x*(3-2*x)}
 // Draw the existing detailed Natural Earth polygons as actual vector meshes.
 // No large raster atlas: the map stays crisp when the camera zooms in.
 const mapPaint={ocean:'#e6d9ef',land:'#faf9f6',coast:'#c7becb',border:'#d5ced6'};
@@ -146,7 +145,7 @@ function drawOverlay(time,segment,progress,completed,distance,overview,transferr
  label(currentCaption||(fictional?tr('世界很大，登機門也很會換。','Big world. Bigger gate changes.') :''),38,1190,21,'#f3dce9',650);label(tr('示意航線，非實際航跡 · Natural Earth / OurAirports','ILLUSTRATIVE AIRPORT ROUTES · NATURAL EARTH / OURAIRPORTS'),38,1238,14,'#e4cfdfdd',600,650);
 }
 function render(time){
- if(lost)throw Error('WebGL context lost');if(!renderer||!aircraft||disposed)return;const overview=smooth(timeline.overviewStart,timeline.duration-1.1,time),state=montageState(timeline,time);if(!state)return;const {index,segment,local,transferring,transferProgress,completed}=state,route=segment.route,progress=compressed(local),point=pathAt(route,progress),dir=direction(route,progress);let heading=angle(dir);
+ if(lost)throw Error('WebGL context lost');if(!renderer||!aircraft||disposed)return;const overview=smooth(timeline.overviewStart,timeline.duration-1.1,time),state=montageState(timeline,time);if(!state)return;const {index,segment,local,transferring,transferProgress,completed}=state,route=segment.route,progress=flightProgress(local),point=pathAt(route,progress),dir=direction(route,progress);let heading=angle(dir);
  if(index>0&&segment.connected&&local<.22){const prior=timeline.segments[index-1].route,previous=angle(direction(prior,1)),mix=smooth(0,.22,local);heading=previous+shortest(previous,heading)*mix}
  const forward=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading)),right=new THREE.Vector3(Math.cos(heading),0,-Math.sin(heading));aircraft.position.copy(point).setY(.75+.25*Math.sin(Math.PI*progress));const basis=new THREE.Matrix4().makeBasis(right,new THREE.Vector3(0,1,0),forward);aircraft.quaternion.setFromRotationMatrix(basis);const ahead=direction(route,Math.min(.999,progress+.03));const curve=clamp(shortest(heading,angle(ahead)),-.15,.15);aircraft.rotateZ(-curve*.7);aircraft.visible=overview<.72&&!transferring&&time>=segment.start;aircraftShadow.position.copy(point).setY(.07);aircraftShadow.visible=aircraft.visible;aircraftShadow.material.opacity=1-overview;
  for(let i=0;i<groups.length;i++){
@@ -159,7 +158,7 @@ function render(time){
  }
  const distance=time>=timeline.overviewStart?totalKm:routes.slice(0,completed).reduce((s,r)=>s+r.distance,0)+(transferring?0:route.distance*progress);
  for(const marker of markers.values()){const isActive=route.from===marker.code||route.to===marker.code,visited=routes.slice(0,route.index).some(r=>r.from===marker.code||r.to===marker.code)||route.from===marker.code||(progress>.55&&route.to===marker.code);marker.group.visible=overview<=.7&&(overview>.05||visited);const pulse=isActive?1+.18*Math.sin(Math.PI*progress):1;marker.ring.scale.setScalar(pulse);marker.ring.material.opacity=isActive?.85:.42}
- // Fixed overhead camera fits the current regional route. During reframing
+ // Fixed north-up camera follows the aircraft through the region. During reframing
  // the aircraft is hidden and no new route or distance is invented.
  const pose=regionalCamera(timeline,time,regionFrames,networkFrame);
  camera.position.set(...pose.position);camera.up.set(...pose.up);

@@ -2,7 +2,7 @@ import type {RecapData, Route} from './recapData';
 import {statusColors} from '../status-colors';
 import land from './natural-earth-land.json';
 import {montagePlan} from './recapMontage';
-import {overviewFrame,regionalFrames,regionalCamera,montageState} from '../../experiments/recap-3d-montage/itinerary.js';
+import {overviewFrame,regionalFrames,regionalCamera,montageState,flightProgress} from '../../experiments/recap-3d-montage/itinerary.js';
 
 type Point=[number,number];
 const W=1080;
@@ -31,7 +31,7 @@ export function drawMap(c:CanvasRenderingContext2D,data:RecapData,t:number,durat
  let plan=cached.get(data);if(!plan){plan=makePlan(data);cached.set(data,plan)}
  const {timeline,routes,network,frames}=plan,time=Math.min(t,timeline.duration),state=montageState(timeline,time)!;
  const pose=regionalCamera(timeline,time,frames,network)!,center=pose.position[0],lat=-pose.position[2],scale=1920/(2*pose.position[1]*Math.tan(39*Math.PI/360));
- const overview=time>=timeline.overviewStart,progress=.60*state.local+.40*smooth(state.local),route=state.segment.route;
+ const overview=time>=timeline.overviewStart,progress=flightProgress(state.local),route=state.segment.route;
  const project=(p:Point):Point=>[540+(p[0]-center)*scale,960-(p[1]-lat)*scale];
  const colors={ontime:color.ontime,minorDelay:color['minor-delay'],delayed:color.delayed,unknown:color.unknown};
  c.save();c.beginPath();c.roundRect(48,320,984,1190,32);c.clip();c.fillStyle='#e6d9ef';c.fillRect(48,320,984,1190);

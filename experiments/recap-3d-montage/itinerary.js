@@ -198,25 +198,49 @@ export function northUpCamera(anchor,frame,overview=0,extraHeight=0,openingHeigh
  };
 }
 
-/** Fixed overhead camera, with a fitted region for each recorded leg. */
+/** Regional framing supplies the zoom range; the camera follows the
+ * aircraft continuously rather than holding a static route-wide shot. */
 export function regionalFrames(routes,options){
  return routes.map(route=>overviewFrame([route],options));
+}
+// Constant cruising speed with short acceleration/deceleration ramps.
+// Both renderers and the camera sample exactly the same flight progress.
+export function flightProgress(local){
+ const x=Math.max(0,Math.min(1,local)),a=.18;
+ if(x<a)return x*x/(2*a*(1-a));
+ if(x>1-a)return 1-(1-x)*(1-x)/(2*a*(1-a));
+ return (x-a/2)/(1-a);
+}
+function trackingFrame(route,frame,local){
+ const p=flightProgress(local),points=route.points,n=p*(points.length-1),i=Math.min(points.length-2,Math.floor(n)),u=n-i;
+ const a=points[i],b=points[i+1],lon=a[0]+(b[0]-a[0])*u,lat=a[1]+(b[1]-a[1])*u;
+ // A long flight cruises wider; short hops keep a more intimate map.
+ // Ease back in toward the destination before the next leg.
+ const close=Math.min(frame.altitude,Math.max(12,Math.min(38,frame.altitude*.58)));
+ const cruise=Math.max(close,Math.min(100,frame.altitude*.85));
+ const altitude=close+(cruise-close)*Math.sin(Math.PI*p)**2;
+ const clamp=(v,m)=>Math.max(-m,Math.min(m,v));
+ // Keep the aircraft just off center towards the departure/arrival side,
+ // so it visibly travels across the screen as the map pans underneath it.
+ const centerLon=lon+clamp((frame.centerLon-lon)*.22,altitude*.045);
+ const centerLat=lat+clamp((frame.centerLat-lat)*.22,altitude*.075);
+ return {centerLon,centerLat,altitude};
 }
 export function regionalCamera(timeline,time,frames,network){
  const state=montageState(timeline,time);
  if(!state)return null;
  const ease=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t)};
- const mix=(a,b,t)=>({
+ const mix=(a,b,t)=>t<=0?a:t>=1?b:({
   centerLon:a.centerLon+(b.centerLon-a.centerLon)*t,
   centerLat:a.centerLat+(b.centerLat-a.centerLat)*t,
   altitude:a.altitude+(b.altitude-a.altitude)*t
  });
- const current=frames[state.index];
- let frame=current;
- if(state.index===0&&time<state.segment.start)frame=mix(network,current,ease(time/state.segment.start));
- else if(state.transferring&&state.index>0)frame=mix(frames[state.index-1],current,ease(state.transferProgress));
- else if(time>=timeline.overviewStart)frame=mix(current,network,ease((time-timeline.overviewStart)/Math.max(.01,timeline.duration-1.1-timeline.overviewStart)));
- // Exact overhead throughout: only X/Z translation and altitude change.
+ const at=(i,local)=>trackingFrame(timeline.segments[i].route,frames[i],local);
+ let frame=at(state.index,state.local);
+ if(state.index===0&&time<state.segment.start)frame=mix(network,at(0,0),ease(time/state.segment.start));
+ else if(state.transferring&&state.index>0)frame=mix(at(state.index-1,1),at(state.index,0),ease(state.transferProgress));
+ else if(time>=timeline.overviewStart)frame=mix(at(state.index,1),network,ease((time-timeline.overviewStart)/Math.max(.01,timeline.duration-1.1-timeline.overviewStart)));
+ // Keep geographic north up, with no tilt or roll.
  const x=frame.centerLon,z=-frame.centerLat;
  return {position:[x,frame.altitude,z],target:[x,0,z],up:[0,0,-1]};
 }
