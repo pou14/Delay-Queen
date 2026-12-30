@@ -20,7 +20,10 @@ test('populated recap exports chase and chart scenes',async({page},testInfo)=>{
  const position=dialog.getByLabel('Playback position');
  const canvas=dialog.locator('canvas');
  await expect(canvas).toHaveAttribute('data-map-renderer','3d',{timeout:30000});
- for(const [name,time] of [['chase',12],['network',21],['outcomes',27],['monthly',32],['worst',42],['airlines',47]] as const){
+ const scenes: {id:string;start:number;duration:number}[]=JSON.parse((await canvas.getAttribute('data-recap-timeline'))!);
+ const at=(id:string,fraction:number)=>{const s=scenes.find(x=>x.id===id)!;return s.start+s.duration*fraction};
+ const shots:[string,number][]=[['chase',at('map',.3)],['network',at('map',.9)],['outcomes',at('outcomes',.5)],['monthly',at('monthly',.5)],['worst',at('worst',.5)],['airlines',at('award',.5)]];
+ for(const [name,time] of shots){
   await position.fill(String(time));await page.waitForTimeout(100);
   await canvas.screenshot({path:testInfo.outputPath(`${name}-playback.png`)});
  }
@@ -31,13 +34,13 @@ test('populated recap exports chase and chart scenes',async({page},testInfo)=>{
  const download=await pending;const videoPath=testInfo.outputPath(download.suggestedFilename());await download.saveAs(videoPath);
  const fs=await import('node:fs/promises');expect((await fs.stat(videoPath)).size).toBeGreaterThan(100000);
  await page.route('**/__recap_video__',route=>route.fulfill({path:videoPath,contentType:videoPath.endsWith('.mp4')?'video/mp4':'video/webm'}));
- const frames=await page.evaluate(async()=>{
+ const frames=await page.evaluate(async(shots)=>{
   const response=await fetch('/__recap_video__');const url=URL.createObjectURL(await response.blob());const video=document.createElement('video');video.muted=true;video.src=url;
   await new Promise<void>((resolve,reject)=>{video.onloadeddata=()=>resolve();video.onerror=()=>reject(Error('Cannot decode exported video'))});
   const canvas=document.createElement('canvas');canvas.width=720;canvas.height=1280;const ctx=canvas.getContext('2d')!;const frames:Record<string,string>={};
-  for(const [name,t] of [['chase',12],['network',21],['outcomes',27],['monthly',32],['worst',42],['airlines',47]] as const){video.currentTime=t;await new Promise<void>((resolve,reject)=>{video.onseeked=()=>resolve();video.onerror=()=>reject(Error('Cannot seek exported video'))});ctx.drawImage(video,0,0,720,1280);frames[name]=canvas.toDataURL('image/png')}
+  for(const [name,t] of shots){video.currentTime=t;await new Promise<void>((resolve,reject)=>{video.onseeked=()=>resolve();video.onerror=()=>reject(Error('Cannot seek exported video'))});ctx.drawImage(video,0,0,720,1280);frames[name]=canvas.toDataURL('image/png')}
   URL.revokeObjectURL(url);return frames;
- });
+ },shots);
  for(const [name,url] of Object.entries(frames))await fs.writeFile(testInfo.outputPath(`${name}-export.png`),Buffer.from(url.split(',')[1],'base64'));
 });
-test('Chinese visual scenes fit a portrait phone',async({page},testInfo)=>{await page.setViewportSize({width:430,height:932});await setup(page,false,false,true);await page.getByRole('button',{name:'播放年度回顧'}).click();const dialog=page.getByRole('dialog',{name:'年度飛行回顧'});await dialog.getByRole('button',{name:'暫停'}).click();for(const [name,time] of [['chase-zh',12],['network-zh',21],['outcomes-zh',27],['monthly-zh',32]] as const){await dialog.getByLabel('播放進度').fill(String(time));await page.waitForTimeout(100);await dialog.locator('canvas').screenshot({path:testInfo.outputPath(`${name}.png`)});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)}});
+test('Chinese visual scenes fit a portrait phone',async({page},testInfo)=>{await page.setViewportSize({width:430,height:932});await setup(page,false,false,true);await page.getByRole('button',{name:'播放年度回顧'}).click();const dialog=page.getByRole('dialog',{name:'年度飛行回顧'});await dialog.getByRole('button',{name:'暫停'}).click();await expect(dialog.locator('canvas')).toHaveAttribute('data-map-renderer','3d',{timeout:30000});const scenes:{id:string;start:number;duration:number}[]=JSON.parse((await dialog.locator('canvas').getAttribute('data-recap-timeline'))!);const at=(id:string,fraction:number)=>{const s=scenes.find(x=>x.id===id)!;return s.start+s.duration*fraction};for(const [name,time] of [['chase-zh',at('map',.3)],['network-zh',at('map',.9)],['outcomes-zh',at('outcomes',.5)],['monthly-zh',at('monthly',.5)]] as const){await dialog.getByLabel('播放進度').fill(String(time));await page.waitForTimeout(100);await dialog.locator('canvas').screenshot({path:testInfo.outputPath(`${name}.png`)});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)}});
