@@ -1,8 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {Flight,AirportInfo} from '../model';
 import {prepareRecap} from './recapData';
-import {makeTimeline,durationOf,sceneAt} from './recapTimeline';
-import {renderRecap} from './recapRenderer';
+import {makeTimeline,advanceCard} from './recapTimeline';
+import {renderRecapCard} from './recapRenderer';
 import {loadRecapMontage} from './recapMontage';
 import type {MontageRenderer} from './recap3d.js';
 import type {Intensity} from './recapNarration';
@@ -12,25 +12,72 @@ type Props={flights:Flight[];airports:Record<string,AirportInfo>;year:string;eng
 export default function RecapPlayer({flights,airports,year,english:en,onClose,startExport=false}:Props){
  const tr=(zh:string,eng:string)=>en?eng:zh;
  const reducedMotion=useMemo(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches,[]);
- const data=useMemo(()=>prepareRecap(flights,year,airports),[flights,year,airports]);const scenes=useMemo(()=>makeTimeline(data),[data]);const total=durationOf(scenes);
+ // Keep one immutable report per open recap; background flight refreshes must
+ // not restart cards or dispose/reload the aircraft mid-animation.
+ const [data]=useState(()=>prepareRecap(flights,year,airports));const scenes=useMemo(()=>makeTimeline(data),[data]);
  const montage=useRef<MontageRenderer|null>(null),montagePending=useRef(data.routes.length>0);
  const [mapState,setMapState]=useState<'loading'|'3d'|'fallback'|'none'>(data.routes.length?'loading':'none');
- const canvas=useRef<HTMLCanvasElement>(null),time=useRef(0),playing=useRef(true),logo=useRef<HTMLImageElement|null>(null),controller=useRef<AbortController|null>(null),closeRef=useRef<HTMLButtonElement>(null),overlay=useRef<HTMLDivElement>(null);
- const [position,setPosition]=useState(0),[isPlaying,setPlaying]=useState(true),[intensity,setIntensity]=useState<Intensity>('sarcastic'),[quality,setQuality]=useState<'720'|'1080'>('720'),[exportOpen,setExportOpen]=useState(startExport),[progress,setProgress]=useState<number|null>(null),[error,setError]=useState(''),[file,setFile]=useState<{blob:Blob;name:string}|null>(null);
+ const canvas=useRef<HTMLCanvasElement>(null),time=useRef(0),cardRef=useRef(0),playing=useRef(true),logo=useRef<HTMLImageElement|null>(null),controller=useRef<AbortController|null>(null),closeRef=useRef<HTMLButtonElement>(null),overlay=useRef<HTMLDivElement>(null);
+ const [cardIndex,setCardIndex]=useState(0),[position,setPosition]=useState(0),[isPlaying,setPlaying]=useState(true),[intensity,setIntensity]=useState<Intensity>('sarcastic'),[quality,setQuality]=useState<'720'|'1080'>('720'),[exportOpen,setExportOpen]=useState(startExport),[progress,setProgress]=useState<number|null>(null),[error,setError]=useState(''),[file,setFile]=useState<{blob:Blob;name:string}|null>(null);
+ const card=scenes[cardIndex];
+ const transition=useRef<{canvas:HTMLCanvasElement;start:number}|null>(null),revision=useRef(0);
  useEffect(()=>{const previousFocus=document.activeElement as HTMLElement|null;const image=new Image();image.src='/branding/logo-mark.png';logo.current=image;closeRef.current?.focus();const old=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{controller.current?.abort();document.body.style.overflow=old;logo.current=null;previousFocus?.focus()}},[]);
  useEffect(()=>{let active=true;montagePending.current=!!data.routes.length;setMapState(data.routes.length?'loading':'none');if(data.routes.length){loadRecapMontage(data,en).then(value=>{if(!active){value.dispose();return}montage.current=value;montagePending.current=false;setMapState('3d')},(error:unknown)=>{if(active){console.warn('[Delay Queen] 3D map initialization failed:',error);montagePending.current=false;setMapState('fallback')}})}return()=>{active=false;montage.current?.dispose();montage.current=null}},[data,en]);
- useEffect(()=>{let frame=0,last=0,shown=0,drawn=-1,logoReady=false;const tick=(now:number)=>{if(!last)last=now;if(playing.current&&!montagePending.current){time.current=Math.min(total,time.current+(now-last)/1000);if(time.current>=total){playing.current=false;setPlaying(false);setPosition(total)}}last=now;const ready=!!logo.current?.complete;if(canvas.current&&(time.current!==drawn||ready!==logoReady)){try{renderRecap(canvas.current,data,scenes,time.current,en,intensity,logo.current,reducedMotion,montage.current)}catch(error){console.warn('[Delay Queen] 3D map rendering failed:',error);montage.current?.dispose();montage.current=null;setMapState('fallback');renderRecap(canvas.current,data,scenes,time.current,en,intensity,logo.current,reducedMotion)}drawn=time.current;logoReady=ready}if(playing.current&&now-shown>150){setPosition(time.current);shown=now}frame=requestAnimationFrame(tick)};frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame)},[data,scenes,en,intensity,total,reducedMotion,mapState]);
+ useEffect(()=>{
+  let frame=0,last=0,shown=0,drawn=-1,drawnCard=-1,drawnRevision=-1,logoReady=false;
+  const tick=(now:number)=>{
+   const delta=last?Math.min(.1,(now-last)/1000):0;last=now;
+   const index=cardRef.current,current=scenes[index],waiting=current.id==='map'&&montagePending.current;
+   if(!waiting&&playing.current){
+    const next=advanceCard(current,time.current,reducedMotion?current.duration:delta);
+    time.current=next.position;
+    if(next.finished){playing.current=false;setPlaying(false);setPosition(next.position)}
+   }
+   const ready=!!logo.current?.complete;
+   if(canvas.current&&!waiting&&(index!==drawnCard||time.current!==drawn||ready!==logoReady||revision.current!==drawnRevision||transition.current)){
+    const target=canvas.current;
+    try{renderRecapCard(target,data,current,time.current,en,intensity,logo.current,reducedMotion,montage.current)}
+    catch(error){console.warn('[Delay Queen] 3D map rendering failed:',error);montage.current?.dispose();montage.current=null;setMapState('fallback');renderRecapCard(target,data,current,time.current,en,intensity,logo.current,reducedMotion)}
+    const fade=transition.current;
+    if(fade){
+     if(!fade.start)fade.start=now;
+     const p=Math.min(1,(now-fade.start)/280),ctx=target.getContext('2d');
+     if(ctx&&p<1){ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1-p*p*(3-2*p);ctx.drawImage(fade.canvas,0,0,target.width,target.height);ctx.restore()}
+     else{fade.canvas.width=fade.canvas.height=0;transition.current=null}
+    }
+    drawn=time.current;drawnCard=index;logoReady=ready;drawnRevision=revision.current;
+   }
+   if(playing.current&&now-shown>100){setPosition(time.current);shown=now}
+   frame=requestAnimationFrame(tick);
+  };
+  frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame)
+ },[data,scenes,en,intensity,reducedMotion,mapState]);
+ useEffect(()=>()=>{const fade=transition.current;if(fade)fade.canvas.width=fade.canvas.height=0;transition.current=null},[]);
  useEffect(()=>{const hide=()=>{if(document.hidden){playing.current=false;setPlaying(false);controller.current?.abort()}};document.addEventListener('visibilitychange',hide);return()=>document.removeEventListener('visibilitychange',hide)},[]);
- const seek=(v:number)=>{time.current=Math.max(0,Math.min(total,v));setPosition(time.current)};
- const toggle=()=>{if(time.current>=total)seek(0);playing.current=!playing.current;setPlaying(playing.current)};
- const previous=()=>{const s=sceneAt(scenes,time.current);const i=scenes.indexOf(s);seek(time.current-s.start>1?s.start:scenes[Math.max(0,i-1)].start)};
- const next=()=>{const i=scenes.indexOf(sceneAt(scenes,time.current));seek(scenes[Math.min(scenes.length-1,i+1)].start)};
+ const seek=(v:number)=>{const current=scenes[cardRef.current];time.current=Math.max(0,Math.min(current.duration,v));playing.current=false;setPlaying(false);setPosition(time.current);revision.current++};
+ const go=(index:number)=>{
+  if(index<0||index>=scenes.length||index===cardRef.current||controller.current)return;
+  const old=transition.current;if(old)old.canvas.width=old.canvas.height=0;
+  transition.current=null;
+  const target=canvas.current;
+  if(target&&!reducedMotion){const snapshot=document.createElement('canvas');snapshot.width=target.width;snapshot.height=target.height;snapshot.getContext('2d')?.drawImage(target,0,0);transition.current={canvas:snapshot,start:0}}
+  cardRef.current=index;time.current=0;playing.current=true;revision.current++;
+  setCardIndex(index);setPosition(0);setPlaying(true);
+ };
+ const toggle=()=>{const current=scenes[cardRef.current];if(time.current>=current.duration){time.current=0;setPosition(0);playing.current=true}else playing.current=!playing.current;revision.current++;setPlaying(playing.current)};
+ const previous=()=>go(cardRef.current-1);
+ const next=()=>go(cardRef.current+1);
  async function start(){if(controller.current||montagePending.current)return;playing.current=false;setPlaying(false);setError('');setFile(null);const abort=new AbortController();controller.current=abort;setProgress(0);try{const {exportRecap}=await import('./recapExport');const result=await exportRecap({data,scenes,english:en,intensity,quality,logo:logo.current,reducedMotion,signal:abort.signal,progress:setProgress,use3d:mapState==='3d'});setFile({blob:result.blob,name:`Delay-Queen-Wrapped-${year}.${result.extension}`})}catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))setError(tr('此瀏覽器無法完成影片匯出。請嘗試其他瀏覽器或 720p。','Video export failed or is unsupported here. Try another browser or 720p.'))}finally{controller.current=null;setProgress(null)}}
  function download(){if(!file)return;const url=URL.createObjectURL(file.blob);const a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
  async function share(){if(!file)return;const f=new File([file.blob],file.name,{type:file.blob.type});try{await navigator.share({files:[f],title:`Delay Queen ${year}`})}catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))setError(tr('分享失敗，請使用下載。','Sharing failed; use download instead.'))}}
- return <div ref={overlay} className="recap-overlay" role="dialog" aria-modal="true" aria-label={tr('年度飛行回顧','Annual flight recap')} onKeyDown={e=>{if(e.key==='Tab'){const nodes=Array.from(overlay.current?.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)')??[]);const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}else if(e.key==='Escape'){if(progress!==null)controller.current?.abort();else onClose()}else if(e.key==='ArrowLeft'){e.preventDefault();seek(time.current-5)}else if(e.key==='ArrowRight'){e.preventDefault();seek(time.current+5)}}}>
-  <div className="recap-player"><p className="recap-sr-only">{tr(`${year} 年：${data.stats.done} 班已完成，${data.known.length} 班已知出發延誤，${data.stats.delayed} 班延誤。`,`${year}: ${data.stats.done} completed flights, ${data.known.length} with known departure delays, ${data.stats.delayed} delayed.`)}</p><canvas ref={canvas} data-map-renderer={mapState} data-recap-timeline={JSON.stringify(scenes)} width="720" height="1280" aria-label={tr('年度飛行回顧動畫','Annual flight recap animation')}/><button ref={closeRef} className="recap-close" onClick={onClose} aria-label={tr('關閉','Close')}>×</button>
-  <div className="recap-controls"><input type="range" min="0" max={total} step="0.1" value={position} onChange={e=>seek(Number(e.target.value))} aria-label={tr('播放進度','Playback position')}/><div className="recap-control-row"><button onClick={previous} aria-label={tr('上一幕','Previous scene')}>◀◀</button><button onClick={toggle} aria-label={isPlaying?tr('暫停','Pause'):position>=total?tr('重新播放','Replay'):tr('播放','Play')}>{isPlaying?'Ⅱ':position>=total?'↻':'▶'}</button><button onClick={next} aria-label={tr('下一幕','Next scene')}>▶▶</button><span>{Math.floor(position)} / {total}s</span><button onClick={()=>setExportOpen(v=>!v)}>{tr('匯出','Export')}</button></div></div>
+ return <div ref={overlay} className="recap-overlay" role="dialog" aria-modal="true" aria-label={tr('年度飛行回顧','Annual flight recap')} onKeyDown={e=>{if(e.key==='Tab'){const nodes=Array.from(overlay.current?.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)')??[]);const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}else if(e.key==='Escape'){if(progress!==null)controller.current?.abort();else onClose()}else if(e.key==='ArrowLeft'&&!(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLSelectElement)){e.preventDefault();previous()}else if(e.key==='ArrowRight'&&!(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLSelectElement)){e.preventDefault();next()}}}>
+  <div className="recap-player"><p className="recap-sr-only">{tr(`${year} 年：${data.stats.done} 班已完成，${data.known.length} 班已知出發延誤，${data.stats.delayed} 班延誤。`,`${year}: ${data.stats.done} completed flights, ${data.known.length} with known departure delays, ${data.stats.delayed} delayed.`)}</p><canvas ref={canvas} data-map-renderer={mapState} data-recap-timeline={JSON.stringify(scenes)} data-card-index={cardIndex} data-card-id={card.id} width="720" height="1280" aria-label={tr('年度飛行回顧動畫','Annual flight recap animation')}/><button ref={closeRef} className="recap-close" onClick={onClose} aria-label={tr('關閉','Close')}>×</button>
+  <div className="recap-controls recap-card-controls">
+   <div className="recap-card-steps" aria-label={tr('回顧卡片','Recap cards')}>{scenes.map((s,i)=><button key={s.id} type="button" className={i===cardIndex?'current':i<cardIndex?'complete':''} data-card-target={i} aria-label={tr(`第 ${i+1} 張卡片`,`Card ${i+1}`)} aria-current={i===cardIndex?'step':undefined} disabled={progress!==null} onClick={()=>go(i)}><span style={{width:`${i<cardIndex?100:i===cardIndex?Math.min(100,position/card.duration*100):0}%`}}/></button>)}</div>
+   <div className="recap-card-meta"><span aria-live="polite">{tr(`第 ${cardIndex+1} / ${scenes.length} 張`,`Card ${cardIndex+1} / ${scenes.length}`)}</span><span>{!isPlaying&&position>=card.duration&&cardIndex<scenes.length-1?tr('點下一張繼續','Tap Next to continue'):tr('依自己的步調回顧','At your own pace')}</span></div>
+   <input type="range" min="0" max={card.duration} step="0.1" value={position} onChange={e=>seek(Number(e.target.value))} aria-label={tr('播放進度','Playback position')} disabled={progress!==null}/>
+   <div className="recap-control-row"><button onClick={previous} disabled={cardIndex===0||progress!==null} aria-label={tr('上一幕','Previous scene')}>{tr('上一張','Back')}</button><button onClick={toggle} disabled={progress!==null} aria-label={isPlaying?tr('暫停','Pause'):position>=card.duration?tr('重新播放','Replay'):tr('播放','Play')}>{isPlaying?'Ⅱ':position>=card.duration?'↻':'▶'}</button><button onClick={()=>setExportOpen(v=>!v)}>{tr('匯出','Export')}</button>{cardIndex<scenes.length-1?<button className="recap-next-card" onClick={next} disabled={progress!==null} aria-label={tr('下一幕','Next scene')}>{tr('下一張','Next')} →</button>:<button className="recap-next-card" onClick={onClose}>{tr('完成','Done')}</button>}</div>
+  </div>
   </div><div className="recap-options"><label>{tr('毒舌程度','Sarcasm')} <select value={intensity} onChange={e=>setIntensity(e.target.value as Intensity)}><option value="mild">{tr('微酸','Mild')}</option><option value="sarcastic">{tr('毒舌','Sarcastic')}</option><option value="savage">{tr('毫不留情','Savage')}</option></select></label>{mapState==='loading'&&<small role="status">{tr('正在載入 3D 飛行地圖…','Loading 3D flight map…')}</small>}{mapState==='fallback'&&<small role="status">{tr('此裝置無法使用 3D 地圖，改用簡化版。','3D is unavailable on this device; using the simplified map.')}</small>}<small>{tr('回顧使用可匯出的獨立紀錄；受限制的供應商資料不包含在內。影片無音訊。','Recap uses export-eligible independent records; restricted provider data is excluded. Video is silent.')}</small>{data.travel.missingRoutes>0&&<small>{tr(`${data.travel.missingRoutes} 班航班缺少機場座標，未顯示航線。`,`${data.travel.missingRoutes} flights lack airport coordinates and are not mapped.`)}</small>}
   {exportOpen&&<div className="recap-export"><label>{tr('畫質','Quality')} <select value={quality} disabled={progress!==null} onChange={e=>setQuality(e.target.value as '720'|'1080')}><option value="720">720p</option><option value="1080">1080p</option></select></label><p>{tr('影片在裝置上即時錄製，請保持此頁面開啟。格式依瀏覽器支援而定；切換到背景會取消匯出。','Video records locally in real time. Keep this page open; backgrounding cancels export. Format depends on browser support.')}</p>{progress===null?<button onClick={start} disabled={mapState==='loading'}>{tr('製作回顧影片','Create recap video')}</button>:<><progress value={progress} max="1"/><span role="status"> {Math.round(progress*100)}%</span><button onClick={()=>controller.current?.abort()}>{tr('取消','Cancel')}</button></>}{file&&<div><button onClick={download}>{tr('下載','Download')} {file.name.endsWith('.webm')?'WebM':'MP4'}</button>{typeof navigator.canShare==='function'&&navigator.canShare({files:[new File([file.blob],file.name,{type:file.blob.type})]})&&<button onClick={share}>{tr('分享','Share')}</button>}</div>}{error&&<p role="alert">{error}</p>}</div>}</div>
  </div>

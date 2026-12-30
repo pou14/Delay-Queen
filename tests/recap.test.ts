@@ -2,7 +2,7 @@ import {describe,expect,it} from 'vitest';
 import {prepareRecap,greatCircle} from '../src/recap/recapData';
 import {caption} from '../src/recap/recapNarration';
 import {chaseState} from '../src/recap/recapMap';
-import {durationOf,makeTimeline,sceneAt} from '../src/recap/recapTimeline';
+import {durationOf,makeTimeline,sceneAt,advanceCard} from '../src/recap/recapTimeline';
 import {montagePlan} from '../src/recap/recapMontage';
 import {stats,type Flight,type AirportInfo} from '../src/model';
 const f=(id:string,extra:Partial<Flight>={}):Flight=>({id,number:'DQ1',date:'2025-01-01',airline:'Example',origin:'A',destination:'B',operational:'landed',departure_delay:20,arrival_delay:null,notes:'private',...extra});
@@ -19,4 +19,11 @@ describe('annual recap',()=>{
  it('keeps no-delay outcome captions accurate at every intensity',()=>{const r=prepareRecap([f('ok',{departure_delay:0})],'2025',a);for(const intensity of ['mild','sarcastic','savage'] as const){expect(caption(r,'outcomes',intensity,true)).toBe('Known departures were on time.');expect(caption(r,'monthly',intensity,false)).toBe('今年沒有記錄到延誤。')}});
  it('uses deterministic bilingual captions and contiguous seekable scenes',()=>{const r=prepareRecap([f('x')],'2025',a),timeline=makeTimeline(r);expect(caption(r,'intro','sarcastic',true)).toBe(caption(r,'intro','sarcastic',true));expect(caption(r,'intro','mild',true)).not.toBe(caption(r,'intro','sarcastic',true));expect(caption(r,'intro','sarcastic',false)).not.toBe(caption(r,'intro','sarcastic',true));for(let i=1;i<timeline.length;i++)expect(timeline[i].start).toBe(timeline[i-1].start+timeline[i-1].duration);expect(sceneAt(timeline,durationOf(timeline)).id).toBe('final')});
  it('uses only eligible mappable personal records for the approved 3D montage',()=>{const r=prepareRecap([f('late',{date:'2025-10-01',departure_delay:null}),f('early',{date:'2025-01-01'}),f('cancel',{operational:'cancelled'}),f('missing',{origin:'missing'}),f('old',{date:'2024-01-01'})],'2025',a);const p=montagePlan(r);expect(p.routes.map(x=>x.date)).toEqual(['2025-01-01','2025-10-01']);expect(p.routes.map(x=>x.tier)).toEqual(['minorDelay','unknown']);expect(Object.keys(p.locations).sort()).toEqual(['A','B']);expect(p.timeline.segments).toHaveLength(2);expect(JSON.stringify(p)).not.toContain('private')});
+ it('holds a card at its final position rather than crossing into the next scene',()=>{
+  const cards=makeTimeline(prepareRecap([f('x')],'2025',a)),first=cards[0];
+  expect(advanceCard(first,0,1)).toEqual({position:1,finished:false});
+  expect(advanceCard(first,first.duration-.1,1)).toEqual({position:first.duration,finished:true});
+  expect(advanceCard(first,first.duration,100)).toEqual({position:first.duration,finished:true});
+  expect(advanceCard(cards[1],0,0)).toEqual({position:0,finished:false});
+ });
 });

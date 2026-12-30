@@ -11,3 +11,9 @@ export function makeTimeline(data:RecapData):Scene[] {
 }
 export const durationOf=(scenes:Scene[])=>scenes.reduce((sum,s)=>sum+s.duration,0);
 export function sceneAt(scenes:Scene[],time:number){return scenes.find(s=>time<s.start+s.duration)??scenes[scenes.length-1]}
+
+/** Manual cards never advance into the next scene on their own. */
+export function advanceCard(scene:Scene,position:number,seconds:number){
+ const next=Math.max(0,Math.min(scene.duration,position+Math.max(0,seconds)));
+ return {position:next,finished:next>=scene.duration};
+}

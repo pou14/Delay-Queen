@@ -6,3 +6,19 @@
 @media(prefers-reduced-motion:reduce){.recap-preview *{transition:none!important}}
 
 .recap-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* A story deck, not an autoplay movie. Progress is scoped to each card. */
+.recap-card-controls{padding:28px 16px 14px;background:linear-gradient(transparent,#130d1be8 30%,#130d1bf5)}
+.recap-card-steps{display:flex;gap:4px;margin-bottom:3px}
+.recap-card-steps button{flex:1;min-width:0;height:24px;padding:0;border:0;background:transparent;position:relative;border-radius:4px}
+.recap-card-steps button:before,.recap-card-steps button span{content:'';position:absolute;left:0;top:10px;height:4px;border-radius:4px}
+.recap-card-steps button:before{width:100%;background:#ffffff35}
+.recap-card-steps button span{background:#f2b8d5}
+.recap-card-steps button.current:before{background:#ffffff60}
+.recap-card-meta{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:#ead8e8;line-height:1.4;margin-bottom:3px}
+.recap-card-controls input{height:15px;margin:1px 0 7px}
+.recap-card-controls .recap-control-row{gap:6px}
+.recap-card-controls .recap-control-row button{flex-shrink:0;padding:8px 10px;font-size:12px}
+.recap-card-controls .recap-control-row button:disabled{opacity:.36;cursor:default}
+.recap-card-controls .recap-next-card{flex:1;background:#f4c5df;color:#412b49;font-weight:800;white-space:nowrap}
+@media(max-width:400px){.recap-card-controls{padding-left:10px;padding-right:10px}.recap-card-controls .recap-control-row button{padding:8px;font-size:11px}.recap-card-meta{font-size:10px}}

@@ -25,4 +25,29 @@ function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boo
  if(s.id==='award'&&data.airline){header(c,data,tr('個人延誤榜','YOUR DELAY LEADERBOARD'));airlineChart(c,data,local,en);footer(c,caption(data,s.id,intensity,en))}
  if(s.id==='final'){header(c,data,tr('這一年，你飛過了','YOUR YEAR, IN REVIEW'));label(c,data.year,78,600,150,'#fff',800);const metrics:[[string,string],[string,string],[string,string],[string,string]]=[[tr('已完成','COMPLETED'),String(data.stats.done)],[tr('延誤航班','DELAYED'),data.known.length?String(data.stats.delayed):'—'],[tr('已知延誤','KNOWN DELAY'),data.known.length?formatMin(data.stats.total,en):'—'],[tr('延誤率','DELAY RATE'),data.stats.rate===null?'—':`${data.stats.rate}%`]];metrics.forEach(([k,v],i)=>{const x=78+(i%2)*460,y=830+Math.floor(i/2)*220;label(c,v,x,y,68,'#fff',800,420);label(c,k,x,y+55,27,'#edc2d9',700,420)});label(c,data.travel.missingRoutes?tr(`距離至少 ${data.travel.distanceKm.toLocaleString()} 公里（部分航線缺座標）`,`At least ${data.travel.distanceKm.toLocaleString()} km (some routes lack coordinates)`):`${data.travel.distanceKm.toLocaleString()} KM`,78,1320,32,'#eee',600);label(c,tr(`已知出發延誤：${data.known.length} / ${data.stats.done} 班`,`Known departure delays: ${data.known.length} / ${data.stats.done}`),78,1375,26,'#eee');if(data.estimated)label(c,tr('部分航班資料為估算。','Some flight data is estimated.'),78,1420,25,'#eee');if(data.flightaware)label(c,'Contains AeroAPI data © FlightAware LLC',78,1460,22,'#eee');footer(c,caption(data,s.id,intensity,en))}
  c.restore()}
-export function renderRecap(canvas:HTMLCanvasElement,data:RecapData,scenes:Scene[],time:number,en:boolean,intensity:Intensity,logo:HTMLImageElement|null,reducedMotion=false,montage:MontageRenderer|null=null){const c=canvas.getContext('2d');if(!c)return;c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);const current=sceneAt(scenes,time);if(!current)return;const index=scenes.indexOf(current);scene(c,data,current,reducedMotion?current.start+current.duration-.1:time,en,intensity,logo,montage);const next=scenes[index+1],blend=next&&!reducedMotion?ease((time-(next.start-1))):0;if(next&&blend>0){c.save();try{c.globalAlpha=blend;scene(c,data,next,next.start+Math.max(0,time-(next.start-1)),en,intensity,logo,montage)}finally{c.restore()}}}
+
+// Manual cards render exactly one scene, including its final frame. No
+// timeline lookup at a boundary, and no preview of the next scene.
+export function renderRecapCard(canvas:HTMLCanvasElement,data:RecapData,card:Scene,local:number,en:boolean,intensity:Intensity,logo:HTMLImageElement|null,reducedMotion=false,montage:MontageRenderer|null=null){
+ const c=canvas.getContext('2d');if(!c)return;
+ c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';
+ const time=card.start+(reducedMotion?card.duration:Math.max(0,Math.min(card.duration,local)));
+ c.save();try{scene(c,data,card,time,en,intensity,logo,montage)}finally{c.restore()}
+}
+const transitionLayers=new WeakMap<HTMLCanvasElement,HTMLCanvasElement>();
+export function renderRecap(canvas:HTMLCanvasElement,data:RecapData,scenes:Scene[],time:number,en:boolean,intensity:Intensity,logo:HTMLImageElement|null,reducedMotion=false,montage:MontageRenderer|null=null){
+ const c=canvas.getContext('2d');if(!c)return;
+ const current=sceneAt(scenes,time);if(!current)return;
+ const local=Math.max(0,time-current.start),index=scenes.indexOf(current),previous=scenes[index-1];
+ // Export is still a continuous movie. Blend once AFTER the boundary,
+ // never preview the next scene then restart its clock at zero.
+ const transition=.35;
+ if(previous&&!reducedMotion&&local<transition){
+  let layer=transitionLayers.get(canvas);
+  if(!layer){layer=document.createElement('canvas');transitionLayers.set(canvas,layer)}
+  if(layer.width!==canvas.width||layer.height!==canvas.height){layer.width=canvas.width;layer.height=canvas.height}
+  renderRecapCard(canvas,data,previous,previous.duration,en,intensity,logo,false,montage);
+  renderRecapCard(layer,data,current,local,en,intensity,logo,false,montage);
+  c.save();try{c.setTransform(1,0,0,1,0,0);c.globalAlpha=ease(local/transition);c.drawImage(layer,0,0)}finally{c.restore()}
+ }else renderRecapCard(canvas,data,current,local,en,intensity,logo,reducedMotion,montage);
+}
