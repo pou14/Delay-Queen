@@ -14,3 +14,9 @@ export function departureTone(minutes: number | null | undefined) {
   return typeof minutes === 'number' && Number.isFinite(minutes) && minutes >= 180
     ? 'severe' : departureTier(minutes);
 }
+
+// Early departures are known on-time outcomes with zero wasted minutes.
+// Missing or invalid values remain unknown, rather than a recorded zero.
+export function knownDelayMinutes(minutes:number|null|undefined):number|null {
+ return typeof minutes==='number'&&Number.isFinite(minutes)?Math.max(0,minutes):null;
+}

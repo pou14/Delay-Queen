@@ -8,7 +8,7 @@ import {
 } from './model';
 
 import {airlineKey} from './airlines';
-import {departureTier,isDiaryDelayed} from './punctuality';
+import {departureTier,isDiaryDelayed,knownDelayMinutes} from './punctuality';
 import {calculateMonthlyAchievements} from './achievement-monthly';
 
 import {
@@ -43,9 +43,7 @@ function knownMinutes(value: number | null | undefined): value is number {
 }
 
 function delayMinutes(flight: Flight): number {
-  return knownMinutes(flight.departure_delay)
-    ? Math.max(0, flight.departure_delay)
-    : 0;
+  return knownDelayMinutes(flight.departure_delay)??0;
 }
 
 function airportCode(value: string): string {

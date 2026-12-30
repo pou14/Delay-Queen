@@ -1,10 +1,10 @@
 import {completed,stats,streaks,travelStats,exportableFlights,type Flight,type AirportInfo} from './model';
-import {departureTier,isDiaryDelayed} from './punctuality';
+import {isDiaryDelayed,knownDelayMinutes} from './punctuality';
 import {airlineKey} from './airlines';
 import {localizeCity} from './localization';
 
 // Increment whenever an aggregate's semantics or output schema changes.
-export const ANALYTICS_VERSION=2;
+export const ANALYTICS_VERSION=3;
 export type Rank={name:string;known:number;delayed:number;minutes:number;completed:number};
 export function rankFlights(flights:readonly Flight[],key:(f:Flight)=>string):Rank[]{
  const groups=new Map<string,Rank>();
@@ -13,7 +13,7 @@ export function rankFlights(flights:readonly Flight[],key:(f:Flight)=>string):Ra
   const name=key(f);if(!name)continue;
   const g=groups.get(name)??{name,known:0,delayed:0,minutes:0,completed:0};
   g.completed++;
-  if(departureTier(f.departure_delay)!=='unknown'){g.known++;g.minutes+=f.departure_delay!;if(isDiaryDelayed(f.departure_delay))g.delayed++}
+  const minutes=knownDelayMinutes(f.departure_delay);if(minutes!==null){g.known++;g.minutes+=minutes;if(isDiaryDelayed(f.departure_delay))g.delayed++}
   groups.set(name,g);
  }
  return [...groups.values()].sort((a,b)=>b.delayed-a.delayed||a.name.localeCompare(b.name));
@@ -25,7 +25,7 @@ export function monthTotals(flights:readonly Flight[]):MonthTotals[]{
   if(!completed(f)||!/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(f.date))continue;
   const month=f.date.slice(0,7),g=groups.get(month)??{month,completed:0,known:0,delayed:0,minutes:0};
   g.completed++;
-  if(departureTier(f.departure_delay)!=='unknown'){g.known++;g.minutes+=f.departure_delay!;if(isDiaryDelayed(f.departure_delay))g.delayed++}
+  const minutes=knownDelayMinutes(f.departure_delay);if(minutes!==null){g.known++;g.minutes+=minutes;if(isDiaryDelayed(f.departure_delay))g.delayed++}
   groups.set(month,g);
  }
  return [...groups.values()].sort((a,b)=>a.month.localeCompare(b.month));
