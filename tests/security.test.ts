@@ -8,7 +8,11 @@ it('adds HSTS only on HTTPS and protects static responses',async()=>{
   const response=await worker.fetch(new Request(`${scheme}://example.test/`) as never,env);
   expect(await response.text()).toBe('asset');
   expect(response.headers.get('strict-transport-security')).toBe(scheme==='https'?'max-age=31536000':null);
-  expect(response.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  const csp=response.headers.get('content-security-policy')??'';
+  expect(csp).toContain("frame-ancestors 'none'");
+  const scripts=csp.split(';').find(d=>d.trim().startsWith('script-src '))?.trim();
+  expect(scripts).toBe("script-src 'self' 'wasm-unsafe-eval'");
+  expect(csp).toContain("worker-src 'self' blob:");
   expect(response.headers.get('x-frame-options')).toBe('DENY');
  }
 });
