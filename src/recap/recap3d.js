@@ -7,7 +7,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {Line2} from 'three/addons/lines/Line2.js';
 import {LineGeometry} from 'three/addons/lines/LineGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
-import globalLand from './natural-earth-land.json';
+import {createGlobeGeography} from './recapGlobeGeography.js';
 import {statusColors} from '../status-colors';
 import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState,regionalFrames,regionalCamera,flightProgress,anchoredAirportLabels} from '../../experiments/recap-3d-montage/itinerary.js';
 
@@ -34,23 +34,14 @@ let renderW=width,renderH=width*16/9,currentCaption='';
 const position=globePoint;
 const pathAt=(route,t)=>{const n=clamp(t,0,1)*(route.points.length-1),i=Math.min(route.points.length-2,Math.floor(n)),u=n-i,a=route.points[i],b=route.points[i+1];return position(lerp(a[0],b[0],u),lerp(a[1],b[1],u))};
 const direction=(route,t)=>{const up=pathAt(route,t).normalize(),a=pathAt(route,Math.max(0,t-.006)),b=pathAt(route,Math.min(1,t+.006)),v=b.sub(a);v.addScaledVector(up,-v.dot(up));return v.lengthSq()>1e-10?v.normalize():northAt(up)};
-const mapPaint={ocean:'#e6d9ef',land:'#faf9f6',coast:'#c7becb'};
+const mapPaint={ocean:'#e6d9ef',land:'#faf9f6',coast:'#c7becb',border:'#d5ced6'};
 function createGlobe(){
- // Local global Natural Earth polygons form an equirectangular texture.
- // SphereGeometry UVs match globePoint: longitude -180..180, north at top.
- const atlas=document.createElement('canvas');atlas.width=4096;atlas.height=2048;
- const paint=atlas.getContext('2d');if(!paint)throw Error('Globe texture unavailable');
- paint.fillStyle=mapPaint.ocean;paint.fillRect(0,0,atlas.width,atlas.height);
- paint.fillStyle=mapPaint.land;paint.strokeStyle=mapPaint.coast;paint.lineWidth=1.2;paint.lineJoin='round';
- for(const ring of globalLand){
-  if(ring.length<3)continue;
-  paint.beginPath();ring.forEach(([lon,lat],i)=>{const x=(lon+180)/360*atlas.width,y=(90-lat)/180*atlas.height;if(i)paint.lineTo(x,y);else paint.moveTo(x,y)});
-  paint.closePath();paint.fill();paint.stroke();
- }
- const texture=new THREE.CanvasTexture(atlas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
- const geometry=new THREE.SphereGeometry(EARTH_RADIUS,192,96);
- const globe=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({map:texture,toneMapped:false}));globe.renderOrder=-20;scene.add(globe);
- const rim=new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS*1.012,96,48),new THREE.MeshBasicMaterial({color:'#e5c9ed',side:THREE.BackSide,transparent:true,opacity:.45,depthWrite:false,toneMapped:false}));rim.renderOrder=-19;scene.add(rim);
+ // Full-resolution worldwide 1:50m vector geography on a true sphere.
+ // Geometry remains crisp on close zooms and in 1080p exports.
+ const geometry=new THREE.SphereGeometry(EARTH_RADIUS,256,128);
+ const globe=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:mapPaint.ocean,toneMapped:false}));globe.renderOrder=-20;scene.add(globe);
+ scene.add(createGlobeGeography(mapPaint));
+ const rim=new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS*1.012,128,64),new THREE.MeshBasicMaterial({color:'#e5c9ed',side:THREE.BackSide,transparent:true,opacity:.45,depthWrite:false,toneMapped:false}));rim.renderOrder=-17;scene.add(rim);
 }
 function lineFor(group){
  const route=group.route,coords=[],n=route.points.length-1;
