@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {DecalGeometry} from 'three/addons/geometries/DecalGeometry.js';
 
 // Paint the original airliner, preserving its windows, panel geometry and lights.
 // All artwork is made locally, without another asset request.
@@ -7,10 +8,37 @@ function artwork(w,h,draw){
  const ctx=canvas.getContext('2d');draw(ctx,w,h);
  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;return texture;
 }
-function crownQ(c,x,y,size){
- c.save();c.translate(x,y);c.scale(size,size);c.strokeStyle='#fffafc';c.fillStyle='#fffafc';c.lineWidth=.095;c.lineCap='round';c.lineJoin='round';
+function crownQ(c,x,y,size,ink='#fffafc',crown=ink){
+ c.save();c.translate(x,y);c.scale(size,size);c.strokeStyle=ink;c.fillStyle=ink;c.lineWidth=.095;c.lineCap='round';c.lineJoin='round';
  c.beginPath();c.arc(0,.08,.32,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(.14,.25);c.lineTo(.34,.43);c.stroke();
- c.beginPath();c.moveTo(-.29,-.38);c.lineTo(-.34,-.58);c.lineTo(-.12,-.48);c.lineTo(0,-.67);c.lineTo(.12,-.48);c.lineTo(.34,-.58);c.lineTo(.29,-.38);c.closePath();c.fill();c.restore();
+ c.fillStyle=crown;c.beginPath();c.moveTo(-.29,-.38);c.lineTo(-.34,-.58);c.lineTo(-.12,-.48);c.lineTo(0,-.67);c.lineTo(.12,-.48);c.lineTo(.34,-.58);c.lineTo(.29,-.38);c.closePath();c.fill();c.restore();
+}
+// Project onto the painted upper skin, not a floating plane. The GLB's
+// nose is +Z and up is +Y; use the actual fuselage bounds for sizing.
+export function addUpperFuselageLogo(model,material){
+ const body=model.getObjectByName('fuselage');
+ if(!body)return [];
+ model.updateMatrixWorld(true);
+ const bounds=new THREE.Box3().setFromObject(body),size=bounds.getSize(new THREE.Vector3());
+ if(!(size.x>0&&size.y>0&&size.z>0))return [];
+ const center=bounds.getCenter(new THREE.Vector3());
+ center.y=bounds.max.y-size.y*.20;
+ center.z+=size.z*.12;
+ const orientation=new THREE.Euler(-Math.PI/2,0,Math.PI);
+ const dimensions=new THREE.Vector3(size.x*.96,size.x*1.20,size.y*.60);
+ const inverse=model.matrixWorld.clone().invert(),decals=[];
+ body.traverse(o=>{
+  if(!o.isMesh||!o.geometry.getAttribute('position'))return;
+  const materials=Array.isArray(o.material)?o.material:[o.material];
+  if(!materials.every(m=>/^paint_white/.test(m.name)))return;
+  const geometry=new DecalGeometry(o,center,orientation,dimensions);
+  if(!geometry.getAttribute('position').count){geometry.dispose();return}
+  geometry.applyMatrix4(inverse);
+  const decal=new THREE.Mesh(geometry,material);decal.name='delay-queen-top-logo';
+  decal.renderOrder=7;decal.frustumCulled=false;decals.push(decal);
+ });
+ for(const decal of decals)model.add(decal);
+ return decals;
 }
 export function applyDelayQueenLivery(model){
  model.updateMatrixWorld(true);
@@ -58,11 +86,11 @@ export function applyDelayQueenLivery(model){
    const paint=m=>{const copy=m.clone();copy.vertexColors=true;return copy};o.material=Array.isArray(o.material)?o.material.map(paint):paint(o.material);
   });
  }
- // A compact top-facing wordmark stays visible in the north-up camera.
- // Its size is deliberately small relative to the original fuselage.
- const wordmark=artwork(512,128,(c,w,h)=>{
-  c.fillStyle='#a1699f';c.textAlign='center';c.textBaseline='middle';c.font='bold 69px system-ui, sans-serif';c.fillText('DELAY QUEEN',w/2,h/2,w-16);
- });
- const mark=new THREE.Mesh(new THREE.PlaneGeometry(6.1,1.1),new THREE.MeshBasicMaterial({map:wordmark,transparent:true,depthWrite:false,toneMapped:false}));
- mark.position.set(0,5.98,7.2);mark.rotation.x=-Math.PI/2;mark.rotateZ(Math.PI/2);mark.renderOrder=7;model.add(mark);
+ // High-contrast crowned Q, enlarged across the upper fuselage. The
+ // existing tail crown and lavender wing paint remain unchanged.
+ const logo=artwork(512,640,(c,w,h)=>crownQ(c,w*.48,h*.58,w*1.04,'#75466f','#e5af58'));
+ logo.anisotropy=4;
+ const material=new THREE.MeshBasicMaterial({map:logo,transparent:true,alphaTest:.04,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+ if(!addUpperFuselageLogo(model,material).length){logo.dispose();material.dispose()}
+
 }
