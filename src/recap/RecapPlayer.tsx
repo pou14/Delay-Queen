@@ -82,7 +82,7 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
     catch(error){console.warn('[Delay Queen] 3D map rendering failed:',error);montage.current?.dispose();montage.current=null;setMapState('fallback');renderRecapCard(art,data,current,time.current,en,intensity,logo.current,reducedMotion)}
     const controls=overlay.current?.querySelector('.recap-story-header')?.getBoundingClientRect();
     const bounds=target.getBoundingClientRect();
-    presentRecap(art,target,mobile,controls?Math.max(0,(controls.bottom-bounds.top)*(h/ch)):0);
+    presentRecap(art,target,mobile,controls?Math.max(0,(controls.bottom-bounds.top)*(h/ch)):0,current.id==='map'?'globe':'story');
     const fade=transition.current;
     if(fade){
      if(!fade.start)fade.start=now;

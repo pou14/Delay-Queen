@@ -8,8 +8,10 @@ export function recapPlaybackSize(cssWidth:number,cssHeight:number,dpr:number){
  return {width,height,artWidth,artHeight:artWidth*16/9};
 }
 // Keep every word and route visible, with a full-bleed continuation of the
-// artwork's edge colors on taller phone screens. Exports remain 9:16.
-export function presentRecap(source:HTMLCanvasElement,target:HTMLCanvasElement,mobile:boolean,clearance=0){
+// artwork's edge colors on taller phone screens. Globe cards instead use
+// clean branded gutters, because stretching a map edge duplicates geography.
+// Exports remain 9:16.
+export function presentRecap(source:HTMLCanvasElement,target:HTMLCanvasElement,mobile:boolean,clearance=0,edgeFill:'story'|'globe'='story'){
  const c=target.getContext('2d');if(!c)return;
  const w=target.width,h=target.height;
  const scale=Math.min(w/source.width,h/source.height);
@@ -18,7 +20,13 @@ export function presentRecap(source:HTMLCanvasElement,target:HTMLCanvasElement,m
  // Keep the top-right logo clear of floating controls on compact screens.
  const y=Math.max(0,Math.min(h-ah,Math.max((h-ah)/2,clearance-ah*.05)));
  c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.clearRect(0,0,w,h);
- if(mobile){
+ if(edgeFill==='globe'){
+  // Keep the real spherical render inside its aspect-preserving viewport.
+  // Never extrapolate land, water, route lines or labels into the margins.
+  const bg=c.createLinearGradient(0,y,0,y+ah);
+  bg.addColorStop(0,'#17132e');bg.addColorStop(.57,'#5d345e');bg.addColorStop(1,'#d982a4');
+  c.fillStyle=bg;c.fillRect(0,0,w,h);
+ }else if(mobile){
   if(y>0)c.drawImage(source,0,0,source.width,1,x,0,aw,y);
   if(y+ah<h)c.drawImage(source,0,source.height-1,source.width,1,x,y+ah,aw,h-y-ah);
   if(x>0){

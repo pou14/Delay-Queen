@@ -1,5 +1,5 @@
-import {describe,it,expect} from 'vitest';
-import {recapPlaybackSize} from '../src/recap/recapViewport';
+import {describe,it,expect,vi} from 'vitest';
+import {recapPlaybackSize,presentRecap} from '../src/recap/recapViewport';
 import {recapWave,synthesizeRecapSamples} from '../src/recap/recapSound';
 describe('Retina recap playback sizing',()=>{
  it('renders a 3x phone at native pixels without upscaling artwork',()=>{
@@ -22,5 +22,29 @@ describe('native recap soundtrack',()=>{
   expect(v.getUint16(20,true)).toBe(1);expect(v.getUint16(22,true)).toBe(1);
   expect(v.getUint32(24,true)).toBe(8000);expect(v.getUint16(34,true)).toBe(16);
   expect(v.getUint32(40,true)).toBe(samples.length*2);
+ });
+});
+
+describe('globe viewport edge fill',()=>{
+ for(const [width,height] of [[900,1200],[1170,2532],[1080,1920]]){
+  it(`does not smear geography into unused pixels at ${width}x${height}`,()=>{
+   const source={width:1080,height:1920} as HTMLCanvasElement;
+   const gradient={addColorStop:vi.fn()};
+   const context={setTransform:vi.fn(),clearRect:vi.fn(),fillRect:vi.fn(),createLinearGradient:vi.fn(()=>gradient),drawImage:vi.fn()};
+   const target={width,height,getContext:()=>context} as unknown as HTMLCanvasElement;
+   presentRecap(source,target,true,0,'globe');
+   expect(context.fillRect).toHaveBeenCalledWith(0,0,width,height);
+   // Exactly one complete map draw, never one-pixel edge samples.
+   expect(context.drawImage).toHaveBeenCalledTimes(1);
+   const [image,x,y,w,h]=context.drawImage.mock.calls[0] as unknown as [HTMLCanvasElement,number,number,number,number];
+   expect(image).toBe(source);expect(w/h).toBeCloseTo(9/16);
+   expect(x).toBeGreaterThanOrEqual(0);expect(y).toBeGreaterThanOrEqual(0);
+   expect(x+w).toBeLessThanOrEqual(width+.001);expect(y+h).toBeLessThanOrEqual(height+.001);
+  });
+ }
+ it('retains the existing edge-color treatment for non-map cards',()=>{
+  const context={setTransform:vi.fn(),clearRect:vi.fn(),drawImage:vi.fn()};
+  presentRecap({width:1080,height:1920} as HTMLCanvasElement,{width:900,height:1200,getContext:()=>context} as unknown as HTMLCanvasElement,true);
+  expect(context.drawImage.mock.calls.length).toBeGreaterThan(1);
  });
 });
