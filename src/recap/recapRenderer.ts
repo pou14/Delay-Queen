@@ -6,6 +6,7 @@ import {journeyArt,favoritesArt,recoveryArt,delayArt,luckArt} from './recapStory
 import {caption,type Intensity} from './recapNarration';
 import {sceneAt,type Scene} from './recapTimeline';
 import {globeViewport} from './recapGlobeViewport.js';
+import {drawRecapHeader,recapHeader} from './recapHeader';
 
 const W=1080,H=1920;
 const ease=(x:number)=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
@@ -13,7 +14,7 @@ const ease=(x:number)=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
 // The faster 3D entrance preserves the approved flight montage pacing.
 export function recapEntrance(local:number,mapped3d=false){return ease(local/(mapped3d?.35:1.5))}
 export function recapLogoFrame(local:number,mapped3d=false){
- return {x:862,y:96,size:120,opacity:recapEntrance(local,mapped3d)};
+ return {x:recapHeader.logoX,y:recapHeader.logoY,size:recapHeader.logoSize,opacity:recapEntrance(local,mapped3d)};
 }
 function drawRecapLogo(c:CanvasRenderingContext2D,logo:HTMLImageElement|null,local:number,mapped3d:boolean){
  if(!logo?.complete||!logo.naturalWidth)return;
@@ -24,7 +25,7 @@ function drawRecapLogo(c:CanvasRenderingContext2D,logo:HTMLImageElement|null,loc
 function label(c:CanvasRenderingContext2D,text:string,x:number,y:number,size:number,color='#fff',weight=500,max=940){c.fillStyle=color;c.font=`${weight} ${size}px system-ui, sans-serif`;c.textAlign='left';c.fillText(text,x,y,max)}
 function lines(c:CanvasRenderingContext2D,text:string,x:number,y:number,size:number,max=900){c.font=`500 ${size}px system-ui, sans-serif`;let line='';let row=0;for(const word of text.split(/(?<=\s)|(?=[\u3400-\u9fff])/u)){const next=line+word;if(c.measureText(next).width>max&&line){label(c,line,x,y+row*size*1.45,size,'#e8ddea',500,max);line=word;row++}else line=next}label(c,line,x,y+row*size*1.45,size,'#e8ddea',500,max)}
 function bg(c:CanvasRenderingContext2D,id:string,t:number){const palettes:Record<string,[string,string,string]>={intro:['#17132e','#5d345e','#d982a4'],flights:['#221735','#7d446c','#ebaaa8'],map:['#101d31','#293c54','#6d5474'],outcomes:['#1a2636','#405e68','#ab8498'],monthly:['#201a35','#564369','#c18a9e'],delay:['#251329','#713c5a','#b96d83'],rate:['#191c37','#4c416e','#b581b6'],worst:['#281722','#72404c','#df987e'],award:['#21192a','#654966','#c59b80'],achievements:['#241832','#644271','#d79ab1'],final:['#21152f','#71416d','#d88aa7']};const p=palettes[id]??palettes[id==='journey'?'map':id==='favorites'?'flights':id==='recovery'?'outcomes':'rate'];const g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,p[0]);g.addColorStop(.57,p[1]);g.addColorStop(1,p[2]);c.fillStyle=g;c.fillRect(0,0,W,H);const glow=c.createRadialGradient(850,370,0,850,370,850);glow.addColorStop(0,'#f1b7d522');glow.addColorStop(1,'#ffffff00');c.fillStyle=glow;c.fillRect(0,0,W,H);c.strokeStyle='#ffffff12';c.lineWidth=2;for(let i=0;i<9;i++){c.beginPath();c.moveTo(-100,400+i*210+(t%1)*15);c.lineTo(1200,100+i*210+(t%1)*15);c.stroke()}}
-function header(c:CanvasRenderingContext2D,data:RecapData,kicker:string){label(c,'DELAY QUEEN  /  '+data.year,78,142,28,'#efc5dc',700);label(c,kicker,78,238,32,'#d9ccd9',700);c.strokeStyle='#ffffff55';c.beginPath();c.moveTo(78,275);c.lineTo(1002,275);c.stroke()}
+function header(c:CanvasRenderingContext2D,data:RecapData,kicker:string){drawRecapHeader(c,data.year,kicker)}
 function footer(c:CanvasRenderingContext2D,text:string){lines(c,text,78,1515,40);label(c,'抵累 QUEEN  ·  ANNUAL RECAP',78,1790,25,'#ffffff99',700)}
 function formatMin(n:number,en:boolean){return en?`${Math.floor(n/60)}h ${n%60}m`:`${Math.floor(n/60)} 小時 ${n%60} 分`}
 function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boolean,intensity:Intensity,montage:MontageRenderer|null){const local=Math.max(0,t-s.start);if(s.id==='map'&&montage){montage.render(local,caption(data,s.id,intensity,en));const p=recapEntrance(local,true);if(p<1){c.fillStyle='#21172d';c.fillRect(0,0,W,H)}c.save();try{c.globalAlpha=p;c.drawImage(montage.canvas,0,0,W,H)}finally{c.restore()}return}bg(c,s.id,t);const p=recapEntrance(local);c.save();c.globalAlpha*=p;const tr=(zh:string,english:string)=>en?english:zh;
