@@ -6,6 +6,6 @@ export function globeViewport(width,height,clearance=0){
  const x=(logicalWidth-720)/2;
  // Extra top clearance is used only when the screen provides spare height.
  // On 9:16 exports the original framing and logo positions are unchanged.
- const top=Math.max(0,Math.min(logicalHeight-1280,clearance/scale-64));
+ const top=Math.max(0,Math.min(logicalHeight-1280,Math.max((logicalHeight-1280)/2,clearance/scale-64)));
  return {scale,width:logicalWidth,height:logicalHeight,x,top,bottom:logicalHeight-1280};
 }

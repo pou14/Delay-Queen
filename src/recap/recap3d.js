@@ -96,7 +96,7 @@ function airportBadge(code,cx,y){
  ctx.fillStyle='#53384f';ctx.fillText(code,cx,y+h/2);ctx.restore();
 }
 function routeBadges(route){
- airportBadge(route.from,99,112);label('→',169,144,28,'#f9d0e2',800);airportBadge(route.to,275,112);
+ airportBadge(route.from,99,198);label('→',169,230,28,'#f9d0e2',800);airportBadge(route.to,275,198);
 }
 // Labels stay attached to their projected geographic pin as the camera
 // pans, zooms and tilts. Their offset and size never change with the view.
@@ -110,7 +110,7 @@ function drawAnchoredMarkers(route,overview,top,bottom){
  }
  ctx.save();ctx.beginPath();ctx.rect(0,top,DESIGN_W,bottom-top);ctx.clip();
  ctx.globalAlpha=1-smooth(.86,.999,overview);
- for(const p of anchoredAirportLabels(points,{left:10,right:DESIGN_W-10,top:Math.max(top,layout.top+245),bottom:Math.min(bottom,DESIGN_H-280)})){
+ for(const p of anchoredAirportLabels(points,{left:10,right:DESIGN_W-10,top:Math.max(top,layout.top+310),bottom:Math.min(bottom,DESIGN_H-280)})){
   ctx.strokeStyle='#c77a9fb0';ctx.lineWidth=1.25;ctx.beginPath();ctx.moveTo(p.pinX,p.pinY);ctx.lineTo(p.x,p.y+p.h);ctx.stroke();
   rounded(ctx,p.x,p.y,p.w,p.h,7,'#fffafcf5');ctx.strokeStyle='#e99aba';ctx.lineWidth=1.5;ctx.stroke();
   ctx.font='800 15px ui-monospace, monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#53384f';ctx.fillText(p.code,p.x+p.w/2,p.y+p.h/2,p.w-12);
@@ -118,7 +118,7 @@ function drawAnchoredMarkers(route,overview,top,bottom){
  ctx.restore();
 }
 function drawOverviewMarkers(override,exploring=false){
- const top=exploring?layout.top+245:overviewBounds.bandTop,bottom=exploring?DESIGN_H-305:overviewBounds.bandBottom,projected=override??[];
+ const top=exploring?layout.top+310:overviewBounds.bandTop,bottom=exploring?DESIGN_H-305:overviewBounds.bandBottom,projected=override??[];
  if(!override)for(const marker of markers.values()){
   if(!globeVisible(marker.group.position,camera.position))continue;
   const v=marker.group.position.clone().project(camera),x=(v.x*.5+.5)*DESIGN_W,y=(-v.y*.5+.5)*DESIGN_H;
@@ -143,13 +143,13 @@ function drawOverviewMarkers(override,exploring=false){
 }
 function drawOverlay(time,segment,progress,completed,distance,overview,transferring=false){
  ctx.setTransform(layout.scale,0,0,layout.scale,0,0);
- const top=ctx.createLinearGradient(0,0,0,layout.top+250);top.addColorStop(0,'#21172deb');top.addColorStop(.65,'#5d345eaa');top.addColorStop(1,'#5d345e00');ctx.fillStyle=top;ctx.fillRect(0,0,DESIGN_W,layout.top+250);
+ const top=ctx.createLinearGradient(0,0,0,layout.top+315);top.addColorStop(0,'#21172deb');top.addColorStop(.65,'#5d345eaa');top.addColorStop(1,'#5d345e00');ctx.fillStyle=top;ctx.fillRect(0,0,DESIGN_W,layout.top+315);
  const bottom=ctx.createLinearGradient(0,DESIGN_H-340,0,DESIGN_H);bottom.addColorStop(0,'#35233e00');bottom.addColorStop(.45,'#523556c9');bottom.addColorStop(1,'#21172df5');ctx.fillStyle=bottom;ctx.fillRect(0,DESIGN_H-340,DESIGN_W,340);
  ctx.save();ctx.translate(layout.x,layout.top);
- label('DELAY QUEEN   /   '+year,36,52,19,'#f3d3e4',800);label(fictional?'FICTIONAL FLIGHTS':tr('這一年的飛行足跡','YOUR YEAR IN ROUTES'),36,80,16,'#f5e7f1d9',650);
- const route=segment?.route;if(transferring&&!overview&&route){routeBadges(route);label(tr('下一班航班','NEXT RECORDED FLIGHT'),38,185,20,'#f3dce9',700)}
- if(!transferring&&!overview&&route){routeBadges(route);label([route.date,route.number,route.tier==='ontime'?tr('準時','ON TIME'):route.tier==='minorDelay'?tr(`輕微延誤 ${route.delay} 分`,`MINOR DELAY · ${route.delay} MIN`):route.tier==='unknown'?tr('狀態未知','UNKNOWN STATUS'):tr(`延誤 ${route.delay} 分`,`DELAYED · ${route.delay} MIN`)].filter(Boolean).join('  ·  '),38,185,20,palette[route.tier],800);const show=smooth(.66,.94,progress);ctx.save();ctx.globalAlpha=show;label(airports[route.to].city,38,219,18,'#f3e8f2',500);ctx.restore()}
- if(overview){label(tr('年度飛行足跡','YOUR YEAR IN ROUTES'),36,150,31,'#fff',800);label(tr(`${routes.length} 班航班 · ${visitedCodes.size} 座機場 · ${visitedCountries.size} 個國家／地區`,`${routes.length} FLIGHTS · ${visitedCodes.size} AIRPORTS · ${visitedCountries.size} COUNTRIES/REGIONS`),38,185,18,'#f0dce9',750);label(tr(`${pairCount} 條航線 · 重複航班已合併`,`${pairCount} ROUTES · REPEATED FLIGHTS COMBINED`),38,220,15,'#f0dce9',650);if(visitedCodes.size>8)label(tr('鄰近機場合併顯示','NEARBY AIRPORTS GROUPED FOR CLARITY'),38,248,14,'#f0dce9',600)}
+ label('DELAY QUEEN  /  '+year,52,142/1.5,28/1.5,'#efc5dc',700);label(fictional?'FICTIONAL FLIGHTS':tr('這一年的飛行足跡','YOUR YEAR IN ROUTES'),52,238/1.5,32/1.5,'#d9ccd9',700);ctx.strokeStyle='#ffffff55';ctx.lineWidth=2/1.5;ctx.beginPath();ctx.moveTo(52,275/1.5);ctx.lineTo(668,275/1.5);ctx.stroke();
+ const route=segment?.route;if(transferring&&!overview&&route){routeBadges(route);label(tr('下一班航班','NEXT RECORDED FLIGHT'),52,266,20,'#f3dce9',700)}
+ if(!transferring&&!overview&&route){routeBadges(route);label([route.date,route.number,route.tier==='ontime'?tr('準時','ON TIME'):route.tier==='minorDelay'?tr(`輕微延誤 ${route.delay} 分`,`MINOR DELAY · ${route.delay} MIN`):route.tier==='unknown'?tr('狀態未知','UNKNOWN STATUS'):tr(`延誤 ${route.delay} 分`,`DELAYED · ${route.delay} MIN`)].filter(Boolean).join('  ·  '),52,266,20,palette[route.tier],800);const show=smooth(.66,.94,progress);ctx.save();ctx.globalAlpha=show;label(airports[route.to].city,52,294,18,'#f3e8f2',500);ctx.restore()}
+ if(overview){label(tr(`${routes.length} 班航班 · ${visitedCodes.size} 座機場 · ${visitedCountries.size} 個國家／地區`,`${routes.length} FLIGHTS · ${visitedCodes.size} AIRPORTS · ${visitedCountries.size} COUNTRIES/REGIONS`),52,220,18,'#f0dce9',750);label(tr(`${pairCount} 條航線 · 重複航班已合併`,`${pairCount} ROUTES · REPEATED FLIGHTS COMBINED`),52,255,15,'#f0dce9',650);if(visitedCodes.size>8)label(tr('鄰近機場合併顯示','NEARBY AIRPORTS GROUPED FOR CLARITY'),52,283,14,'#f0dce9',600)}
  ctx.restore();ctx.save();ctx.translate(layout.x,layout.bottom);
  label(String(completed),36,1056,58,'#fff',800);ctx.font='800 58px system-ui, sans-serif';label(`/ ${routes.length}`,46+ctx.measureText(String(completed)).width,1054,24,'#e6bfd7',700);label(tr('已完成地圖航班','MAPPED FLIGHTS'),37,1088,18,'#e8c9db',750);
  const d=Math.round(distance).toLocaleString('en-US');label(d+' KM',260,1054,37,'#fff',800);label(tr('估算飛行距離','ESTIMATED DISTANCE'),262,1088,18,'#e8c9db',750);
