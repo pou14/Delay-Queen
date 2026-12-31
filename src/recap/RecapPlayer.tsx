@@ -164,12 +164,26 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
    else if(mode==='map'&&selected){const video=await exportCardVideo(options,selected);result={blob:video.blob,name:cardFilename(year,selected,exportScenes.indexOf(selected),video.extension)}}
    else if(mode==='all'){result={blob:await exportCardCollection(options,!!exportFormat()),name:`Delay-Queen-Wrapped-${year}-cards.zip`}}
    else {const video=await exportRecap(options);result={blob:video.blob,name:`Delay-Queen-Wrapped-${year}.${video.extension}`}}
-   if(!abort.signal.aborted)setFile(result);
+   if(!abort.signal.aborted){
+    setFile(result);
+    // A quick PNG may still have the original tap's activation. Long video
+    // recording needs a fresh tap, so leave its native save action ready.
+    if(mode==='image'&&navigator.userActivation?.isActive!==false&&canNativeSave(result)){
+     void shareNative(result).catch(()=>{/* Keep the ready file available for another tap. */});
+    }
+   }
   }catch(e){if(!(e instanceof DOMException&&e.name==='AbortError')){console.warn('[Delay Queen] Recap export failed:',e);setError(mode==='image'?tr('卡片匯出失敗，請重試。','Card export failed. Try again.'):tr('匯出失敗。請嘗試 720p 或改用單張圖片。','Export failed. Try 720p or export individual images.'))}}
   finally{controller.current=null;setProgress(null)}
  }
  function download(){if(!file)return;const url=URL.createObjectURL(file.blob);const a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
- async function share(){if(!file)return;const f=new File([file.blob],file.name,{type:file.blob.type});try{await navigator.share({files:[f],title:`Delay Queen ${year}`})}catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))setError(tr('分享失敗，請使用下載。','Sharing failed; use download instead.'))}}
+ function nativeFile(result:{blob:Blob;name:string}){return new File([result.blob],result.name,{type:result.blob.type})}
+ function canNativeSave(result:{blob:Blob;name:string}){
+  if(!/^(image\/png|video\/mp4|video\/webm)$/.test(result.blob.type)||typeof navigator.share!=='function'||typeof navigator.canShare!=='function')return false;
+  try{return navigator.canShare({files:[nativeFile(result)]})}catch{return false}
+ }
+ function shareNative(result:{blob:Blob;name:string}){return navigator.share({files:[nativeFile(result)]})}
+ async function share(){if(!file)return;setError('');try{await shareNative(file)}catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))setError(tr('無法開啟系統儲存，請使用下載。','Unable to open native saving; use download instead.'))}}
+ const nativeSaveReady=!!file&&canNativeSave(file);
  return <div ref={overlay} className="recap-overlay" role="dialog" aria-modal="true" aria-label={tr('年度飛行回顧','Annual flight recap')} onKeyDown={e=>{
   if(e.key==='Tab'){
    const scope=exportOpen?exportPanel.current:overlay.current;
@@ -251,7 +265,9 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
    {videoSupported===true&&<><label>{tr('影片畫質','Video quality')} <select value={quality} disabled={progress!==null} onChange={e=>setQuality(e.target.value as '720'|'1080')}><option value="720">720p</option><option value="1080">1080p</option></select></label><p className="recap-export-disclosure">{tr('影片在裝置上即時錄製，請保持此頁面開啟。格式依瀏覽器支援而定；切換到背景會取消匯出。','Video records locally in real time. Keep this page open; backgrounding cancels export. Format depends on browser support.')}</p></>}
    {videoSupported===false&&<p className="recap-export-disclosure">{tr('此瀏覽器不支援影片錄製；仍可儲存全部圖片。','Video recording is unavailable in this browser; all cards can still be saved as images.')}</p>}
    {progress!==null&&<div className="recap-export-progress"><span role="status">{exportMode==='image'?tr('正在製作圖片…','Creating image…'):exportMode==='all'?tr('正在製作卡片收藏…','Preparing card collection…'):tr('正在製作影片…','Creating video…')} {Math.round(progress*100)}%</span><progress value={progress} max="1"/><button onClick={()=>controller.current?.abort()}>{tr('取消','Cancel')}</button></div>}
-   {file&&<div className="recap-export-result"><span>{tr('檔案已準備完成','Ready to save')} · {file.name.split('.').at(-1)?.toUpperCase()}</span><div><button onClick={download}>{tr('下載','Download')} {file.name.split('.').at(-1)?.toUpperCase()}</button>{typeof navigator.canShare==='function'&&navigator.canShare({files:[new File([file.blob],file.name,{type:file.blob.type})]})&&<button onClick={share}>{tr('分享','Share')}</button>}</div></div>}{error&&<p role="alert">{error}</p>}
+   {file&&<div className="recap-export-result">
+    {nativeSaveReady?<><button className="recap-export-primary" onClick={share}>{file.blob.type.startsWith('image/')?tr('儲存／分享圖片','Save / share image'):tr('儲存／分享影片','Save / share video')}</button><small>{tr('在系統選單中選擇儲存圖片或影片。','Choose Save Image or Save Video in the system menu if available.')}</small>{error&&<button onClick={download}>{tr('下載','Download')} {file.name.split('.').at(-1)?.toUpperCase()}</button>}</>:<button onClick={download}>{tr('下載','Download')} {file.name.split('.').at(-1)?.toUpperCase()}</button>}
+   </div>}{error&&<p role="alert">{error}</p>}
   </div></div>}
  </div>
 }
