@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {applyDelayQueenLivery} from './recapLivery.js';
+import {globeViewport} from './recapGlobeViewport.js';
 import {EARTH_RADIUS,globePoint,northAt,globeVisible,overviewGlobeFit,sphericalCamera,orbitFromCamera,orbitGlobe,globeOrbitCamera} from './recapGlobe.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
@@ -15,14 +16,19 @@ import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageStat
 // both composite these same frames into their own local recording canvas.
 export async function createMontageRenderer({routes,locations:airports,timeline,width=720,year,english=true,fictional=false}){
  if(!routes.length)throw Error('No mappable flights');
- const DESIGN_W=720,DESIGN_H=1280,output=document.createElement('canvas'),ctx=output.getContext('2d',{alpha:false});
+ const output=document.createElement('canvas'),ctx=output.getContext('2d',{alpha:false});
+ let DESIGN_W=720,DESIGN_H=1280,layout=globeViewport(width,width*16/9);
  output.width=width;output.height=width*16/9;
  const tr=(zh,en)=>english?en:zh;
  const totalKm=routes.reduce((sum,r)=>sum+r.distance,0);
-const frameOptions={width:DESIGN_W,height:DESIGN_H,fov:39};
-const networkFrame=overviewFrame(routes,frameOptions),regionFrames=regionalFrames(routes,frameOptions);
-const globeFit=overviewGlobeFit(routes,networkFrame,DESIGN_W,DESIGN_H,39);
-const overviewBounds=globeFit.local?networkFrame:{bandTop:285,bandBottom:995};
+let networkFrame,regionFrames,globeFit,overviewBounds;
+function frameGlobe(){
+ const frameOptions={width:DESIGN_W,height:DESIGN_H,fov:39};
+ networkFrame=overviewFrame(routes,frameOptions);regionFrames=regionalFrames(routes,frameOptions);
+ globeFit=overviewGlobeFit(routes,networkFrame,DESIGN_W,DESIGN_H,39);
+ overviewBounds=globeFit.local?networkFrame:{bandTop:DESIGN_H/2-355,bandBottom:DESIGN_H/2+355};
+}
+frameGlobe();
 const visitedCodes=new Set(routes.flatMap(r=>[r.from,r.to])),visitedCountries=new Set([...visitedCodes].map(code=>airports[code].country).filter(Boolean));
 const groups=routeGroups(routes),pairCount=new Set(groups.map(g=>g.key)).size,visitCounts=new Map();for(const route of routes)for(const code of [route.from,route.to])visitCounts.set(code,(visitCounts.get(code)||0)+1);
 const clamp=THREE.MathUtils.clamp,lerp=THREE.MathUtils.lerp;
@@ -70,7 +76,17 @@ async function init(){
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=128;shadowCanvas.height=128;const sg=shadowCanvas.getContext('2d'),gradient=sg.createRadialGradient(64,64,5,64,64,62);gradient.addColorStop(0,'rgba(69,44,76,.24)');gradient.addColorStop(1,'rgba(69,44,76,0)');sg.fillStyle=gradient;sg.fillRect(0,0,128,128);shadowTexture=new THREE.CanvasTexture(shadowCanvas);aircraftShadow=new THREE.Mesh(new THREE.PlaneGeometry(3.5,4),new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,toneMapped:false}));aircraftShadow.rotation.x=-Math.PI/2;scene.add(aircraftShadow);
  render(0);
 }
-function resize(w){if(w===renderW)return;renderW=w;renderH=w*16/9;output.width=renderW;output.height=renderH;renderer.setSize(renderW,renderH,false);for(const line of lines)line.material.resolution.set(renderW,renderH)}
+function resize(w,h=w*16/9,clearance=0){
+ w=Math.max(1,Math.round(w));h=Math.max(1,Math.round(h));
+ const next=globeViewport(w,h,clearance);
+ if(w===renderW&&h===renderH&&next.top===layout.top)return;
+ const changed=w!==renderW||h!==renderH;
+ layout=next;DESIGN_W=layout.width;DESIGN_H=layout.height;
+ if(!changed)return;
+ renderW=w;renderH=h;output.width=w;output.height=h;
+ frameGlobe();camera.aspect=w/h;camera.far=Math.max(1500,networkFrame.altitude*2+200);camera.updateProjectionMatrix();
+ renderer.setSize(w,h,false);for(const line of lines)line.material.resolution.set(w,h);
+}
 function rounded(c,x,y,w,h,r,fill){c.fillStyle=fill;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
 function label(text,x,y,size,color='#fff',weight=600,max=650){ctx.font=`${weight} ${size}px system-ui, sans-serif`;ctx.fillStyle=color;ctx.textAlign='left';ctx.fillText(text,x,y,max)}
 // Fixed screen-space boarding badges: no projected-label chasing during flights.
@@ -95,7 +111,7 @@ function drawAnchoredMarkers(route,overview,top,bottom){
  }
  ctx.save();ctx.beginPath();ctx.rect(0,top,DESIGN_W,bottom-top);ctx.clip();
  ctx.globalAlpha=1-smooth(.86,.999,overview);
- for(const p of anchoredAirportLabels(points,{left:10,right:DESIGN_W-10,top:Math.max(top,245),bottom:Math.min(bottom,1000)})){
+ for(const p of anchoredAirportLabels(points,{left:10,right:DESIGN_W-10,top:Math.max(top,layout.top+245),bottom:Math.min(bottom,DESIGN_H-280)})){
   ctx.strokeStyle='#c77a9fb0';ctx.lineWidth=1.25;ctx.beginPath();ctx.moveTo(p.pinX,p.pinY);ctx.lineTo(p.x,p.y+p.h);ctx.stroke();
   rounded(ctx,p.x,p.y,p.w,p.h,7,'#fffafcf5');ctx.strokeStyle='#e99aba';ctx.lineWidth=1.5;ctx.stroke();
   ctx.font='800 15px ui-monospace, monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#53384f';ctx.fillText(p.code,p.x+p.w/2,p.y+p.h/2,p.w-12);
@@ -103,7 +119,7 @@ function drawAnchoredMarkers(route,overview,top,bottom){
  ctx.restore();
 }
 function drawOverviewMarkers(override,exploring=false){
- const top=exploring?245:overviewBounds.bandTop,bottom=exploring?975:overviewBounds.bandBottom,projected=override??[];
+ const top=exploring?layout.top+245:overviewBounds.bandTop,bottom=exploring?DESIGN_H-305:overviewBounds.bandBottom,projected=override??[];
  if(!override)for(const marker of markers.values()){
   if(!globeVisible(marker.group.position,camera.position))continue;
   const v=marker.group.position.clone().project(camera),x=(v.x*.5+.5)*DESIGN_W,y=(-v.y*.5+.5)*DESIGN_H;
@@ -127,37 +143,43 @@ function drawOverviewMarkers(override,exploring=false){
  ctx.restore();
 }
 function drawOverlay(time,segment,progress,completed,distance,overview,transferring=false){
- ctx.setTransform(renderW/DESIGN_W,0,0,renderH/DESIGN_H,0,0);let top=ctx.createLinearGradient(0,0,0,250);top.addColorStop(0,'#21172deb');top.addColorStop(.65,'#5d345eaa');top.addColorStop(1,'#5d345e00');ctx.fillStyle=top;ctx.fillRect(0,0,DESIGN_W,250);let bottom=ctx.createLinearGradient(0,940,0,1280);bottom.addColorStop(0,'#35233e00');bottom.addColorStop(.45,'#523556c9');bottom.addColorStop(1,'#21172df5');ctx.fillStyle=bottom;ctx.fillRect(0,940,DESIGN_W,340);
+ ctx.setTransform(layout.scale,0,0,layout.scale,0,0);
+ const top=ctx.createLinearGradient(0,0,0,layout.top+250);top.addColorStop(0,'#21172deb');top.addColorStop(.65,'#5d345eaa');top.addColorStop(1,'#5d345e00');ctx.fillStyle=top;ctx.fillRect(0,0,DESIGN_W,layout.top+250);
+ const bottom=ctx.createLinearGradient(0,DESIGN_H-340,0,DESIGN_H);bottom.addColorStop(0,'#35233e00');bottom.addColorStop(.45,'#523556c9');bottom.addColorStop(1,'#21172df5');ctx.fillStyle=bottom;ctx.fillRect(0,DESIGN_H-340,DESIGN_W,340);
+ ctx.save();ctx.translate(layout.x,layout.top);
  label('DELAY QUEEN   /   '+year,36,52,19,'#f3d3e4',800);label(fictional?'FICTIONAL FLIGHTS':tr('這一年的飛行足跡','YOUR YEAR IN ROUTES'),36,80,16,'#f5e7f1d9',650);
  const route=segment?.route;if(transferring&&!overview&&route){routeBadges(route);label(tr('下一班航班','NEXT RECORDED FLIGHT'),38,185,20,'#f3dce9',700)}
  if(!transferring&&!overview&&route){routeBadges(route);label([route.date,route.number,route.tier==='ontime'?tr('準時','ON TIME'):route.tier==='minorDelay'?tr(`輕微延誤 ${route.delay} 分`,`MINOR DELAY · ${route.delay} MIN`):route.tier==='unknown'?tr('狀態未知','UNKNOWN STATUS'):tr(`延誤 ${route.delay} 分`,`DELAYED · ${route.delay} MIN`)].filter(Boolean).join('  ·  '),38,185,20,palette[route.tier],800);const show=smooth(.66,.94,progress);ctx.save();ctx.globalAlpha=show;label(airports[route.to].city,38,219,18,'#f3e8f2',500);ctx.restore()}
  if(overview){label(tr('年度飛行足跡','YOUR YEAR IN ROUTES'),36,150,31,'#fff',800);label(tr(`${routes.length} 班航班 · ${visitedCodes.size} 座機場 · ${visitedCountries.size} 個國家／地區`,`${routes.length} FLIGHTS · ${visitedCodes.size} AIRPORTS · ${visitedCountries.size} COUNTRIES/REGIONS`),38,185,18,'#f0dce9',750);label(tr(`${pairCount} 條航線 · 重複航班已合併`,`${pairCount} ROUTES · REPEATED FLIGHTS COMBINED`),38,220,15,'#f0dce9',650);if(visitedCodes.size>8)label(tr('鄰近機場合併顯示','NEARBY AIRPORTS GROUPED FOR CLARITY'),38,248,14,'#f0dce9',600)}
+ ctx.restore();ctx.save();ctx.translate(layout.x,layout.bottom);
  label(String(completed),36,1056,58,'#fff',800);ctx.font='800 58px system-ui, sans-serif';label(`/ ${routes.length}`,46+ctx.measureText(String(completed)).width,1054,24,'#e6bfd7',700);label(tr('已完成地圖航班','MAPPED FLIGHTS'),37,1088,18,'#e8c9db',750);
  const d=Math.round(distance).toLocaleString('en-US');label(d+' KM',260,1054,37,'#fff',800);label(tr('估算飛行距離','ESTIMATED DISTANCE'),262,1088,18,'#e8c9db',750);
  const legend=[['ON TIME',palette.ontime],['MINOR',palette.minorDelay],['DELAYED',palette.delayed],['UNKNOWN',palette.unknown]].filter(([text])=>text!=='UNKNOWN'||routes.some(r=>r.tier==='unknown'));legend.forEach(([text,color],i)=>{const x=38+i*(legend.length===4?160:180);ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,1133,5,0,Math.PI*2);ctx.fill();label(english?text:({'ON TIME':'準時','MINOR':'輕微延誤','DELAYED':'延誤','UNKNOWN':'未知'}[text]),x+12,1140,18,'#f5e8f0',700)});
  label(currentCaption||(fictional?tr('世界很大，登機門也很會換。','Big world. Bigger gate changes.') :''),38,1190,21,'#f3dce9',650);label(tr('示意航線，非實際航跡 · Natural Earth / OurAirports','ILLUSTRATIVE AIRPORT ROUTES · NATURAL EARTH / OURAIRPORTS'),38,1238,14,'#e4cfdfdd',600,650);
+ ctx.restore();
 }
 // A geographically global diary cannot fit on a single visible hemisphere.
 // Render two opposing orthographic globes in the final summary rather than
 // silently dropping the routes on the back of Earth.
 function drawTwoHemispheres(bg){
- const diameter=316,cy=640,half=EARTH_RADIUS*1.08,aspect=renderW/renderH;
- const view=new THREE.OrthographicCamera(-half,half,half/aspect,-half/aspect,.05,EARTH_RADIUS*6);
+ const diameter=316,cy=DESIGN_H/2,half=EARTH_RADIUS*1.08,aspect=renderW/renderH;
+ const side=Math.min(renderW,renderH),halfX=half*renderW/side,halfY=half*renderH/side;
+ const view=new THREE.OrthographicCamera(-halfX,halfX,halfY,-halfY,.05,EARTH_RADIUS*6);
  const projected=[],visibility=[...markers.values()].map(m=>m.group.visible);
  const centers=[globeFit.center,globeFit.center.clone().negate()];
  const scale=renderW/DESIGN_W;
  ctx.fillStyle=bg;ctx.fillRect(0,0,renderW,renderH);
  for(const m of markers.values())m.group.visible=false;
  centers.forEach((normal,index)=>{
-  const cx=index?540:180;
+  const cx=layout.x+(index?540:180);
   view.position.copy(normal).multiplyScalar(EARTH_RADIUS*3);view.up.copy(northAt(normal));view.lookAt(0,0,0);view.updateMatrixWorld();
   renderer.render(scene,view);
-  ctx.drawImage(renderer.domElement,0,(renderH-renderW)/2,renderW,renderW,(cx-diameter/2)*scale,(cy-diameter/2)*scale,diameter*scale,diameter*scale);
+  ctx.drawImage(renderer.domElement,(renderW-side)/2,(renderH-side)/2,side,side,(cx-diameter/2)*scale,(cy-diameter/2)*scale,diameter*scale,diameter*scale);
   for(const m of markers.values()){
    const side=m.group.position.clone().normalize().dot(globeFit.center);
    if((side>=0?0:1)!==index)continue;
    const p=m.group.position.clone().project(view);
-   projected.push({code:m.code,x:cx+p.x*diameter/2,y:cy-p.y*diameter/2/aspect,visits:visitCounts.get(m.code)||0});
+   projected.push({code:m.code,x:cx+p.x*diameter/2*renderW/side,y:cy-p.y*diameter/2*renderH/side,visits:visitCounts.get(m.code)||0});
   }
  });
  [...markers.values()].forEach((m,i)=>m.group.visible=visibility[i]);
@@ -180,7 +202,7 @@ function render(time){
   const network=smooth(0,.65,overview),amount=Math.max(shown,network);
   lines[i].geometry.instanceCount=Math.floor(amount*(group.route.points.length-1));
   const finalWidth=groups.length>35?1.55:groups.length>15?2.1:3.0;
-  lines[i].material.linewidth=lerp(3.3,finalWidth,overview)*(renderW/DESIGN_W);
+  lines[i].material.linewidth=lerp(3.3,finalWidth,overview)*layout.scale;
   lines[i].material.opacity=lerp(.96,groups.length>35?.77:.94,overview);
  }
  const distance=time>=timeline.overviewStart?totalKm:routes.slice(0,completed).reduce((s,r)=>s+r.distance,0)+(transferring?0:route.distance*progress);

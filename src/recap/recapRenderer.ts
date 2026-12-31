@@ -5,6 +5,7 @@ import {outcomeChart, monthlyChart, airlineChart, worstFlightChart} from './reca
 import {journeyArt,favoritesArt,recoveryArt,delayArt,luckArt} from './recapStoryArt';
 import {caption,type Intensity} from './recapNarration';
 import {sceneAt,type Scene} from './recapTimeline';
+import {globeViewport} from './recapGlobeViewport.js';
 
 const W=1080,H=1920;
 const ease=(x:number)=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
@@ -90,6 +91,23 @@ function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boo
 
 // Manual cards render exactly one scene, including its final frame. No
 // timeline lookup at a boundary, and no preview of the next scene.
+// Playback only: draw the native-aspect globe, then place the existing logo
+// using the same uniform overlay scale. Export still uses renderRecapCard.
+export function renderRecapMapViewport(canvas:HTMLCanvasElement,data:RecapData,card:Scene,local:number,en:boolean,intensity:Intensity,logo:HTMLImageElement|null,reducedMotion:boolean,montage:MontageRenderer,clearance=0){
+ const c=canvas.getContext('2d');if(!c)return;
+ const elapsed=reducedMotion?card.duration:Math.max(0,Math.min(card.duration,local));
+ montage.resize(canvas.width,canvas.height,clearance);
+ montage.render(elapsed,caption(data,'map',intensity,en));
+ const p=recapEntrance(elapsed,true);
+ c.save();try{
+  c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';
+  c.fillStyle='#21172d';c.fillRect(0,0,canvas.width,canvas.height);
+  c.globalAlpha=p;c.drawImage(montage.canvas,0,0,canvas.width,canvas.height);
+  const layout=globeViewport(canvas.width,canvas.height,clearance),scale=layout.scale/1.5;
+  c.setTransform(scale,0,0,scale,layout.x*layout.scale,layout.top*layout.scale);
+  drawRecapLogo(c,logo,elapsed,true);
+ }finally{c.restore()}
+}
 export function renderRecapCard(canvas:HTMLCanvasElement,data:RecapData,card:Scene,local:number,en:boolean,intensity:Intensity,logo:HTMLImageElement|null,reducedMotion=false,montage:MontageRenderer|null=null){
  const c=canvas.getContext('2d');if(!c)return;
  c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';

@@ -4,7 +4,7 @@ import type {Flight,AirportInfo} from '../model';
 import type {AnalyticsSnapshot} from '../flightAnalytics';
 import {prepareRecap} from './recapData';
 import {makeTimeline,advanceCard} from './recapTimeline';
-import {renderRecapCard} from './recapRenderer';
+import {renderRecapCard,renderRecapMapViewport} from './recapRenderer';
 import {presentRecap,recapPlaybackSize} from './recapViewport';
 import type {RecapPlayback} from './recapSound';
 import {loadRecapMontage} from './recapMontage';
@@ -75,14 +75,27 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
     const target=output;displayW=cw;displayH=ch;displayDpr=dpr;
     const {width:w,height:h,artWidth,artHeight}=recapPlaybackSize(cw,ch,dpr);
     if(target.width!==w||target.height!==h){target.width=w;target.height=h}
-    if(art.width!==artWidth||art.height!==artHeight){art.width=artWidth;art.height=artHeight}
+    if((current.id!=='map'||!montage.current)&&(art.width!==artWidth||art.height!==artHeight)){art.width=artWidth;art.height=artHeight}
     target.dataset.artWidth=String(artWidth);
-    try{if(current.id==='map'&&montage.current){montage.current.resize(artWidth);target.dataset.mapWidth=String(montage.current.canvas.width)}
-    renderRecapCard(art,data,current,time.current,en,intensity,logo.current,reducedMotion,montage.current)}
-    catch(error){console.warn('[Delay Queen] 3D map rendering failed:',error);montage.current?.dispose();montage.current=null;setMapState('fallback');renderRecapCard(art,data,current,time.current,en,intensity,logo.current,reducedMotion)}
     const controls=overlay.current?.querySelector('.recap-story-header')?.getBoundingClientRect();
     const bounds=target.getBoundingClientRect();
-    presentRecap(art,target,mobile,controls?Math.max(0,(controls.bottom-bounds.top)*(h/ch)):0,current.id==='map'?'globe':'story');
+    const clearance=controls?Math.max(0,(controls.bottom-bounds.top)*(h/ch)):0;
+    let nativeMap=false;
+    try{
+     if(current.id==='map'&&montage.current){
+      // Keep Retina source quality while matching the actual viewport aspect.
+      const scale=Math.min(w/720,h/1280),quality=Math.max(1,artWidth/(720*scale));
+      const density=Math.min(quality,Math.sqrt(4500000/(w*h)));
+      const mw=Math.max(1,Math.round(w*density)),mh=Math.max(1,Math.round(h*density));
+      if(art.width!==mw||art.height!==mh){art.width=mw;art.height=mh}
+      renderRecapMapViewport(art,data,current,time.current,en,intensity,logo.current,reducedMotion,montage.current,clearance*mh/h);
+      target.dataset.mapWidth=String(montage.current.canvas.width);target.dataset.mapHeight=String(montage.current.canvas.height);
+      const ctx=target.getContext('2d');if(ctx){ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.drawImage(art,0,0,w,h)}
+      nativeMap=true;
+     }else renderRecapCard(art,data,current,time.current,en,intensity,logo.current,reducedMotion,montage.current);
+    }catch(error){console.warn('[Delay Queen] 3D map rendering failed:',error);montage.current?.dispose();montage.current=null;setMapState('fallback');art.width=artWidth;art.height=artHeight;renderRecapCard(art,data,current,time.current,en,intensity,logo.current,reducedMotion)}
+    target.dataset.mapViewport=nativeMap?'full':'fixed';
+    if(!nativeMap)presentRecap(art,target,mobile,clearance,current.id==='map'?'globe':'story');
     const fade=transition.current;
     if(fade){
      if(!fade.start)fade.start=now;

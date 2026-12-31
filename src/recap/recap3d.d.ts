@@ -2,7 +2,7 @@ import type {MontageRoute,MontageTimeline,MontageLocation} from '../../experimen
 export interface MontageRenderer {
  canvas:HTMLCanvasElement;
  render(time:number,caption?:string):void;
- resize(width:number):void;
+ resize(width:number,height?:number,clearance?:number):void;
  moveGlobe(dx:number,dy:number,zoom:number):void;
  resetGlobe():void;
  dispose():void;

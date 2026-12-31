@@ -1,5 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {recapPlaybackSize,presentRecap} from '../src/recap/recapViewport';
+import {globeViewport} from '../src/recap/recapGlobeViewport.js';
 import {recapWave,synthesizeRecapSamples} from '../src/recap/recapSound';
 describe('Retina recap playback sizing',()=>{
  it('renders a 3x phone at native pixels without upscaling artwork',()=>{
@@ -46,5 +47,21 @@ describe('globe viewport edge fill',()=>{
   const context={setTransform:vi.fn(),clearRect:vi.fn(),drawImage:vi.fn()};
   presentRecap({width:1080,height:1920} as HTMLCanvasElement,{width:900,height:1200,getContext:()=>context} as unknown as HTMLCanvasElement,true);
   expect(context.drawImage.mock.calls.length).toBeGreaterThan(1);
+ });
+});
+
+describe('native full-bleed globe viewport',()=>{
+ for(const [w,h] of [[900,1200],[1170,2532],[1080,1920],[1600,900]]){
+  it(`fits camera and overlay into the actual ${w}x${h} map viewport`,()=>{
+   const v=globeViewport(w,h,100);
+   expect(v.width*v.scale).toBeCloseTo(w);expect(v.height*v.scale).toBeCloseTo(h);
+   expect(v.width/v.height).toBeCloseTo(w/h);
+   expect(v.width).toBeGreaterThanOrEqual(720-1e-7);expect(v.height).toBeGreaterThanOrEqual(1280-1e-7);
+   expect(v.x).toBeGreaterThanOrEqual(-1e-7);expect(v.top).toBeGreaterThanOrEqual(0);
+   expect(v.x+720).toBeLessThanOrEqual(v.width+1e-7);expect(v.top+1280).toBeLessThanOrEqual(v.height+1e-7);
+  });
+ }
+ it('preserves the original 9:16 export overlay coordinates',()=>{
+  expect(globeViewport(1080,1920)).toEqual({scale:1.5,width:720,height:1280,x:0,top:0,bottom:0});
  });
 });
