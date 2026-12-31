@@ -20,17 +20,36 @@ const clamp=(v:string|undefined,max:number)=>{if(!v?.trim()||!/^\d+$/.test(v))re
 const flightExternal=(v:string|undefined)=>v?.trim()?external(v):null;
 export const sharedAllowed=(env:Env)=>env.FLIGHTAWARE_SHARED_APPROVED==='true'&&env.FLIGHTAWARE_HISTORY_APPROVED==='true';
 export const liveAllowed=(env:Env,u:Pick<User,'role'|'email'>)=>env.FLIGHT_PROVIDER==='flightaware'&&env.FLIGHTAWARE_ENABLED==='true'&&env.FLIGHTAWARE_LICENSE_CONFIRMED==='true'&&!!env.FLIGHTAWARE_API_KEY&&!!env.FLIGHTAWARE_LICENSEE_EMAIL&&env.FLIGHTAWARE_LICENSEE_EMAIL.trim().toLowerCase()===env.ADMIN_GOOGLE_EMAIL?.trim().toLowerCase()&&((u.role==='admin'&&u.email.toLowerCase()===env.FLIGHTAWARE_LICENSEE_EMAIL.trim().toLowerCase())||(u.role==='member'&&sharedAllowed(env)));
+// Provider reports lag by around ten minutes. Keep a 30-minute overlap and
+// count the greater of the local ledger and provider report plus recent attempts.
+// The prior-period overlap is never assumed to be included in a new report.
+const flightAccounting=`WITH args AS (
+ SELECT ? AS start_at,? AS end_at,? AS now_at,? AS period_start,? AS period_end,? AS external_requests,? AS external_micros,? AS report_start
+), observation AS (
+ SELECT o.* FROM provider_usage_observations o,args a WHERE o.provider='flightaware' AND o.period_start=a.period_start AND o.period_end=a.period_end AND o.valid_until>a.now_at
+), local_usage AS (
+ SELECT COUNT(*) requests,COALESCE(SUM(reserved_microusd),0) micros FROM api_reservations,args WHERE attempted_at>=start_at AND attempted_at<end_at
+), pending AS (
+ SELECT COUNT(*) requests,COALESCE(SUM(reserved_microusd),0) micros FROM api_reservations,args
+ WHERE attempted_at>=start_at AND attempted_at<end_at AND (
+ attempted_at<report_start OR attempted_at>=COALESCE((SELECT observed_at-1800000 FROM observation),start_at))
+), accounting AS (
+ SELECT MAX(l.requests+a.external_requests,COALESCE(o.requests,0)+p.requests) requests,
+ MAX(l.micros+a.external_micros,COALESCE(o.units_or_micros,0)+p.micros) micros
+ FROM local_usage l,pending p,args a LEFT JOIN observation o ON 1=1
+)`;
+function flightAccountingBindings(p:Period,now:number,externalRequests:number,externalMicros:number,extraLookback:number){
+ return [p.start-30*minute-extraLookback,p.end,now,p.start,p.end,externalRequests,externalMicros,p.start-extraLookback] as const;
+}
 export async function reserveRequest(db:D1Database,ownerId:string,now:number,requestLimit:number,costLimitCents:number,p:Period=legacyPeriod(now),externalRequests=0,externalMicros=0,kind='search',requireObservation=false,flightLimit=800,extraLookback=0){
- const id=crypto.randomUUID(),m=month(now),budgetMicros=costLimitCents*10_000,localStart=p.start-30*minute-extraLookback;
- const row=await db.prepare(`INSERT INTO api_reservations (id,owner_id,month,reserved_microusd,reserved_result_sets,attempted_at,request_kind)
- SELECT ?,?,?,5000,1,?,? WHERE (SELECT COUNT(*) FROM api_reservations WHERE attempted_at>=? AND attempted_at<?)<? AND (SELECT COUNT(*) FROM api_reservations WHERE attempted_at>=? AND attempted_at<?)+(SELECT COUNT(*) FROM provider_free_requests WHERE provider='flightaware' AND attempted_at>=? AND attempted_at<?)+?<?
- AND COALESCE((SELECT SUM(reserved_microusd) FROM api_reservations WHERE attempted_at>=? AND attempted_at<?),0)+?+5000<=?
- AND (?=0 OR EXISTS (SELECT 1 FROM provider_usage_observations WHERE provider='flightaware' AND period_start=? AND period_end=? AND valid_until>?))
- AND COALESCE((SELECT requests FROM provider_usage_observations WHERE provider='flightaware' AND period_start=? AND period_end=? AND valid_until>?),0)+(SELECT COUNT(*) FROM api_reservations WHERE attempted_at>=? AND attempted_at<?)+(SELECT COUNT(*) FROM provider_free_requests WHERE provider='flightaware' AND attempted_at>=? AND attempted_at<?)+?<?
- AND COALESCE((SELECT units_or_micros FROM provider_usage_observations WHERE provider='flightaware' AND period_start=? AND period_end=? AND valid_until>?),0)+COALESCE((SELECT SUM(reserved_microusd) FROM api_reservations WHERE attempted_at>=? AND attempted_at<?),0)+?+5000<=?
+ const row=await db.prepare(flightAccounting+`
+ INSERT INTO api_reservations (id,owner_id,month,reserved_microusd,reserved_result_sets,attempted_at,request_kind)
+ SELECT ?,?,?,5000,1,?,? FROM accounting WHERE requests<? AND micros+5000<=?
+ AND (SELECT COUNT(*) FROM api_reservations,args WHERE attempted_at>=start_at AND attempted_at<end_at)<?
+ AND (?=0 OR EXISTS (SELECT 1 FROM observation))
  AND (SELECT COUNT(*) FROM api_reservations WHERE attempted_at>? AND attempted_at<=?)+(SELECT COUNT(*) FROM provider_free_requests WHERE provider='flightaware' AND attempted_at>? AND attempted_at<=?)<10
  AND NOT EXISTS (SELECT 1 FROM provider_controls WHERE provider='flightaware' AND disabled=1) ${manualRateGuard} RETURNING id`)
- .bind(id,ownerId,m,now,kind,localStart,p.end,flightLimit,localStart,p.end,localStart,p.end,externalRequests,requestLimit,localStart,p.end,externalMicros,budgetMicros,requireObservation?1:0,p.start,p.end,now,p.start,p.end,now,localStart,p.end,localStart,p.end,externalRequests,requestLimit,p.start,p.end,now,localStart,p.end,externalMicros,budgetMicros,now-minute,now,now-minute,now,...manualRateBindings(ownerId,now,kind==='search'||kind==='refresh')).first<{id:string}>();return !!row;
+ .bind(...flightAccountingBindings(p,now,externalRequests,externalMicros,extraLookback),crypto.randomUUID(),ownerId,month(now),now,kind,Math.min(800,requestLimit),Math.min(400,costLimitCents)*10000,Math.min(800,flightLimit),requireObservation?1:0,now-minute,now,now-minute,now,...manualRateBindings(ownerId,now,kind==='search'||kind==='refresh')).first<{id:string}>();return !!row;
 }
 export async function usage(db:D1Database,env:Env,now=Date.now()){
  const lookback=usageLookback(env),p=flightAwarePeriod(env,now), observation=p?await observed(db,'flightaware',p,now):null, extRequests=flightExternal(env.FLIGHTAWARE_EXTERNAL_REQUESTS),extMicros=flightExternal(env.FLIGHTAWARE_EXTERNAL_MICROUSD),start=p&&Number.isFinite(lookback)?p.start-30*minute-lookback:0,end=p?.end??0;
@@ -38,7 +57,8 @@ export async function usage(db:D1Database,env:Env,now=Date.now()){
  const free=await db.prepare("SELECT COUNT(*) AS n FROM provider_free_requests WHERE provider='flightaware' AND attempted_at>=? AND attempted_at<?").bind(start,end).first<{n:number}>();
  const hits=await db.prepare("SELECT COUNT(*) AS count FROM provider_cache_events WHERE provider='flightaware' AND hit_at>=? AND hit_at<?").bind(start,end).first<{count:number}>();
  const users=await db.prepare("SELECT r.owner_id,COALESCE(u.email,r.owner_id) label,COUNT(*) requests,SUM(CASE WHEN r.request_kind IN ('search','refresh') THEN 1 ELSE 0 END) manual_requests,SUM(CASE WHEN r.request_kind='monitoring' THEN 1 ELSE 0 END) automatic_requests FROM api_reservations r LEFT JOIN users u ON u.id=r.owner_id WHERE r.attempted_at>=? AND r.attempted_at<? GROUP BY r.owner_id,u.email").bind(p?start:0,p?end:now+1).all<{owner_id:string;label:string;requests:number;manual_requests:number;automatic_requests:number}>();const recorded=await db.prepare('SELECT COUNT(*) requests,COALESCE(SUM(reserved_microusd),0) micros FROM api_reservations').first<{requests:number;micros:number}>();
- const limit=clamp(env.FLIGHTAWARE_MONTHLY_REQUEST_LIMIT,800),control=await db.prepare("SELECT disabled FROM provider_controls WHERE provider='flightaware'").first<{disabled:number}>(),requests=(row?.requests??0)+(free?.n??0)+(extRequests??0)+(observation?.requests??0),micros=(row?.micros??0)+(extMicros??0)+(observation?.units_or_micros??0),ceiling=clamp(env.FLIGHTAWARE_MONTHLY_COST_LIMIT_CENTS,400)*10000;
+ const account=p&&Number.isFinite(lookback)?await db.prepare(flightAccounting+' SELECT requests,micros FROM accounting').bind(...flightAccountingBindings(p,now,extRequests??0,extMicros??0,lookback)).first<{requests:number;micros:number}>():null;
+ const limit=clamp(env.FLIGHTAWARE_MONTHLY_REQUEST_LIMIT,800),control=await db.prepare("SELECT disabled FROM provider_controls WHERE provider='flightaware'").first<{disabled:number}>(),requests=account?.requests??0,micros=account?.micros??0,ceiling=clamp(env.FLIGHTAWARE_MONTHLY_COST_LIMIT_CENTS,400)*10000;
  const flightLimit=clamp(env.FLIGHTAWARE_FLIGHT_REQUEST_LIMIT,800);
  const configured=!!p&&Number.isFinite(lookback)&&!!observation&&env.FLIGHTAWARE_RECONCILIATION_ENABLED==='true'&&extRequests!==null&&extMicros!==null&&env.FLIGHTAWARE_PRICE_VERIFIED==='true'&&limit>0&&flightLimit>0&&ceiling>=5000;
  const remaining=configured?Math.max(0,Math.min(limit-requests,flightLimit-(row?.requests??0),Math.floor((ceiling-micros)/5000))):0;
