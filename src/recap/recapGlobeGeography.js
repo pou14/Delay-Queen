@@ -3,7 +3,7 @@ import geography from './globe-geography50.json';
 import {GLOBE_RADIUS,globeUnit} from './recapGlobe.js';
 
 const R=GLOBE_RADIUS,rad=Math.PI/180;
-const palette={ocean:'#e6d9ef',land:'#faf9f6',coast:'#c7becb',border:'#d5ced6'};
+const palette={ocean:'#e6d9ef',land:'#faf9f6',coast:'#bcb1c2',border:'#c9bfce'};
 // Subdivide geographic triangles so even large continent interiors hug the
 // sphere instead of forming chords below its surface. The source polygons
 // are already split at the international date line.
@@ -12,7 +12,8 @@ const span=(a,b)=>Math.hypot((a[0]-b[0])*Math.cos((a[1]+b[1])*.5*rad),a[1]-b[1])
 const append=(out,p,height)=>{const v=globeUnit(p[0],p[1]);out.push(v[0]*(R+height),v[1]*(R+height),v[2]*(R+height))};
 function emitTriangle(out,a,b,c){
  const ab=span(a,b),bc=span(b,c),ca=span(c,a),longest=Math.max(ab,bc,ca);
- if(longest<=2.4){append(out,a,.095);append(out,b,.095);append(out,c,.095);return}
+ // Keep all land chords safely outside the ocean sphere, even at overview distance.
+ if(longest<=2.4){append(out,a,.24);append(out,b,.24);append(out,c,.24);return}
  // Split along the longest geographic edge; convergence follows from
  // halving that edge in the longitude/latitude coordinate chart.
  if(ab>=bc&&ab>=ca){const m=mid(a,b);emitTriangle(out,a,m,c);emitTriangle(out,m,b,c)}
@@ -30,7 +31,7 @@ function landMesh(){
   const faces=THREE.ShapeUtils.triangulateShape(outer,holes),points=[...outer,...holes.flat()].map(p=>[p.x,p.y]);
   for(const [a,b,c] of faces)emitTriangle(vertices,points[a],points[b],points[c]);
  }
- const mesh=new THREE.Mesh(geometryFrom(vertices),new THREE.MeshBasicMaterial({color:palette.land,side:THREE.DoubleSide,toneMapped:false}));
+ const mesh=new THREE.Mesh(geometryFrom(vertices),new THREE.MeshBasicMaterial({color:palette.land,side:THREE.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
  return mesh;
 }
 function boundaryMesh(rings,color,height,opacity){
@@ -50,6 +51,6 @@ function boundaryMesh(rings,color,height,opacity){
 export function addGlobeGeography(scene){
  const ocean=new THREE.Mesh(new THREE.SphereGeometry(R,192,128),new THREE.MeshBasicMaterial({color:palette.ocean,toneMapped:false}));scene.add(ocean);
  scene.add(landMesh());
- scene.add(boundaryMesh(geography.land.flat(),palette.coast,.17,.95));
- scene.add(boundaryMesh(geography.borders,palette.border,.19,.88));
+ scene.add(boundaryMesh(geography.land.flat(),palette.coast,.34,.98));
+ scene.add(boundaryMesh(geography.borders,palette.border,.36,.94));
 }

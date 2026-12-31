@@ -34,14 +34,9 @@ const pathAt=(route,t)=>new THREE.Vector3(...globeRoutePoint(route,t));
 // The coastlines and borders stay sharp at any zoom level.
 function globeMesh(){
  addGlobeGeography(scene);
- // A subtle rim is applied as a separate back-face shader, preserving map colors.
- const atmosphere=new THREE.Mesh(new THREE.SphereGeometry(R*1.012,96,64),new THREE.ShaderMaterial({
-  uniforms:{tint:{value:new THREE.Color('#e8bfdc')}},
-  vertexShader:'varying vec3 n; varying vec3 v; void main(){vec4 p=modelViewMatrix*vec4(position,1.0); n=normalize(normalMatrix*normal); v=normalize(-p.xyz); gl_Position=projectionMatrix*p;}',
-  fragmentShader:'uniform vec3 tint; varying vec3 n; varying vec3 v; void main(){float a=pow(1.0-abs(dot(normalize(n),normalize(v))),3.0)*0.42; gl_FragColor=vec4(tint,a);}',
-  side:THREE.BackSide,transparent:true,depthWrite:false,toneMapped:false
- }));scene.add(atmosphere);
+ // No atmospheric haze: keep the original clean, solid map colors.
 }
+
 function lineFor(group){
  const route=group.route,coords=[],n=route.points.length-1;
  // Parallel status lanes hug the same globe, with no fictional connecting legs.
@@ -49,7 +44,7 @@ function lineFor(group){
  for(let i=0;i<=n;i++){
   const p=pathAt(route,i/n),a=pathAt(route,Math.max(0,(i-1)/n)),b=pathAt(route,Math.min(1,(i+1)/n));
   const side=new THREE.Vector3().crossVectors(p,b.sub(a)).normalize();
-  p.addScaledVector(side,sign*group.lane*.009*Math.sin(Math.PI*i/n)).normalize().multiplyScalar(R+.45);
+  p.addScaledVector(side,sign*group.lane*.009*Math.sin(Math.PI*i/n)).normalize().multiplyScalar(R+.58);
   coords.push(p.x,p.y,p.z);
  }
  const geometry=new LineGeometry();geometry.setPositions(coords);geometry.instanceCount=0;
@@ -57,14 +52,14 @@ function lineFor(group){
  const line=new Line2(geometry,material);line.frustumCulled=false;line.computeLineDistances();scene.add(line);return line;
 }
 function airportMarker(code,lon,lat){
- const group=new THREE.Group(),make=(radius,color)=>{const disk=new THREE.Mesh(new THREE.CircleGeometry(radius,32),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.95,depthTest:true}));disk.rotation.x=-Math.PI/2;group.add(disk);return disk};make(.34,'#fffafc');const dot=make(.17,'#a55f92');dot.position.y=.025;const ring=new THREE.Mesh(new THREE.RingGeometry(.36,.42,48),new THREE.MeshBasicMaterial({color:'#d783a6',transparent:true,opacity:.7,side:THREE.DoubleSide,depthTest:true}));ring.rotation.x=-Math.PI/2;ring.position.y=.04;group.add(ring);group.position.copy(position(lon,lat,.55));group.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),group.position.clone().normalize());group.renderOrder=4;scene.add(group);return {code,lon,lat,group,ring};
+ const group=new THREE.Group(),make=(radius,color)=>{const disk=new THREE.Mesh(new THREE.CircleGeometry(radius,32),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.95,depthTest:true}));disk.rotation.x=-Math.PI/2;group.add(disk);return disk};make(.34,'#fffafc');const dot=make(.17,'#a55f92');dot.position.y=.025;const ring=new THREE.Mesh(new THREE.RingGeometry(.36,.42,48),new THREE.MeshBasicMaterial({color:'#d783a6',transparent:true,opacity:.7,side:THREE.DoubleSide,depthTest:true}));ring.rotation.x=-Math.PI/2;ring.position.y=.04;group.add(ring);group.position.copy(position(lon,lat,.70));group.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),group.position.clone().normalize());group.renderOrder=4;scene.add(group);return {code,lon,lat,group,ring};
 }
 async function init(){
  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});renderer.setPixelRatio(1);renderer.setSize(renderW,renderH,false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
- renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true});scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(39,DESIGN_W/DESIGN_H,.05,R*12);scene.add(new THREE.HemisphereLight(0xffffff,0xc7b8ce,1.65));const key=new THREE.DirectionalLight(0xfff6f8,2.25);key.position.set(80,150,90);scene.add(key);const fill=new THREE.DirectionalLight(0xded8ff,1);fill.position.set(-80,50,-90);scene.add(fill);
+ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true});scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(39,DESIGN_W/DESIGN_H,4,R*9);scene.add(new THREE.HemisphereLight(0xffffff,0xc7b8ce,1.65));const key=new THREE.DirectionalLight(0xfff6f8,2.25);key.position.set(80,150,90);scene.add(key);const fill=new THREE.DirectionalLight(0xded8ff,1);fill.position.set(-80,50,-90);scene.add(fill);
  globeMesh();lines=groups.map(lineFor);
  for(const route of routes)for(const [code,p] of [[route.from,route.points[0]],[route.to,route.points.at(-1)]])if(!markers.has(code))markers.set(code,airportMarker(code,p[0],p[1]));
- ktxLoader=new KTX2Loader().setTranscoderPath('/recap-3d-demo/basis/').detectSupport(renderer);const gltf=await new GLTFLoader().setKTX2Loader(ktxLoader).setMeshoptDecoder(MeshoptDecoder).loadAsync('/recap-3d-demo/airliner.glb');const model=gltf.scene;model.traverse(o=>{if(/^gear_(main|nose)/.test(o.name)||o.name==='wheel_bays')o.visible=false;if(o.isMesh)o.frustumCulled=false});applyDelayQueenLivery(model);const bounds=new THREE.Box3().setFromObject(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));const modelSize=bounds.getSize(new THREE.Vector3());aircraftSpan=Math.max(modelSize.x,modelSize.z,.001);aircraft=new THREE.Group();aircraft.add(model);aircraft.scale.setScalar(.074);scene.add(aircraft);
+ ktxLoader=new KTX2Loader().setTranscoderPath('/recap-3d-demo/basis/').detectSupport(renderer);const gltf=await new GLTFLoader().setKTX2Loader(ktxLoader).setMeshoptDecoder(MeshoptDecoder).loadAsync('/recap-3d-demo/airliner.glb');const model=gltf.scene;model.traverse(o=>{if(/^gear_(main|nose)/.test(o.name)||o.name==='wheel_bays')o.visible=false;if(o.isMesh)o.frustumCulled=false});await applyDelayQueenLivery(model);const bounds=new THREE.Box3().setFromObject(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));const modelSize=bounds.getSize(new THREE.Vector3());aircraftSpan=Math.max(modelSize.x,modelSize.z,.001);aircraft=new THREE.Group();aircraft.add(model);aircraft.scale.setScalar(.074);scene.add(aircraft);
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=128;shadowCanvas.height=128;const sg=shadowCanvas.getContext('2d'),gradient=sg.createRadialGradient(64,64,5,64,64,62);gradient.addColorStop(0,'rgba(69,44,76,.24)');gradient.addColorStop(1,'rgba(69,44,76,0)');sg.fillStyle=gradient;sg.fillRect(0,0,128,128);shadowTexture=new THREE.CanvasTexture(shadowCanvas);aircraftShadow=new THREE.Mesh(new THREE.PlaneGeometry(3.5,4),new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,toneMapped:false}));aircraftShadow.rotation.x=-Math.PI/2;scene.add(aircraftShadow);
  render(0);
 }
@@ -145,7 +140,7 @@ function render(time){
  aircraft.position.copy(normal).multiplyScalar(R+2.1+2.4*Math.sin(Math.PI*progress));
  aircraft.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,normal,forward));
  aircraft.visible=overview<.72&&!transferring&&time>=segment.start;
- aircraftShadow.position.copy(normal).multiplyScalar(R+.2);
+ aircraftShadow.position.copy(normal).multiplyScalar(R+.40);
  aircraftShadow.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);aircraftShadow.visible=aircraft.visible;aircraftShadow.material.opacity=1-overview;
 
  for(let i=0;i<groups.length;i++){
@@ -165,8 +160,8 @@ function render(time){
  camera.lookAt(...pose.target);camera.updateMatrixWorld();
  const cameraDistance=Math.max(1,camera.position.distanceTo(aircraft.position));
  const worldPerPixel=2*cameraDistance*Math.tan(39*Math.PI/360)/DESIGN_H;
- aircraft.scale.setScalar(92*worldPerPixel/aircraftSpan);
- aircraftShadow.scale.setScalar(92*worldPerPixel/3.5);
+ aircraft.scale.setScalar(150*worldPerPixel/aircraftSpan);
+ aircraftShadow.scale.setScalar(128*worldPerPixel/3.5);
  for(const marker of markers.values()){const d=camera.position.distanceTo(marker.group.position),px=2*d*Math.tan(39*Math.PI/360)/DESIGN_H;marker.group.scale.setScalar(Math.max(.08,px*9/.42));}
  renderer.render(scene,camera);
  // The branded backdrop frames the north-up annual network.

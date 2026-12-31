@@ -12,11 +12,14 @@ function crownQ(c,x,y,size){
  c.beginPath();c.arc(0,.08,.32,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(.14,.25);c.lineTo(.34,.43);c.stroke();
  c.beginPath();c.moveTo(-.29,-.38);c.lineTo(-.34,-.58);c.lineTo(-.12,-.48);c.lineTo(0,-.67);c.lineTo(.12,-.48);c.lineTo(.34,-.58);c.lineTo(.29,-.38);c.closePath();c.fill();c.restore();
 }
-export function applyDelayQueenLivery(model){
+export async function applyDelayQueenLivery(model){
+ // Use the app's existing logo, not a tiny approximation on the aircraft.
+ let logo=null;try{logo=await new THREE.ImageLoader().loadAsync('/branding/logo-mark.png')}catch{/* original crown artwork is the offline/error fallback */}
  model.updateMatrixWorld(true);
  const finTexture=artwork(512,512,(c,w,h)=>{
   const g=c.createLinearGradient(0,h,w,0);g.addColorStop(0,'#d77ca7');g.addColorStop(1,'#a48acb');c.fillStyle=g;c.fillRect(0,0,w,h);
-  crownQ(c,w*.51,h*.39, w*.36);
+  if(logo){c.fillStyle='#fffafc';c.beginPath();c.arc(w*.51,h*.39,w*.255,0,Math.PI*2);c.fill();c.drawImage(logo,w*.29,h*.17,w*.44,h*.44)}
+  else crownQ(c,w*.51,h*.39,w*.36);
  });
  const touched=new Set();
  model.traverse(o=>{
@@ -58,11 +61,38 @@ export function applyDelayQueenLivery(model){
    const paint=m=>{const copy=m.clone();copy.vertexColors=true;return copy};o.material=Array.isArray(o.material)?o.material.map(paint):paint(o.material);
   });
  }
- // A compact top-facing wordmark stays visible in the north-up camera.
- // Its size is deliberately small relative to the original fuselage.
- const wordmark=artwork(512,128,(c,w,h)=>{
-  c.fillStyle='#a1699f';c.textAlign='center';c.textBaseline='middle';c.font='bold 69px system-ui, sans-serif';c.fillText('DELAY QUEEN',w/2,h/2,w-16);
+ // Project artwork onto the real upper surfaces rather than floating a
+ // tiny flat wordmark at a guessed height. Raycast each grid vertex onto
+ // the original model, clipping triangles that fall outside the airframe.
+ function topDecal(target,texture,cx,cz,dx,dz,alongZ=false){
+  if(!target){texture.dispose();return}
+  const nx=alongZ?8:16,nz=alongZ?32:16,vertices=[],uvs=[],hits=[];
+  const ray=new THREE.Raycaster(),origin=new THREE.Vector3(),down=new THREE.Vector3(0,-1,0);
+  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+   const u=i/nx,v=j/nz;
+   origin.set(cx+(u-.5)*dx,30,cz+(v-.5)*dz);
+   ray.set(origin,down);const hit=ray.intersectObject(target,true)[0];
+   hits.push(hit?{p:model.worldToLocal(hit.point.clone().add(new THREE.Vector3(0,.065,0))),u:alongZ?v:u,v:alongZ?1-u:v}:null);
+  }
+  const emit=(a,b,c)=>{if(!a||!b||!c)return;for(const q of [a,b,c]){vertices.push(q.p.x,q.p.y,q.p.z);uvs.push(q.u,q.v)}};
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+   const k=j*(nx+1)+i,a=hits[k],b=hits[k+1],c=hits[k+nx+1],d=hits[k+nx+2];emit(a,c,b);emit(b,c,d);
+  }
+  if(!vertices.length){texture.dispose();return}
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  const material=new THREE.MeshBasicMaterial({map:texture,alphaTest:.12,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,toneMapped:false});
+  const mesh=new THREE.Mesh(geometry,material);mesh.renderOrder=8;model.add(mesh);
+ }
+ const wordmark=artwork(1024,192,(c,w,h)=>{
+  c.fillStyle='#6c3d69';c.textAlign='center';c.textBaseline='middle';c.font='900 132px system-ui, sans-serif';c.fillText('DELAY QUEEN',w/2,h/2,w-24);
  });
- const mark=new THREE.Mesh(new THREE.PlaneGeometry(6.1,1.1),new THREE.MeshBasicMaterial({map:wordmark,transparent:true,depthWrite:false,toneMapped:false}));
- mark.position.set(0,5.98,7.2);mark.rotation.x=-Math.PI/2;mark.rotateZ(Math.PI/2);mark.renderOrder=7;model.add(mark);
+ topDecal(model.getObjectByName('fuselage'),wordmark,0,5.8,2.7,14.3,true);
+ const wingLogo=artwork(512,512,(c,w,h)=>{
+  c.fillStyle='#fffafc';c.beginPath();c.arc(w/2,h/2,w*.46,0,Math.PI*2);c.fill();
+  if(logo)c.drawImage(logo,w*.08,h*.08,w*.84,h*.84);
+  else {c.fillStyle='#a1699f';c.beginPath();c.arc(w/2,h/2,w*.42,0,Math.PI*2);c.fill();crownQ(c,w/2,h*.54,w*.52)}
+ });
+ // On the broad upper wing, the actual icon remains readable even when
+ // the vertical fin is nearly edge-on to the globe's overhead camera.
+ topDecal(model.getObjectByName('wing_L'),wingLogo,7.2,-.7,4.7,4.7);
 }
