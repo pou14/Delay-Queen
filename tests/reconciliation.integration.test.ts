@@ -4,7 +4,7 @@ import type {Miniflare as MiniflareType} from 'miniflare';
 import type {Env} from '../worker/auth';
 import {approveQuotaRevalidation,flightAwarePeriod,observed,parseAccountUsage,parseQuotaHeaders,reconcileFlightAware,recordQuotaHeaders,revalidateLatestQuotaObservation} from '../worker/reconcile';
 import {reserveRequest,usage} from '../worker/tracking';
-import {bootstrapHistorical,historicalUsage,reserveHistorical} from '../worker/historical';
+import {bootstrapHistorical,claimHistoricalRenewal,historicalUsage,reserveHistorical} from '../worker/historical';
 const minute=60000,day=86400000;
 const safeBudget={FLIGHTAWARE_MONTHLY_REQUEST_LIMIT:'800',FLIGHTAWARE_FLIGHT_REQUEST_LIMIT:'800',FLIGHTAWARE_MONTHLY_COST_LIMIT_CENTS:'400',FLIGHTAWARE_EXTERNAL_REQUESTS:'0',FLIGHTAWARE_EXTERNAL_MICROUSD:'0'};
 describe.skipIf(process.env.DQ_D1_TEST!=='1')('provider reconciliation on isolated D1',()=>{
@@ -137,6 +137,23 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')('provider reconciliation on isolat
   await expect(bootstrapHistorical(env,{id:'admin',role:'admin'},'BR87',date,0,0,at+25*60*minute)).rejects.toThrow('bootstrap');expect(calls).toBe(0);
   await bootstrapHistorical(env,{id:'admin',role:'admin'},'BR87',date,0,0,reset+minute);expect(calls).toBe(1);
   await expect(bootstrapHistorical(env,{id:'admin',role:'admin'},'BR88',date,0,0,reset+day+minute)).rejects.toThrow('bootstrap');expect(calls).toBe(1);expect((await db.prepare('SELECT COUNT(*) n FROM aerodatabox_reservations').first<{n:number}>())!.n).toBe(before+1);vi.unstubAllGlobals();
+ });
+
+ it('uses a conservative rolling budget after fixed FlightAware dates expire without guessing a reset',()=>{
+  const at=Date.parse('2027-01-02T12:00:00Z'),configured={...env,FLIGHTAWARE_PERIOD_START:'2026-12-01T00:00:00Z',FLIGHTAWARE_PERIOD_END:'2027-01-01T00:00:00Z'};
+  const p=flightAwarePeriod(configured,at)!;
+  expect(p.start).toBe(Date.parse('2027-01-02T00:00:00Z')-32*day);
+  expect(p.end).toBe(Date.parse('2027-01-03T00:00:00Z'));
+  expect(flightAwarePeriod({...configured,FLIGHTAWARE_ROLLING_BUDGET_ENABLED:'false'},at)).toBeNull();
+  expect(flightAwarePeriod({...configured,FLIGHTAWARE_PRICE_VERIFIED:'false'},at)).toBeNull();
+ });
+ it('allows only one automatic historical renewal after every verified reset',async()=>{
+  const at=now+400*day,reset=at+3*day;
+  await db.prepare("INSERT INTO provider_quota_headers VALUES ('automatic-renewal',?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(at,reset,1600,1599,3*86400,400,398,4*86400,500000,499999,3*86400,1,'{}').run();
+  expect(await claimHistoricalRenewal(db,reset+minute*10)).toBe(false);
+  const attempts=await Promise.all(Array.from({length:5},()=>claimHistoricalRenewal(db,at+4*day+10*minute)));
+  expect(attempts.filter(Boolean)).toHaveLength(1);
+  expect(await claimHistoricalRenewal(db,at+5*day)).toBe(false);
  });
 
 });
