@@ -1,3 +1,4 @@
+import {globeViewport} from './recapGlobeViewport.js';
 // Bound memory while matching modern Retina displays, preserve 9:16 geometry.
 export function recapPlaybackSize(cssWidth:number,cssHeight:number,dpr:number){
  const w=Math.max(1,cssWidth),h=Math.max(1,cssHeight);
@@ -14,11 +15,12 @@ export function recapPlaybackSize(cssWidth:number,cssHeight:number,dpr:number){
 export function presentRecap(source:HTMLCanvasElement,target:HTMLCanvasElement,mobile:boolean,clearance=0,edgeFill:'story'|'globe'='story'){
  const c=target.getContext('2d');if(!c)return;
  const w=target.width,h=target.height;
- const scale=Math.min(w/source.width,h/source.height);
+ const layout=globeViewport(w,h,clearance);
+ const scale=layout.scale*720/source.width;
  const aw=source.width*scale,ah=source.height*scale;
- const x=(w-aw)/2;
+ const x=layout.x*layout.scale;
  // Keep the top-right logo clear of floating controls on compact screens.
- const y=Math.max(0,Math.min(h-ah,Math.max((h-ah)/2,clearance-ah*.05)));
+ const y=layout.top*layout.scale;
  c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.clearRect(0,0,w,h);
  if(edgeFill==='globe'){
   // Keep the real spherical render inside its aspect-preserving viewport.
