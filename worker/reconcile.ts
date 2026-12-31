@@ -7,7 +7,14 @@ export function usageLookback(env:Env){const value=env.FLIGHTAWARE_USAGE_LOOKBAC
 export type Observation={period_start:number;period_end:number;observed_at:number;requests:number;units_or_micros:number;valid_until:number};
 export async function observed(db:D1Database,provider:string,p:Period,now:number){return db.prepare('SELECT period_start,period_end,observed_at,requests,units_or_micros,valid_until FROM provider_usage_observations WHERE provider=? AND period_start=? AND period_end=? AND valid_until>?').bind(provider,p.start,p.end,now).first<Observation>()}
 // Only enable calendar renewal after the provider confirms UTC is the account's billing boundary.
-export function flightAwarePeriod(env:Env,now:number):Period|null{if(env.FLIGHTAWARE_BILLING_TIMEZONE==='UTC'&&env.FLIGHTAWARE_AUTO_PERIOD_VERIFIED==='true'){const d=new Date(now);return {start:Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1),end:Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)}}return period(env,'FLIGHTAWARE',now)}
+export function flightAwarePeriod(env:Env,now:number):Period|null{if(env.FLIGHTAWARE_BILLING_TIMEZONE==='UTC'&&env.FLIGHTAWARE_AUTO_PERIOD_VERIFIED==='true'){const d=new Date(now);return {start:Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1),end:Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)}}const configured=period(env,'FLIGHTAWARE',now);if(configured)return configured;
+ // Without a verified current billing boundary, use a conservative rolling
+ // window covering any supported monthly period (up to 32 days). UTC day
+ // anchoring permits shared observations and never assumes a monthly reset.
+ if(env.FLIGHTAWARE_PRICE_VERIFIED!=='true'||env.FLIGHTAWARE_RECONCILIATION_ENABLED!=='true'||env.FLIGHTAWARE_ROLLING_BUDGET_ENABLED==='false')return null;
+ const d=new Date(now),midnight=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate());
+ return {start:midnight-32*day,end:midnight+day};
+}
 export function parseAccountUsage(input:unknown){
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('FlightAware usage response is invalid.');
  const v=input as Record<string,unknown>,validCount=(n:unknown)=>Number.isSafeInteger(n)&&Number(n)>=0,validCost=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1000000;
