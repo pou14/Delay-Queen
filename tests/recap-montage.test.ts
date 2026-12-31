@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {airports,chaseIndices,flights,greatCircle,mapBudget,prepareItinerary,timelineFor,overviewFrame,alignItineraryLongitudes,routeGroups,clusterAirports,airportLabelLayout,denseFixture,montageState,northUpCamera,regionalFrames,regionalCamera,flightProgress} from '../experiments/recap-3d-montage/itinerary';
+import {airports,chaseIndices,flights,greatCircle,mapBudget,prepareItinerary,timelineFor,overviewFrame,alignItineraryLongitudes,routeGroups,clusterAirports,airportLabelLayout,denseFixture,montageState,northUpCamera,regionalFrames,regionalCamera,flightProgress,anchoredAirportLabels} from '../experiments/recap-3d-montage/itinerary';
 describe('fictional montage planning',()=>{
  it('keeps real endpoints and unwraps international date line paths',()=>{const p=greatCircle(airports.TPE,airports.SFO);expect(p[0][0]).toBeCloseTo(airports.TPE.lon);expect(p.at(-1)![0]).toBeCloseTo(airports.SFO.lon+360);for(let i=1;i<p.length;i++)expect(Math.abs(p[i][0]-p[i-1][0])).toBeLessThan(180)});
  it('keeps connected legs continuous and classifies all six records',()=>{const routes=prepareItinerary();expect(routes.map(x=>x.tier)).toEqual(['ontime','minorDelay','delayed','ontime','minorDelay','delayed']);for(let i=1;i<routes.length;i++){expect(routes[i].connected).toBe(true);expect(routes[i].points[0][0]).toBeCloseTo(routes[i-1].points.at(-1)![0]);expect(routes[i].points[0][1]).toBeCloseTo(routes[i-1].points.at(-1)![1])}expect(timelineFor(routes).duration).toBeGreaterThanOrEqual(14);expect(timelineFor(routes).duration).toBeLessThan(18)});
@@ -90,11 +90,12 @@ describe('north-up animated tracking camera',()=>{
    expect(mid.position[1]+1e-9).toBeGreaterThanOrEqual(nearEnd.position[1]);
    for(let j=0;j<100;j++){
     const local=j/100,pose=regionalCamera(timeline,s.start+s.duration*local,frames,network)!;
-    expect(pose.up).toEqual([0,0,-1]);expect(pose.position[0]).toBe(pose.target[0]);expect(pose.position[2]).toBe(pose.target[2]);
+    expect(pose.up).toEqual([0,0,-1]);expect(pose.position[0]).toBe(pose.target[0]);expect(pose.position[2]).toBeGreaterThan(pose.target[2]);
+    expect(Math.atan2(pose.position[2]-pose.target[2],pose.position[1])*180/Math.PI).toBeCloseTo(24);
     const p=flightProgress(local),n=p*(s.route.points.length-1),k=Math.floor(n),u=n-k,a=s.route.points[k],b=s.route.points[Math.min(k+1,s.route.points.length-1)];
-    const lon=a[0]+(b[0]-a[0])*u,lat=a[1]+(b[1]-a[1])*u,worldPerPixel=frames[i].worldPerPixel*pose.position[1]/frames[i].altitude;
+    const lon=a[0]+(b[0]-a[0])*u,lat=a[1]+(b[1]-a[1])*u,worldPerPixel=frames[i].worldPerPixel*Math.hypot(pose.position[1],pose.position[2]-pose.target[2])/frames[i].altitude;
     expect(Math.abs(lon-pose.position[0])/worldPerPixel).toBeLessThan(360);
-    expect(Math.abs(lat+pose.position[2])/worldPerPixel).toBeLessThan(640);
+    expect(Math.abs(lat+pose.target[2])/worldPerPixel).toBeLessThan(640);
    }
    if(i>0){const before=regionalCamera(timeline,s.transitionStart-1e-7,frames,network)!,after=regionalCamera(timeline,s.transitionStart,frames,network)!;after.position.forEach((v,j)=>expect(v).toBeCloseTo(before.position[j],6));expect(montageState(timeline,s.transitionStart)?.completed).toBe(i)}
   }
@@ -114,3 +115,20 @@ describe('north-up animated tracking camera',()=>{
 });
 
  it('ends the map with a short 1.8-second overview rather than a long idle tail',()=>{const plan=timelineFor(prepareItinerary());expect(plan.duration-plan.overviewStart).toBeCloseTo(1.8);expect(montageState(plan,plan.duration)?.completed).toBe(plan.segments.length)});
+
+describe('airport labels pinned to geographic locations',()=>{
+ it('translates with the airport while preserving its exact label offset and compact dimensions',()=>{
+  const a=anchoredAirportLabels([{code:'TPE',x:220,y:500}])[0],b=anchoredAirportLabels([{code:'TPE',x:287,y:460}])[0];
+  expect(b.x-a.x).toBe(67);expect(b.y-a.y).toBe(-40);expect(b.x-b.pinX).toBe(a.x-a.pinX);expect(b.y-b.pinY).toBe(a.y-a.pinY);expect(b.w).toBe(a.w);
+ });
+ it('hides overlapping or clipped labels instead of relocating them',()=>{
+  const points=[{code:'TPE',x:220,y:500,priority:1},{code:'SFO',x:225,y:500},{code:'LAX',x:698,y:500}];
+  const labels=anchoredAirportLabels(points);expect(labels.map(p=>p.code)).toEqual(['TPE']);expect(labels[0].x).toBe(236);
+ });
+ it('eases from overhead to a gentle tilt and back without rotating north',()=>{
+  const routes=prepareItinerary(),timeline=timelineFor(routes),network=overviewFrame(routes)!,frames=regionalFrames(routes);
+  const angle=(t:number)=>{const p=regionalCamera(timeline,t,frames,network)!;return Math.atan2(p.position[2]-p.target[2],p.position[1])*180/Math.PI};
+  expect(angle(0)).toBe(0);expect(angle(timeline.segments[0].start/2)).toBeCloseTo(12);expect(angle(timeline.segments[0].start)).toBeCloseTo(24);expect(angle(timeline.overviewStart+.625)).toBeCloseTo(12);expect(angle(timeline.duration)).toBe(0);
+  const flat=regionalCamera(timeline,timeline.segments[0].start,frames,network,0)!;expect(flat.position[2]).toBe(flat.target[2]);
+ });
+});

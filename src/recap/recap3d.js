@@ -10,7 +10,7 @@ import regionalLand from '../../experiments/recap-3d-montage/land50.json';
 import globalLand from './natural-earth-land.json';
 import regionalBorders from '../../experiments/recap-3d-montage/borders50.json';
 import {statusColors} from '../status-colors';
-import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState,regionalFrames,regionalCamera,flightProgress} from '../../experiments/recap-3d-montage/itinerary.js';
+import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState,regionalFrames,regionalCamera,flightProgress,anchoredAirportLabels} from '../../experiments/recap-3d-montage/itinerary.js';
 
 // Shared, deterministic renderer: the standalone study and real Wrapped
 // both composite these same frames into their own local recording canvas.
@@ -26,7 +26,7 @@ export async function createMontageRenderer({routes,locations:airports,timeline,
  const land=regional?regionalLand:globalLand.map(ring=>[ring]),boundaries=regional?regionalBorders:[];
 const frameOptions={width:DESIGN_W,height:DESIGN_H,fov:39};
 const networkFrame=overviewFrame(routes,frameOptions),regionFrames=regionalFrames(routes,frameOptions);
-const MIN_LON=Math.floor(networkFrame.west-34),MAX_LON=Math.ceil(networkFrame.east+34),MIN_LAT=Math.max(-90,Math.floor(networkFrame.south-32)),MAX_LAT=Math.min(90,Math.ceil(networkFrame.north+32));
+const MIN_LON=Math.floor(networkFrame.west-54),MAX_LON=Math.ceil(networkFrame.east+54),MIN_LAT=Math.max(-90,Math.floor(networkFrame.south-54)),MAX_LAT=Math.min(90,Math.ceil(networkFrame.north+54));
 const longitudeCopies=Array.from({length:Math.ceil(MAX_LON/360)-Math.floor(MIN_LON/360)+3},(_,i)=>(Math.floor(MIN_LON/360)-1+i)*360);
 const visitedCodes=new Set(routes.flatMap(r=>[r.from,r.to])),visitedCountries=new Set([...visitedCodes].map(code=>airports[code].country).filter(Boolean));
 const groups=routeGroups(routes),pairCount=new Set(groups.map(g=>g.key)).size,visitCounts=new Map();for(const route of routes)for(const code of [route.from,route.to])visitCounts.set(code,(visitCounts.get(code)||0)+1);
@@ -115,6 +115,25 @@ function airportBadge(code,cx,y){
 function routeBadges(route){
  airportBadge(route.from,99,112);label('→',169,144,28,'#f9d0e2',800);airportBadge(route.to,275,112);
 }
+// Labels stay attached to their projected geographic pin as the camera
+// pans, zooms and tilts. Their offset and size never change with the view.
+function drawAnchoredMarkers(route,overview,top,bottom){
+ const points=[];
+ for(const m of markers.values()){
+  if(!m.group.visible)continue;
+  const v=m.group.position.clone().project(camera),x=(v.x*.5+.5)*DESIGN_W,y=(-v.y*.5+.5)*DESIGN_H;
+  if(v.z< -1||v.z>1||x<0||x>DESIGN_W||y<top||y>bottom)continue;
+  points.push({code:m.code,x,y,priority:m.code===route.from||m.code===route.to?1:0,visits:visitCounts.get(m.code)||0});
+ }
+ ctx.save();ctx.beginPath();ctx.rect(0,top,DESIGN_W,bottom-top);ctx.clip();
+ ctx.globalAlpha=1-smooth(.86,.999,overview);
+ for(const p of anchoredAirportLabels(points,{left:10,right:DESIGN_W-10,top:Math.max(top,245),bottom:Math.min(bottom,1000)})){
+  ctx.strokeStyle='#c77a9fb0';ctx.lineWidth=1.25;ctx.beginPath();ctx.moveTo(p.pinX,p.pinY);ctx.lineTo(p.x,p.y+p.h);ctx.stroke();
+  rounded(ctx,p.x,p.y,p.w,p.h,7,'#fffafcf5');ctx.strokeStyle='#e99aba';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font='800 15px ui-monospace, monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#53384f';ctx.fillText(p.code,p.x+p.w/2,p.y+p.h/2,p.w-12);
+ }
+ ctx.restore();
+}
 function drawOverviewMarkers(){
  const top=networkFrame.bandTop,bottom=networkFrame.bandBottom,projected=[];
  for(const marker of markers.values()){
@@ -162,13 +181,14 @@ function render(time){
   lines[i].material.opacity=lerp(.96,groups.length>35?.77:.94,overview);
  }
  const distance=time>=timeline.overviewStart?totalKm:routes.slice(0,completed).reduce((s,r)=>s+r.distance,0)+(transferring?0:route.distance*progress);
- for(const marker of markers.values()){const isActive=route.from===marker.code||route.to===marker.code,visited=routes.slice(0,route.index).some(r=>r.from===marker.code||r.to===marker.code)||route.from===marker.code||(progress>.55&&route.to===marker.code);marker.group.visible=overview<=.7&&(overview>.05||visited);const pulse=isActive?1+.18*Math.sin(Math.PI*progress):1;marker.ring.scale.setScalar(pulse);marker.ring.material.opacity=isActive?.85:.42}
- // Fixed north-up camera follows the aircraft through the region. During reframing
+ for(const marker of markers.values()){const isActive=route.from===marker.code||route.to===marker.code,visited=routes.slice(0,route.index).some(r=>r.from===marker.code||r.to===marker.code)||route.from===marker.code||(progress>.55&&route.to===marker.code);marker.group.visible=overview<.999&&(overview>.05||visited);const pulse=isActive?1+.18*Math.sin(Math.PI*progress):1;marker.ring.scale.setScalar(pulse);marker.ring.material.opacity=isActive?.85:.42}
+ // Gently tilted, north-up camera follows the aircraft through the region. During reframing
  // the aircraft is hidden and no new route or distance is invented.
  const pose=regionalCamera(timeline,time,regionFrames,networkFrame);
  camera.position.set(...pose.position);camera.up.set(...pose.up);
  camera.lookAt(...pose.target);camera.updateMatrixWorld();
- const worldPerPixel=2*pose.position[1]*Math.tan(39*Math.PI/360)/DESIGN_H;
+ const cameraDistance=camera.position.distanceTo(new THREE.Vector3(...pose.target));
+ const worldPerPixel=2*cameraDistance*Math.tan(39*Math.PI/360)/DESIGN_H;
  aircraft.scale.setScalar(92*worldPerPixel/aircraftSpan);
  aircraftShadow.scale.setScalar(92*worldPerPixel/3.5);
  for(const marker of markers.values())marker.group.scale.setScalar(Math.max(.15,worldPerPixel*13/.42));
@@ -176,7 +196,7 @@ function render(time){
  // The branded backdrop frames the north-up annual network.
  ctx.setTransform(1,0,0,1,0,0);const bg=ctx.createLinearGradient(0,0,renderW,renderH);bg.addColorStop(0,'#17132e');bg.addColorStop(.57,'#5d345e');bg.addColorStop(1,'#d982a4');ctx.fillStyle=bg;ctx.fillRect(0,0,renderW,renderH);// The final network is a horizontal geographic panel inside a vertical film.
  const scaleY=renderH/DESIGN_H,top=networkFrame.bandTop*overview*scaleY,bottom=(DESIGN_H-networkFrame.bandBottom)*overview*scaleY;ctx.save();ctx.beginPath();ctx.rect(0,top,renderW,renderH-top-bottom);ctx.clip();ctx.drawImage(renderer.domElement,0,0,renderW,renderH);ctx.restore();ctx.setTransform(renderW/DESIGN_W,0,0,renderH/DESIGN_H,0,0);
- if(overview>=.999)drawOverviewMarkers();drawOverlay(time,segment,progress,completed,distance,overview>.7,transferring);
+ if(overview>=.999)drawOverviewMarkers();else drawAnchoredMarkers(route,overview,top/scaleY,DESIGN_H-bottom/scaleY);drawOverlay(time,segment,progress,completed,distance,overview>.7,transferring);
 }
 
  function dispose(){

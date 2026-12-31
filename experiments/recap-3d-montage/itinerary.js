@@ -227,7 +227,7 @@ function trackingFrame(route,frame,local){
  const centerLat=lat+clamp((frame.centerLat-lat)*.22,altitude*.075);
  return {centerLon,centerLat,altitude};
 }
-export function regionalCamera(timeline,time,frames,network){
+export function regionalCamera(timeline,time,frames,network,maxTilt=24){
  const state=montageState(timeline,time);
  if(!state)return null;
  const ease=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t)};
@@ -241,7 +241,28 @@ export function regionalCamera(timeline,time,frames,network){
  if(state.index===0&&time<state.segment.start)frame=mix(network,at(0,0),ease(time/state.segment.start));
  else if(state.transferring&&state.index>0)frame=mix(at(state.index-1,1),at(state.index,0),ease(state.transferProgress));
  else if(time>=timeline.overviewStart)frame=mix(at(state.index,1),network,ease((time-timeline.overviewStart)/Math.max(.01,timeline.duration-.55-timeline.overviewStart)));
- // Keep geographic north up, with no tilt or roll.
+ // Ease into a shallow oblique view from the south, keeping geographic
+ // north at the top. The final network returns to an exact overhead view.
+ const opening=ease(time/Math.max(.01,timeline.segments[0].start));
+ const closing=1-ease((time-timeline.overviewStart)/Math.max(.01,timeline.duration-.55-timeline.overviewStart));
+ const tilt=Math.max(0,Math.min(35,maxTilt))*Math.PI/180*opening*closing;
  const x=frame.centerLon,z=-frame.centerLat;
- return {position:[x,frame.altitude,z],target:[x,0,z],up:[0,0,-1]};
+ return {position:[x,frame.altitude*Math.cos(tilt),z+frame.altitude*Math.sin(tilt)],target:[x,0,z],up:[0,0,-1]};
+}
+
+// A fixed offset from each projected airport pin. Never clamp a label to
+// the viewport or search alternate offsets per frame: that makes it slide
+// independently of its airport. Cull lower-priority overlaps instead.
+export function anchoredAirportLabels(points,{left=12,right=708,top=250,bottom=940,scale=1}={}){
+ const placed=[];
+ const sorted=[...points].sort((a,b)=>(b.priority||0)-(a.priority||0)||(b.visits||0)-(a.visits||0)||a.code.localeCompare(b.code));
+ for(const p of sorted){
+  const w=(16+p.code.length*10)*scale,h=25*scale,x=p.x+16*scale,y=p.y-31*scale;
+  if(x<left||x+w>right||y<top||y+h>bottom)continue;
+  if(placed.some(b=>x<b.x+b.w+4*scale&&x+w+4*scale>b.x&&y<b.y+b.h+4*scale&&y+h+4*scale>b.y))continue;
+  // Avoid covering a neighboring airport's dot.
+  if(sorted.some(other=>other!==p&&other.x>x-4*scale&&other.x<x+w+4*scale&&other.y>y-4*scale&&other.y<y+h+4*scale))continue;
+  placed.push({code:p.code,x,y,w,h,pinX:p.x,pinY:p.y});
+ }
+ return placed;
 }

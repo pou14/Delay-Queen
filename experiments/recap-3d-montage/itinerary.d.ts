@@ -24,6 +24,8 @@ export function northUpCamera(anchor:[number,number],frame:{centerLon:number;cen
 
 export type RegionalFrame=NonNullable<ReturnType<typeof overviewFrame>>;
 export function regionalFrames(routes:MontageRoute[],options?:{width?:number;height?:number;fov?:number}):RegionalFrame[];
-export function regionalCamera(timeline:MontageTimeline,time:number,frames:RegionalFrame[],network:RegionalFrame):{position:[number,number,number];target:[number,number,number];up:[number,number,number]}|null;
+export function regionalCamera(timeline:MontageTimeline,time:number,frames:RegionalFrame[],network:RegionalFrame,maxTilt?:number):{position:[number,number,number];target:[number,number,number];up:[number,number,number]}|null;
 
 export function flightProgress(local:number):number;
+
+export function anchoredAirportLabels(points:(ScreenAirport & {priority?:number})[],options?:{left?:number;right?:number;top?:number;bottom?:number;scale?:number}):{code:string;x:number;y:number;w:number;h:number;pinX:number;pinY:number}[];

@@ -2,7 +2,7 @@ import type {RecapData, Route} from './recapData';
 import {statusColors} from '../status-colors';
 import land from './natural-earth-land.json';
 import {montagePlan} from './recapMontage';
-import {overviewFrame,regionalFrames,regionalCamera,montageState,flightProgress} from '../../experiments/recap-3d-montage/itinerary.js';
+import {overviewFrame,regionalFrames,regionalCamera,montageState,flightProgress,anchoredAirportLabels} from '../../experiments/recap-3d-montage/itinerary.js';
 
 type Point=[number,number];
 const W=1080;
@@ -30,7 +30,7 @@ export function drawMap(c:CanvasRenderingContext2D,data:RecapData,t:number,durat
  if(!data.routes.length)return;
  let plan=cached.get(data);if(!plan){plan=makePlan(data);cached.set(data,plan)}
  const {timeline,routes,network,frames}=plan,time=Math.min(t,timeline.duration),state=montageState(timeline,time)!;
- const pose=regionalCamera(timeline,time,frames,network)!,center=pose.position[0],lat=-pose.position[2],scale=1920/(2*pose.position[1]*Math.tan(39*Math.PI/360));
+ const pose=regionalCamera(timeline,time,frames,network,0)!,center=pose.position[0],lat=-pose.position[2],scale=1920/(2*pose.position[1]*Math.tan(39*Math.PI/360));
  const overview=time>=timeline.overviewStart,progress=flightProgress(state.local),route=state.segment.route;
  const project=(p:Point):Point=>[540+(p[0]-center)*scale,960-(p[1]-lat)*scale];
  const colors={ontime:color.ontime,minorDelay:color['minor-delay'],delayed:color.delayed,unknown:color.unknown};
@@ -53,7 +53,16 @@ export function drawMap(c:CanvasRenderingContext2D,data:RecapData,t:number,durat
  }
  const shown=overview?routes:routes.slice(0,state.index+1),markers=new Map<string,Point>();
  for(const r of shown){markers.set(r.from,r.points[0]);markers.set(r.to,r.points.at(-1)!)}
- for(const [code,p] of markers){const [x,y]=project(p);if(x<60||x>1020||y<340||y>1490)continue;c.fillStyle='#fffaf6';c.beginPath();c.arc(x,y,9,0,Math.PI*2);c.fill();c.fillStyle='#a55f92';c.beginPath();c.arc(x,y,5,0,Math.PI*2);c.fill();if(time>=timeline.duration-.55&&(markers.size<=14||code===route.from||code===route.to)){c.save();c.font='750 25px system-ui, sans-serif';const w=Math.ceil(c.measureText(code).width)+20;c.fillStyle='#fffafc';c.strokeStyle='#e99aba';c.lineWidth=2;c.beginPath();c.roundRect(x+12,y-38,w,34,8);c.fill();c.stroke();text(c,code,x+22,y-13,25,'#4e3b51',750,w-20);c.restore()}}
+ const airportPoints:{code:string;x:number;y:number;priority:number}[]=[];
+ for(const [code,p] of markers){
+  const [x,y]=project(p);if(x<60||x>1020||y<340||y>1490)continue;
+  c.fillStyle='#fffaf6';c.beginPath();c.arc(x,y,9,0,Math.PI*2);c.fill();c.fillStyle='#a55f92';c.beginPath();c.arc(x,y,5,0,Math.PI*2);c.fill();
+  airportPoints.push({code,x,y,priority:code===route.from||code===route.to?1:0});
+ }
+ for(const p of anchoredAirportLabels(airportPoints,{left:60,right:1020,top:340,bottom:1490,scale:1.5})){
+  c.save();c.strokeStyle='#c77a9fb0';c.lineWidth:1.5;c.beginPath();c.moveTo(p.pinX,p.pinY);c.lineTo(p.x,p.y+p.h);c.stroke();
+  c.beginPath();c.roundRect(p.x,p.y,p.w,p.h,10);c.fillStyle='#fffafc';c.fill();c.strokeStyle='#e99aba';c.lineWidth:2;c.stroke();c.font='800 22px ui-monospace, monospace';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#53384f';c.fillText(p.code,p.x+p.w/2,p.y+p.h/2,p.w-18);c.restore();
+ }
  if(!overview&&!state.transferring&&time>=state.segment.start){
   const n=progress*(route.points.length-1),i=Math.min(route.points.length-2,Math.floor(n)),a=route.points[i],b=route.points[i+1],u=n-i,p=project([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u]);
   c.save();c.translate(...p);c.scale(.25,.25);plane(c,0,0,0,Math.atan2(b[0]-a[0],b[1]-a[1]));c.restore();
