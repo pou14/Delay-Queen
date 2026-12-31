@@ -2,7 +2,7 @@ import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import type {Miniflare as MiniflareType} from 'miniflare';
 import type {Env} from '../worker/auth';
-import {approveQuotaRevalidation,flightAwarePeriod,observed,parseAccountUsage,parseQuotaHeaders,reconcileFlightAware,recordQuotaHeaders,revalidateLatestQuotaObservation} from '../worker/reconcile';
+import {approveQuotaRevalidation,flightAwarePeriod,observed,paidUsageCalls,parseAccountUsage,parseQuotaHeaders,reconcileFlightAware,recordQuotaHeaders,revalidateLatestQuotaObservation} from '../worker/reconcile';
 import {reserveRequest,usage} from '../worker/tracking';
 import {bootstrapHistorical,claimHistoricalRenewal,historicalUsage,reserveHistorical} from '../worker/historical';
 const minute=60000,day=86400000;
@@ -25,7 +25,7 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')('provider reconciliation on isolat
  it('reconciles all keys conservatively and never lowers a reported high-water mark',async()=>{let query='';const provider=(calls:number,cost:number)=>(async(input:RequestInfo|URL)=>{query=String(input);return Response.json({total_calls:calls,total_cost:cost})}) as typeof fetch;await reconcileFlightAware(env,now,provider(25,.25));expect(query).toContain('all_keys=true');expect(query).toContain('/account/usage?');expect([...new URL(query).searchParams.keys()].sort()).toEqual(['all_keys','start']);expect(new URL(query).searchParams.get('start')).toBe(new Date(p.start).toISOString());const high=await observed(db,'flightaware',p,now);expect(high).toMatchObject({requests:25,units_or_micros:250000});expect(await reserveRequest(db,'u',now+1,800,400,p,0,0,'search',true)).toBe(true);const before=await usage(db,env,now+2);await reconcileFlightAware(env,now+2*minute,provider(0,0));const after=await usage(db,env,now+2*minute+1);expect(after.remaining).toBeLessThanOrEqual(before.remaining);expect((await observed(db,'flightaware',p,now+2*minute))?.units_or_micros).toBe(250000);expect(after.reserved_dollars).toBe(.255);expect(after.usage_checks).toBe(2)});
  it('counts failed usage checks and blocks after stale observations without discarding reservations',async()=>{const before=(await db.prepare('SELECT COUNT(*) n FROM provider_free_requests').first<{n:number}>())!.n;await expect(reconcileFlightAware(env,now+4*minute,(async()=>new Response('sensitive-provider-detail',{status:503})) as typeof fetch)).rejects.toThrow(/^FlightAware usage service unavailable \(HTTP 503\)\.$/);expect((await db.prepare('SELECT COUNT(*) n FROM provider_free_requests').first<{n:number}>())!.n).toBe(before+1);expect(await reserveRequest(db,'u2',now+3*60*minute,800,400,p,0,0,'search',true)).toBe(false);expect((await db.prepare('SELECT COUNT(*) n FROM api_reservations').first<{n:number}>())!.n).toBe(1)});
  it('carries near-boundary reservations into the new period without deleting old data',async()=>{const boundary=now+3*day,period={start:boundary,end:boundary+day};await db.prepare("INSERT INTO api_reservations VALUES ('boundary','u','old',5000,1,?,'search')").bind(boundary-10*minute).run();await db.prepare("INSERT INTO provider_usage_observations VALUES ('flightaware',?,?,?,?,?,?,?)").bind(period.start,period.end,boundary,0,0,boundary+day,'{}').run();const next={...env,FLIGHTAWARE_PERIOD_START:new Date(period.start).toISOString(),FLIGHTAWARE_PERIOD_END:new Date(period.end).toISOString()};expect((await usage(db,next,boundary+1)).requests).toBe(1);expect(await reserveRequest(db,'u2',boundary+1,1,400,period,0,0,'search',true)).toBe(false);expect((await db.prepare("SELECT COUNT(*) n FROM api_reservations WHERE id='boundary'").first<{n:number}>())?.n).toBe(1)});
- it('queries and accounts for a conservative earlier billing boundary',async()=>{const boundary=now+5*day,p2={start:boundary,end:boundary+day},requested={...env,FLIGHTAWARE_PERIOD_START:new Date(p2.start).toISOString(),FLIGHTAWARE_PERIOD_END:new Date(p2.end).toISOString(),FLIGHTAWARE_USAGE_LOOKBACK_HOURS:'26'};let observedUrl='';await reconcileFlightAware(requested,boundary+minute,(async(input)=>{observedUrl=String(input);return Response.json({total_calls:0,total_cost:0})}) as typeof fetch);expect(new URL(observedUrl).searchParams.get('start')).toBe(new Date(p2.start-26*60*minute).toISOString());await db.prepare("INSERT INTO api_reservations VALUES ('lookback','u','old',5000,1,?,'search')").bind(p2.start-25*60*minute).run();const result=await usage(db,requested,boundary+2*minute);expect(result.requests).toBe(2);expect(await reserveRequest(db,'another',boundary+3*minute,800,400,p2,0,0,'search',true,1,26*60*minute)).toBe(false)});
+ it('queries and accounts for a conservative earlier billing boundary',async()=>{const boundary=now+5*day,p2={start:boundary,end:boundary+day},requested={...env,FLIGHTAWARE_PERIOD_START:new Date(p2.start).toISOString(),FLIGHTAWARE_PERIOD_END:new Date(p2.end).toISOString(),FLIGHTAWARE_USAGE_LOOKBACK_HOURS:'26'};let observedUrl='';await reconcileFlightAware(requested,boundary+minute,(async(input)=>{observedUrl=String(input);return Response.json({total_calls:0,total_cost:0})}) as typeof fetch);expect(new URL(observedUrl).searchParams.get('start')).toBe(new Date(p2.start-26*60*minute).toISOString());await db.prepare("INSERT INTO api_reservations VALUES ('lookback','u','old',5000,1,?,'search')").bind(p2.start-25*60*minute).run();const result=await usage(db,requested,boundary+2*minute);expect(result.requests).toBe(1);expect(await reserveRequest(db,'another',boundary+3*minute,800,400,p2,0,0,'search',true,1,26*60*minute)).toBe(false)});
  it('accepts the exact documented and observed hard-limit aliases and rejects conflicts',()=>{
   const date=new Date(now).toUTCString(),responseHeaders=new Headers({'date':date,'x-ratelimit-requests-limit':'1600','x-ratelimit-requests-remaining':'1599','x-ratelimit-requests-reset':'86400','x-ratelimit-api-units-limit':'400','x-ratelimit-api-units-remaining':'398','x-ratelimit-api-units-reset':'2592000','x-rate-limit-rapid-free-plans-hard-limit-limit':'1600','x-rate-limit-rapid-free-plans-hard-limit-remaining':'1599','x-rate-limit-rapid-free-plans-hard-limit-reset':'2592000'});
   const parsed=parseQuotaHeaders(responseHeaders,now);
@@ -154,6 +154,23 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')('provider reconciliation on isolat
   const attempts=await Promise.all(Array.from({length:5},()=>claimHistoricalRenewal(db,at+4*day+10*minute)));
   expect(attempts.filter(Boolean)).toHaveLength(1);
   expect(await claimHistoricalRenewal(db,at+5*day)).toBe(false);
+ });
+
+ it('excludes only known free account usage calls from paid lookup reports',()=>{
+  const report=parseAccountUsage({total_calls:98,total_cost:.19,resource_details:[{operation:'GET /account/usage',total_resource_calls:60,resource_cost:0},{operation:'GET /flights/{ident}',total_resource_calls:38,resource_cost:.19}]});
+  expect(paidUsageCalls(report)).toBe(38);
+  expect(paidUsageCalls(parseAccountUsage({total_calls:98,total_cost:.19}))).toBe(98);
+ });
+ it('does not count already reported old local reservations twice, but retains recent attempts',async()=>{
+  const at=now+500*day,period={start:at-day,end:at+day};
+  await db.prepare("INSERT INTO provider_usage_observations VALUES ('flightaware',?,?,?,?,?,?,?)").bind(period.start,period.end,at,38,190000,at+60*minute,'{}').run();
+  await db.batch(Array.from({length:38},(_,i)=>db.prepare('INSERT INTO api_reservations VALUES (?,?,?,?,?,?,?)').bind('paid-accounting-'+i,'seed','old',5000,1,at-60*minute,'search')));
+  await db.batch(Array.from({length:60},(_,i)=>db.prepare("INSERT INTO provider_free_requests VALUES (?,'flightaware',?)").bind('free-accounting-'+i,at-60*minute)));
+  const configured={...env,FLIGHTAWARE_PERIOD_START:new Date(period.start).toISOString(),FLIGHTAWARE_PERIOD_END:new Date(period.end).toISOString()};
+  const initial=await usage(db,configured,at+1);
+  expect(initial.requests).toBe(38);expect(initial.remaining).toBe(762);expect(initial.reserved_dollars).toBe(.19);expect(initial.usage_checks).toBe(60);
+  expect(await reserveRequest(db,'friend',at+2,800,400,period,0,0,'search',true)).toBe(true);
+  expect((await usage(db,configured,at+3)).requests).toBe(39);
  });
 
 });
