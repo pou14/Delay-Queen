@@ -1,4 +1,4 @@
-import type {MontageRoute,MontageTimeline,MontageLocation} from '../../experiments/recap-3d-montage/itinerary.js';
+import type {MontageRoute,MontageTimeline,MontageLocation} from './recapItinerary.js';
 export interface MontageRenderer {
  canvas:HTMLCanvasElement;
  render(time:number,caption?:string):void;

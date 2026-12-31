@@ -28,3 +28,4 @@ playwright-report/
 *.p12
 *.pfx
 /reference/
+/recap-review/

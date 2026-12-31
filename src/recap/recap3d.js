@@ -10,10 +10,9 @@ import {LineGeometry} from 'three/addons/lines/LineGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 import {createGlobeGeography,globeCoastOpacity,globeNearPlane} from './recapGlobeGeography.js';
 import {statusColors} from '../status-colors';
-import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState,regionalFrames,regionalCamera,flightProgress,anchoredAirportLabels} from '../../experiments/recap-3d-montage/itinerary.js';
+import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState,regionalFrames,regionalCamera,flightProgress,anchoredAirportLabels} from './recapItinerary.js';
 
-// Shared, deterministic renderer: the standalone study and real Wrapped
-// both composite these same frames into their own local recording canvas.
+// Shared, deterministic renderer for playback and local recording.
 export async function createMontageRenderer({routes,locations:airports,timeline,width=720,year,english=true,fictional=false}){
  if(!routes.length)throw Error('No mappable flights');
  const output=document.createElement('canvas'),ctx=output.getContext('2d',{alpha:false});

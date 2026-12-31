@@ -1,5 +1,5 @@
 import type {RecapData} from './recapData';
-import {prepareItinerary,timelineFor,type MontageRecord} from '../../experiments/recap-3d-montage/itinerary.js';
+import {prepareItinerary,timelineFor,type MontageRecord} from './recapItinerary.js';
 import type {MontageRenderer} from './recap3d.js';
 export function montagePlan(data:RecapData){
  // Only prefiltered completed, mappable records. Never consult live providers,

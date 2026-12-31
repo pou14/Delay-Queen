@@ -2,7 +2,7 @@ import type {RecapData, Route} from './recapData';
 import {statusColors} from '../status-colors';
 import land from './natural-earth-land.json';
 import {montagePlan} from './recapMontage';
-import {overviewFrame,regionalFrames,regionalCamera,montageState,flightProgress,anchoredAirportLabels} from '../../experiments/recap-3d-montage/itinerary.js';
+import {overviewFrame,regionalFrames,regionalCamera,montageState,flightProgress,anchoredAirportLabels} from './recapItinerary.js';
 
 type Point=[number,number];
 const W=1080;

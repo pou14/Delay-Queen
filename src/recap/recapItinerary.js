@@ -1,4 +1,4 @@
-import {departureTier} from '../../src/punctuality';
+import {departureTier} from '../punctuality';
 // Fictional route data. Coordinates are from the existing OurAirports dataset.
 export const airports={
  TPE:{code:'TPE',city:'Taoyuan',country:'TW',lat:25.0777,lon:121.233002},
