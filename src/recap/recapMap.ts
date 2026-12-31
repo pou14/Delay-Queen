@@ -60,8 +60,8 @@ export function drawMap(c:CanvasRenderingContext2D,data:RecapData,t:number,durat
   airportPoints.push({code,x,y,priority:code===route.from||code===route.to?1:0});
  }
  for(const p of anchoredAirportLabels(airportPoints,{left:60,right:1020,top:340,bottom:1490,scale:1.5})){
-  c.save();c.strokeStyle='#c77a9fb0';c.lineWidth:1.5;c.beginPath();c.moveTo(p.pinX,p.pinY);c.lineTo(p.x,p.y+p.h);c.stroke();
-  c.beginPath();c.roundRect(p.x,p.y,p.w,p.h,10);c.fillStyle='#fffafc';c.fill();c.strokeStyle='#e99aba';c.lineWidth:2;c.stroke();c.font='800 22px ui-monospace, monospace';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#53384f';c.fillText(p.code,p.x+p.w/2,p.y+p.h/2,p.w-18);c.restore();
+  c.save();c.strokeStyle='#c77a9fb0';c.lineWidth=1.5;c.beginPath();c.moveTo(p.pinX,p.pinY);c.lineTo(p.x,p.y+p.h);c.stroke();
+  c.beginPath();c.roundRect(p.x,p.y,p.w,p.h,10);c.fillStyle='#fffafc';c.fill();c.strokeStyle='#e99aba';c.lineWidth=2;c.stroke();c.font='800 22px ui-monospace, monospace';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#53384f';c.fillText(p.code,p.x+p.w/2,p.y+p.h/2,p.w-18);c.restore();
  }
  if(!overview&&!state.transferring&&time>=state.segment.start){
   const n=progress*(route.points.length-1),i=Math.min(route.points.length-2,Math.floor(n)),a=route.points[i],b=route.points[i+1],u=n-i,p=project([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u]);
