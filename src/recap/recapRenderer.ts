@@ -27,8 +27,8 @@ function bg(c:CanvasRenderingContext2D,id:string,t:number){const palettes:Record
 function header(c:CanvasRenderingContext2D,data:RecapData,kicker:string){label(c,'DELAY QUEEN  /  '+data.year,78,142,28,'#efc5dc',700);label(c,kicker,78,238,32,'#d9ccd9',700);c.strokeStyle='#ffffff55';c.beginPath();c.moveTo(78,275);c.lineTo(1002,275);c.stroke()}
 function footer(c:CanvasRenderingContext2D,text:string){lines(c,text,78,1515,40);label(c,'抵累 QUEEN  ·  ANNUAL RECAP',78,1790,25,'#ffffff99',700)}
 function formatMin(n:number,en:boolean){return en?`${Math.floor(n/60)}h ${n%60}m`:`${Math.floor(n/60)} 小時 ${n%60} 分`}
-function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boolean,intensity:Intensity,montage:MontageRenderer|null){const local=Math.max(0,t-s.start);if(s.id==='map'&&montage){montage.render(local,caption(data,s.id,intensity,en));const p=recapEntrance(local,true);if(p<1){c.fillStyle='#21172d';c.fillRect(0,0,W,H)}c.save();try{c.globalAlpha=p;c.drawImage(montage.canvas,0,0,W,H)}finally{c.restore()}return}bg(c,s.id,t);const p=recapEntrance(local);c.save();c.globalAlpha*=p;c.translate(0,(1-p)*30);const tr=(zh:string,english:string)=>en?english:zh;
- if(s.id==='intro'){label(c,data.year,75,800,220,'#fff',800);label(c,tr('年度飛行回顧','YOUR YEAR'),78,930,74,'#f5c4dc',800);label(c,tr('抵累 Queen','IN FLIGHT'),78,1020,74,'#fff',800);footer(c,caption(data,s.id,intensity,en))}
+function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boolean,intensity:Intensity,montage:MontageRenderer|null){const local=Math.max(0,t-s.start);if(s.id==='map'&&montage){montage.render(local,caption(data,s.id,intensity,en));const p=recapEntrance(local,true);if(p<1){c.fillStyle='#21172d';c.fillRect(0,0,W,H)}c.save();try{c.globalAlpha=p;c.drawImage(montage.canvas,0,0,W,H)}finally{c.restore()}return}bg(c,s.id,t);const p=recapEntrance(local);c.save();c.globalAlpha*=p;const tr=(zh:string,english:string)=>en?english:zh;
+ if(s.id==='intro'){header(c,data,tr('年度飛行回顧','YOUR YEAR IN FLIGHT'));label(c,data.year,75,800,220,'#fff',800);label(c,tr('年度飛行回顧','YOUR YEAR'),78,930,74,'#f5c4dc',800);label(c,tr('抵累 Queen','IN FLIGHT'),78,1020,74,'#fff',800);footer(c,caption(data,s.id,intensity,en))}
  if(s.id==='flights'){header(c,data,tr('今年的登機紀錄','THE BOARDING RECORD'));label(c,String(Math.round(data.stats.done*p)),75,790,270,'#fff',800);label(c,tr('班已完成航班','COMPLETED FLIGHTS'),80,895,55,'#f4c6dc',700);label(c,tr(`年度紀錄共 ${data.records.length} 班（含未完成）`,`${data.records.length} DIARY FLIGHTS · INCLUDING UNCOMPLETED`),80,1040,33,'#f4c6dc',650,930);label(c,'BOARDING  /  '+data.year,80,1100,34,'#ffffffaa',700);footer(c,data.stats.done?caption(data,s.id,intensity,en):tr('這一年沒有已完成的航班。','No completed flights were recorded this year.'))}
  if(s.id==='map'){header(c,data,tr('這一年的飛行足跡','YOUR YEAR IN ROUTES'));drawMap(c,data,local,s.duration,en);footer(c,caption(data,s.id,intensity,en))}
  if(s.id==='journey'){header(c,data,tr('空中人生','LIFE IN TRANSIT'));journeyArt(c,data,local,en);footer(c,caption(data,s.id,intensity,en))}
@@ -65,8 +65,7 @@ function scene(c:CanvasRenderingContext2D,data:RecapData,s:Scene,t:number,en:boo
   label(c,'抵累 QUEEN  ·  ANNUAL RECAP',78,1790,25,'#ffffff99',700);
  }
  if(s.id==='final'){
-  label(c,'DELAY QUEEN  /  '+data.year,78,140,29,'#f4cbe2',800);
-  label(c,tr('年度飛行回顧','YOUR YEAR IN FLIGHT'),78,255,62,'#fff',800);
+  header(c,data,tr('年度飛行回顧','YOUR YEAR IN FLIGHT'));
   label(c,tr('飛過世界，也等過世界。','THE JOURNEY. THE WAIT. THE MEMORIES.'),78,322,33,'#f4d0e4',600);
   const metrics:[string,string][]=[
    [tr('完成航班','FLIGHTS'),String(data.stats.done)],
