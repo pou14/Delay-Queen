@@ -1,6 +1,7 @@
 import {withLiveSnapshot, type AirportInfo, type Flight} from '../model';
 import {approvedAnalyticsFlights,summarizeAnalytics,validAnalytics,type AnalyticsSnapshot} from '../flightAnalytics';
 import {departureTier, isDiaryDelayed} from '../punctuality';
+import {compareFlightHistory} from '../flight-history-order';
 
 import {displayAirlineLabel} from '../ui-text';
 import {annualAchievements,type RecapUnlock} from './recapAchievements';
@@ -28,7 +29,7 @@ export function prepareRecap(flights:Flight[],year:string,airports:Record<string
   // FlightAware live snapshots are also temporary overlays; API responses do not
   // expose their independent fields, so omit these records rather than guess.
   const resolved=scope==='private'?(privateFlights??flights.map(f=>withLiveSnapshot(f,now))).map(f=>({...f,notes:''})):approvedAnalyticsFlights(flights);
-  const records=resolved.filter(f=>f.date.slice(0,4)===year).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+  const records=resolved.filter(f=>f.date.slice(0,4)===year).sort((a,b)=>compareFlightHistory(a,b,'oldest')||a.id.localeCompare(b.id));
   const summary=(validAnalytics(analytics,scope)?analytics.years[year]:undefined)??summarizeAnalytics(records,airports);
   const done=records.filter(f=>f.operational==='landed');
   const known=done.filter(f=>departureTier(f.departure_delay)!=='unknown');

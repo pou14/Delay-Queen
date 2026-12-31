@@ -11,10 +11,10 @@ function timestamp(value:unknown):number|null{
 // departure. Cancelled flights use their scheduled time rather than a stale ETA.
 export function departureSortTime(f:Flight):number|null{
  const snapshot=f.tracking?.snapshot,override=f.field_overrides?.actual_departure;
- if(f.operational==='cancelled')return timestamp(snapshot?.scheduled_departure);
+ if(f.operational==='cancelled')return timestamp(snapshot?.scheduled_departure)??(!snapshot&&typeof f.departure_sort_time==='number'&&Number.isFinite(f.departure_sort_time)?f.departure_sort_time:null);
  const actual=override?.kind==='cleared'||f.clear_actual_departure?null:
   timestamp(override?.value)??timestamp(f.manual_actual_departure)??timestamp(snapshot?.actual_departure);
- return actual??timestamp(snapshot?.estimated_departure)??timestamp(snapshot?.scheduled_departure);
+ return actual??timestamp(snapshot?.estimated_departure)??timestamp(snapshot?.scheduled_departure)??(!snapshot&&typeof f.departure_sort_time==='number'&&Number.isFinite(f.departure_sort_time)?f.departure_sort_time:null);
 }
 
 // Preserve the diary's local departure-date grouping. Within a date compare
