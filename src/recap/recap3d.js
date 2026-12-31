@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {applyDelayQueenLivery} from './recapLivery.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
@@ -97,20 +98,22 @@ async function init(){
  const ocean=new THREE.Mesh(new THREE.PlaneGeometry(Math.max(720,MAX_LON-MIN_LON+200),220),new THREE.MeshBasicMaterial({color:mapPaint.ocean,side:THREE.DoubleSide,toneMapped:false,depthTest:false,depthWrite:false}));ocean.rotation.x=-Math.PI/2;ocean.position.set(networkFrame.centerLon,-.04,-networkFrame.centerLat);ocean.renderOrder=-20;scene.add(ocean);
  vectorLand();vectorBoundaries();lines=groups.map(lineFor);
  for(const route of routes)for(const [code,p] of [[route.from,route.points[0]],[route.to,route.points.at(-1)]])if(!markers.has(code))markers.set(code,airportMarker(code,p[0],p[1]));
- ktxLoader=new KTX2Loader().setTranscoderPath('/recap-3d-demo/basis/').detectSupport(renderer);const gltf=await new GLTFLoader().setKTX2Loader(ktxLoader).setMeshoptDecoder(MeshoptDecoder).loadAsync('/recap-3d-demo/airliner.glb');const model=gltf.scene;model.traverse(o=>{if(/^gear_(main|nose)/.test(o.name)||o.name==='wheel_bays')o.visible=false;if(o.isMesh)o.frustumCulled=false});const bounds=new THREE.Box3().setFromObject(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));const modelSize=bounds.getSize(new THREE.Vector3());aircraftSpan=Math.max(modelSize.x,modelSize.z,.001);aircraft=new THREE.Group();aircraft.add(model);aircraft.scale.setScalar(.074);scene.add(aircraft);
+ ktxLoader=new KTX2Loader().setTranscoderPath('/recap-3d-demo/basis/').detectSupport(renderer);const gltf=await new GLTFLoader().setKTX2Loader(ktxLoader).setMeshoptDecoder(MeshoptDecoder).loadAsync('/recap-3d-demo/airliner.glb');const model=gltf.scene;model.traverse(o=>{if(/^gear_(main|nose)/.test(o.name)||o.name==='wheel_bays')o.visible=false;if(o.isMesh)o.frustumCulled=false});applyDelayQueenLivery(model);const bounds=new THREE.Box3().setFromObject(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));const modelSize=bounds.getSize(new THREE.Vector3());aircraftSpan=Math.max(modelSize.x,modelSize.z,.001);aircraft=new THREE.Group();aircraft.add(model);aircraft.scale.setScalar(.074);scene.add(aircraft);
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=128;shadowCanvas.height=128;const sg=shadowCanvas.getContext('2d'),gradient=sg.createRadialGradient(64,64,5,64,64,62);gradient.addColorStop(0,'rgba(69,44,76,.24)');gradient.addColorStop(1,'rgba(69,44,76,0)');sg.fillStyle=gradient;sg.fillRect(0,0,128,128);shadowTexture=new THREE.CanvasTexture(shadowCanvas);aircraftShadow=new THREE.Mesh(new THREE.PlaneGeometry(3.5,4),new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,toneMapped:false}));aircraftShadow.rotation.x=-Math.PI/2;scene.add(aircraftShadow);
  render(0);
 }
 function resize(w){if(w===renderW)return;renderW=w;renderH=w*16/9;output.width=renderW;output.height=renderH;renderer.setSize(renderW,renderH,false);for(const line of lines)line.material.resolution.set(renderW,renderH)}
 function rounded(c,x,y,w,h,r,fill){c.fillStyle=fill;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
 function label(text,x,y,size,color='#fff',weight=600,max=650){ctx.font=`${weight} ${size}px system-ui, sans-serif`;ctx.fillStyle=color;ctx.textAlign='left';ctx.fillText(text,x,y,max)}
-function markerLabels(activeIndex,overview,progress){
- if(overview){drawOverviewMarkers();return}
- const candidates=[...markers.values()].filter(m=>overview||routes.slice(0,activeIndex).some(r=>r.from===m.code||r.to===m.code)||routes[activeIndex].from===m.code||(progress>.55&&routes[activeIndex].to===m.code)).sort((a,b)=>Number(b.code===routes[activeIndex].from||b.code===routes[activeIndex].to)-Number(a.code===routes[activeIndex].from||a.code===routes[activeIndex].to)||(visitCounts.get(b.code)||0)-(visitCounts.get(a.code)||0)||a.code.localeCompare(b.code)),placed=[];const aircraftScreen=aircraft.position.clone().project(camera),planeX=(aircraftScreen.x*.5+.5)*DESIGN_W,planeY=(-aircraftScreen.y*.5+.5)*DESIGN_H;
- for(const marker of candidates){if(placed.length>=7)break;const v=marker.group.position.clone().project(camera),x=(v.x*.5+.5)*DESIGN_W,y=(-v.y*.5+.5)*DESIGN_H;if(v.z< -1||v.z>1||x< -25||x>DESIGN_W+25||y<0||y>DESIGN_H)continue;
-  const offsets=[[15,-36],[-125,-36],[15,14],[-125,14],[15,-86],[-125,-86],[15,64],[-125,64],[170,-80],[-285,-80],[170,70],[-285,70],[130,-36],[-240,-36]];let chosen=null;
-  for(const [dx,dy] of offsets){const lx=clamp(x+dx,18,DESIGN_W-125),ly=clamp(y+dy,overview?networkFrame.bandTop+8:125,overview?networkFrame.bandBottom-49:1010);const overlapsPlane=!overview&&lx<planeX+150&&lx+108>planeX-150&&ly<planeY+100&&ly+41>planeY-100;if(!overlapsPlane&&!placed.some(b=>lx<b.x+118&&lx+118>b.x&&ly<b.y+48&&ly+48>b.y)){chosen={x:lx,y:ly};break}}
-  if(!chosen)continue;placed.push(chosen);ctx.strokeStyle='#a7769eaa';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(chosen.x+8,chosen.y+27);ctx.stroke();rounded(ctx,chosen.x,chosen.y,108,41,12,'#fffaf6f5');label(marker.code,chosen.x+13,chosen.y+27,20,'#4e3b51',800,85)}
+// Fixed screen-space boarding badges: no projected-label chasing during flights.
+function airportBadge(code,cx,y){
+ ctx.save();ctx.font='800 32px ui-monospace, monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+ const w=Math.ceil(ctx.measureText(code).width)+24,h=44;
+ rounded(ctx,cx-w/2,y,w,h,10,'#fffafcf5');ctx.strokeStyle='#e99aba';ctx.lineWidth=2;ctx.stroke();
+ ctx.fillStyle='#53384f';ctx.fillText(code,cx,y+h/2);ctx.restore();
+}
+function routeBadges(route){
+ airportBadge(route.from,99,112);label('→',169,144,28,'#f9d0e2',800);airportBadge(route.to,275,112);
 }
 function drawOverviewMarkers(){
  const top=networkFrame.bandTop,bottom=networkFrame.bandBottom,projected=[];
@@ -129,15 +132,17 @@ function drawOverviewMarkers(){
  }
  for(const p of airportLabelLayout(clusters,{width:DESIGN_W,top,bottom,maxLabels:projected.length>20?12:18})){
   ctx.strokeStyle='#9d819e99';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p.group.x,p.group.y);ctx.lineTo(p.x+p.w/2,p.y+p.h/2);ctx.stroke();
-  rounded(ctx,p.x,p.y,p.w,p.h,8,'#faf9f6f5');label(!english&&p.group.count>1?`${p.group.count} 座機場`:p.text,p.x+9,p.y+19,13,'#4e3b51',750,p.w-18);
+  const text=!english&&p.group.count>1?`${p.group.count} 座機場`:p.text;ctx.save();ctx.font='750 13px system-ui, sans-serif';
+  const w=Math.min(p.w,Math.ceil(ctx.measureText(text).width)+16),x=p.x+(p.w-w)/2;
+  rounded(ctx,x,p.y,w,p.h,8,'#faf9f6f5');ctx.strokeStyle='#e99aba';ctx.lineWidth=1.5;ctx.stroke();label(text,x+8,p.y+19,13,'#4e3b51',750,w-16);ctx.restore();
  }
  ctx.restore();
 }
 function drawOverlay(time,segment,progress,completed,distance,overview,transferring=false){
  ctx.setTransform(renderW/DESIGN_W,0,0,renderH/DESIGN_H,0,0);let top=ctx.createLinearGradient(0,0,0,250);top.addColorStop(0,'#21172deb');top.addColorStop(.65,'#5d345eaa');top.addColorStop(1,'#5d345e00');ctx.fillStyle=top;ctx.fillRect(0,0,DESIGN_W,250);let bottom=ctx.createLinearGradient(0,940,0,1280);bottom.addColorStop(0,'#35233e00');bottom.addColorStop(.45,'#523556c9');bottom.addColorStop(1,'#21172df5');ctx.fillStyle=bottom;ctx.fillRect(0,940,DESIGN_W,340);
  label('DELAY QUEEN   /   '+year,36,52,19,'#f3d3e4',800);label(fictional?'FICTIONAL FLIGHTS':tr('這一年的飛行足跡','YOUR YEAR IN ROUTES'),36,80,16,'#f5e7f1d9',650);
- const route=segment?.route;if(transferring&&!overview&&route){label(tr('下一班航班','NEXT RECORDED FLIGHT'),36,150,31,'#fff',800);label(tr('下一個出發地：','DEPARTING FROM ')+route.from,38,185,20,'#f3dce9',700)}
- if(!transferring&&!overview&&route){const f=route.from+'  →  '+route.to;label(f,36,150,42,'#fff',800);label([route.date,route.number,route.tier==='ontime'?tr('準時','ON TIME'):route.tier==='minorDelay'?tr(`輕微延誤 ${route.delay} 分`,`MINOR DELAY · ${route.delay} MIN`):route.tier==='unknown'?tr('狀態未知','UNKNOWN STATUS'):tr(`延誤 ${route.delay} 分`,`DELAYED · ${route.delay} MIN`)].filter(Boolean).join('  ·  '),38,185,20,palette[route.tier],800);const show=smooth(.66,.94,progress);ctx.save();ctx.globalAlpha=show;label(airports[route.to].city,38,219,18,'#f3e8f2',500);ctx.restore()}
+ const route=segment?.route;if(transferring&&!overview&&route){routeBadges(route);label(tr('下一班航班','NEXT RECORDED FLIGHT'),38,185,20,'#f3dce9',700)}
+ if(!transferring&&!overview&&route){routeBadges(route);label([route.date,route.number,route.tier==='ontime'?tr('準時','ON TIME'):route.tier==='minorDelay'?tr(`輕微延誤 ${route.delay} 分`,`MINOR DELAY · ${route.delay} MIN`):route.tier==='unknown'?tr('狀態未知','UNKNOWN STATUS'):tr(`延誤 ${route.delay} 分`,`DELAYED · ${route.delay} MIN`)].filter(Boolean).join('  ·  '),38,185,20,palette[route.tier],800);const show=smooth(.66,.94,progress);ctx.save();ctx.globalAlpha=show;label(airports[route.to].city,38,219,18,'#f3e8f2',500);ctx.restore()}
  if(overview){label(tr('年度飛行足跡','YOUR YEAR IN ROUTES'),36,150,31,'#fff',800);label(tr(`${routes.length} 班航班 · ${visitedCodes.size} 座機場 · ${visitedCountries.size} 個國家／地區`,`${routes.length} FLIGHTS · ${visitedCodes.size} AIRPORTS · ${visitedCountries.size} COUNTRIES/REGIONS`),38,185,18,'#f0dce9',750);label(tr(`${pairCount} 條航線 · 重複航班已合併`,`${pairCount} ROUTES · REPEATED FLIGHTS COMBINED`),38,220,15,'#f0dce9',650);if(visitedCodes.size>8)label(tr('鄰近機場合併顯示','NEARBY AIRPORTS GROUPED FOR CLARITY'),38,248,14,'#f0dce9',600)}
  label(String(completed),36,1056,58,'#fff',800);ctx.font='800 58px system-ui, sans-serif';label(`/ ${routes.length}`,46+ctx.measureText(String(completed)).width,1054,24,'#e6bfd7',700);label(tr('已完成地圖航班','MAPPED FLIGHTS'),37,1088,18,'#e8c9db',750);
  const d=Math.round(distance).toLocaleString('en-US');label(d+' KM',260,1054,37,'#fff',800);label(tr('估算飛行距離','ESTIMATED DISTANCE'),262,1088,18,'#e8c9db',750);
@@ -145,7 +150,7 @@ function drawOverlay(time,segment,progress,completed,distance,overview,transferr
  label(currentCaption||(fictional?tr('世界很大，登機門也很會換。','Big world. Bigger gate changes.') :''),38,1190,21,'#f3dce9',650);label(tr('示意航線，非實際航跡 · Natural Earth / OurAirports','ILLUSTRATIVE AIRPORT ROUTES · NATURAL EARTH / OURAIRPORTS'),38,1238,14,'#e4cfdfdd',600,650);
 }
 function render(time){
- if(lost)throw Error('WebGL context lost');if(!renderer||!aircraft||disposed)return;const overview=smooth(timeline.overviewStart,timeline.duration-1.1,time),state=montageState(timeline,time);if(!state)return;const {index,segment,local,transferring,transferProgress,completed}=state,route=segment.route,progress=flightProgress(local),point=pathAt(route,progress),dir=direction(route,progress);let heading=angle(dir);
+ if(lost)throw Error('WebGL context lost');if(!renderer||!aircraft||disposed)return;const overview=smooth(timeline.overviewStart,timeline.duration-.55,time),state=montageState(timeline,time);if(!state)return;const {index,segment,local,transferring,transferProgress,completed}=state,route=segment.route,progress=flightProgress(local),point=pathAt(route,progress),dir=direction(route,progress);let heading=angle(dir);
  if(index>0&&segment.connected&&local<.22){const prior=timeline.segments[index-1].route,previous=angle(direction(prior,1)),mix=smooth(0,.22,local);heading=previous+shortest(previous,heading)*mix}
  const forward=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading)),right=new THREE.Vector3(Math.cos(heading),0,-Math.sin(heading));aircraft.position.copy(point).setY(.75+.25*Math.sin(Math.PI*progress));const basis=new THREE.Matrix4().makeBasis(right,new THREE.Vector3(0,1,0),forward);aircraft.quaternion.setFromRotationMatrix(basis);const ahead=direction(route,Math.min(.999,progress+.03));const curve=clamp(shortest(heading,angle(ahead)),-.15,.15);aircraft.rotateZ(-curve*.7);aircraft.visible=overview<.72&&!transferring&&time>=segment.start;aircraftShadow.position.copy(point).setY(.07);aircraftShadow.visible=aircraft.visible;aircraftShadow.material.opacity=1-overview;
  for(let i=0;i<groups.length;i++){
@@ -171,7 +176,7 @@ function render(time){
  // The branded backdrop frames the north-up annual network.
  ctx.setTransform(1,0,0,1,0,0);const bg=ctx.createLinearGradient(0,0,renderW,renderH);bg.addColorStop(0,'#17132e');bg.addColorStop(.57,'#5d345e');bg.addColorStop(1,'#d982a4');ctx.fillStyle=bg;ctx.fillRect(0,0,renderW,renderH);// The final network is a horizontal geographic panel inside a vertical film.
  const scaleY=renderH/DESIGN_H,top=networkFrame.bandTop*overview*scaleY,bottom=(DESIGN_H-networkFrame.bandBottom)*overview*scaleY;ctx.save();ctx.beginPath();ctx.rect(0,top,renderW,renderH-top-bottom);ctx.clip();ctx.drawImage(renderer.domElement,0,0,renderW,renderH);ctx.restore();ctx.setTransform(renderW/DESIGN_W,0,0,renderH/DESIGN_H,0,0);
- if(!transferring)markerLabels(route.index,overview>.7,progress);drawOverlay(time,segment,progress,completed,distance,overview>.7,transferring);
+ if(overview>=.999)drawOverviewMarkers();drawOverlay(time,segment,progress,completed,distance,overview>.7,transferring);
 }
 
  function dispose(){

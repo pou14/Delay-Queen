@@ -4,7 +4,7 @@ export type SceneId='intro'|'flights'|'map'|'outcomes'|'monthly'|'delay'|'rate'|
 export type Scene={id:SceneId;start:number;duration:number;page?:number};
 export function makeTimeline(data:RecapData):Scene[] {
  const items:[SceneId,number,number?][]=[['intro',4],['flights',4]];
- if(data.routes.length)items.push(['map',Math.ceil(montagePlan(data).timeline.duration)]);
+ if(data.routes.length)items.push(['map',montagePlan(data).timeline.duration]);
  if(data.insights.timed||data.insights.longest)items.push(['journey',6]);
  if(data.insights.favorite||data.insights.busiest)items.push(['favorites',6]);
  if(data.insights.paired)items.push(['recovery',6]);

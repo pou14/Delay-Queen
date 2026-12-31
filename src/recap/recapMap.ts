@@ -18,9 +18,9 @@ export function chaseState(route:Route,progress:number){const point=routePoint(r
 function plane(c:CanvasRenderingContext2D,x:number,y:number,bank:number,bearing:number){
  c.save();c.translate(x,y);c.rotate(bearing+bank*.14);c.shadowColor='#0008';c.shadowBlur=28;c.shadowOffsetY=16;
  // Swept wings, body, and tail are drawn as a single rear-facing aircraft.
- const wing=c.createLinearGradient(0,-80,0,110);wing.addColorStop(0,'#eef5ff');wing.addColorStop(.65,'#a9bdcd');wing.addColorStop(1,'#61798e');c.fillStyle=wing;c.strokeStyle='#e5f3f7';c.lineWidth=3;
+ const wing=c.createLinearGradient(0,-80,0,110);wing.addColorStop(0,'#eef5ff');wing.addColorStop(.65,'#e4d7ef');wing.addColorStop(1,'#b49cdd');c.fillStyle=wing;c.strokeStyle='#e5f3f7';c.lineWidth=3;
  c.beginPath();c.moveTo(-18,-54);c.lineTo(-210,50);c.lineTo(-208,77);c.lineTo(-27,39);c.lineTo(-42,108);c.lineTo(-93,142);c.lineTo(-90,158);c.lineTo(-13,146);c.lineTo(0,164);c.lineTo(13,146);c.lineTo(90,158);c.lineTo(93,142);c.lineTo(42,108);c.lineTo(27,39);c.lineTo(208,77);c.lineTo(210,50);c.lineTo(18,-54);c.closePath();c.fill();c.stroke();
- c.shadowBlur=0;c.shadowOffsetY=0;const body=c.createLinearGradient(-25,0,25,0);body.addColorStop(0,'#788fa3');body.addColorStop(.4,'#fff');body.addColorStop(1,'#9cb2c3');c.fillStyle=body;c.beginPath();c.moveTo(0,-156);c.bezierCurveTo(-22,-150,-27,-75,-22,-8);c.lineTo(-14,111);c.lineTo(0,155);c.lineTo(14,111);c.lineTo(22,-8);c.bezierCurveTo(27,-75,22,-150,0,-156);c.fill();
+ c.shadowBlur=0;c.shadowOffsetY=0;const body=c.createLinearGradient(-25,0,25,0);body.addColorStop(0,'#d8c8e1');body.addColorStop(.4,'#fff');body.addColorStop(1,'#e6d3e1');c.fillStyle=body;c.beginPath();c.moveTo(0,-156);c.bezierCurveTo(-22,-150,-27,-75,-22,-8);c.lineTo(-14,111);c.lineTo(0,155);c.lineTo(14,111);c.lineTo(22,-8);c.bezierCurveTo(27,-75,22,-150,0,-156);c.fill();
  c.fillStyle='#67547b';c.beginPath();c.moveTo(-12,-100);c.lineTo(0,-125);c.lineTo(12,-100);c.closePath();c.fill();c.fillStyle='#d68cae';c.fillRect(-5,43,10,52);c.strokeStyle='#ffffffaa';c.lineWidth=2;c.beginPath();c.moveTo(-165,54);c.lineTo(-55,20);c.moveTo(165,54);c.lineTo(55,20);c.stroke();c.restore();
 }
 const options={width:1080,height:1920,fov:39};
@@ -53,7 +53,7 @@ export function drawMap(c:CanvasRenderingContext2D,data:RecapData,t:number,durat
  }
  const shown=overview?routes:routes.slice(0,state.index+1),markers=new Map<string,Point>();
  for(const r of shown){markers.set(r.from,r.points[0]);markers.set(r.to,r.points.at(-1)!)}
- for(const [code,p] of markers){const [x,y]=project(p);if(x<60||x>1020||y<340||y>1490)continue;c.fillStyle='#fffaf6';c.beginPath();c.arc(x,y,9,0,Math.PI*2);c.fill();c.fillStyle='#a55f92';c.beginPath();c.arc(x,y,5,0,Math.PI*2);c.fill();if(markers.size<=14||code===route.from||code===route.to)text(c,code,x+12,y-12,25,'#4e3b51',750,90)}
+ for(const [code,p] of markers){const [x,y]=project(p);if(x<60||x>1020||y<340||y>1490)continue;c.fillStyle='#fffaf6';c.beginPath();c.arc(x,y,9,0,Math.PI*2);c.fill();c.fillStyle='#a55f92';c.beginPath();c.arc(x,y,5,0,Math.PI*2);c.fill();if(time>=timeline.duration-.55&&(markers.size<=14||code===route.from||code===route.to)){c.save();c.font='750 25px system-ui, sans-serif';const w=Math.ceil(c.measureText(code).width)+20;c.fillStyle='#fffafc';c.strokeStyle='#e99aba';c.lineWidth=2;c.beginPath();c.roundRect(x+12,y-38,w,34,8);c.fill();c.stroke();text(c,code,x+22,y-13,25,'#4e3b51',750,w-20);c.restore()}}
  if(!overview&&!state.transferring&&time>=state.segment.start){
   const n=progress*(route.points.length-1),i=Math.min(route.points.length-2,Math.floor(n)),a=route.points[i],b=route.points[i+1],u=n-i,p=project([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u]);
   c.save();c.translate(...p);c.scale(.25,.25);plane(c,0,0,0,Math.atan2(b[0]-a[0],b[1]-a[1]));c.restore();
@@ -61,7 +61,11 @@ export function drawMap(c:CanvasRenderingContext2D,data:RecapData,t:number,durat
  c.restore();
  const count=state.completed;
  const distance=overview?data.travel.distanceKm:routes.slice(0,count).reduce((s,r)=>s+r.distance,0)+(state.transferring?0:route.distance*progress);
- text(c,overview?(en?'YOUR YEAR IN ROUTES':'年度飛行足跡'):state.transferring?(en?'NEXT RECORDED FLIGHT':'下一班航班'):`${route.from} → ${route.to}`,70,1575,52,'#fff',800);
+ if(overview)text(c,en?'YOUR YEAR IN ROUTES':'年度飛行足跡',70,1575,52,'#fff',800);
+ else {
+  const badge=(code:string,cx:number)=>{c.save();c.font='800 42px ui-monospace, monospace';const w=Math.ceil(c.measureText(code).width)+32;c.fillStyle='#fffafc';c.strokeStyle='#e99aba';c.lineWidth=3;c.beginPath();c.roundRect(cx-w/2,1518,w,64,14);c.fill();c.stroke();c.textAlign='center';c.textBaseline='middle';c.fillStyle='#53384f';c.fillText(code,cx,1550);c.restore()};
+  badge(route.from,145);text(c,'→',230,1570,43,'#f9d0e2',800);badge(route.to,355);
+ }
  text(c,`${count} / ${routes.length}  ·  ${Math.round(distance).toLocaleString()} KM`,70,1650,41,'#f4d0de',800);
  text(c,en?'Illustrative routes, not flight tracks · Natural Earth / OurAirports':'示意航線，非實際航跡 · Natural Earth / OurAirports',68,1710,25,'#ffffffb8',500,945);
 }

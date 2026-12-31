@@ -47,7 +47,8 @@ export function timelineFor(routes){
   t=start+duration;
   return {transitionStart,transferDuration,start,duration,end:t,route,connected};
  });
- return {segments,overviewStart:t,duration:t+4.1};
+ // A quick network reveal, then a brief readable hold instead of idle tail time.
+ return {segments,overviewStart:t,duration:t+1.8};
 }
 
 // Time-to-record mapping is shared by playback and recording. During an
@@ -239,7 +240,7 @@ export function regionalCamera(timeline,time,frames,network){
  let frame=at(state.index,state.local);
  if(state.index===0&&time<state.segment.start)frame=mix(network,at(0,0),ease(time/state.segment.start));
  else if(state.transferring&&state.index>0)frame=mix(at(state.index-1,1),at(state.index,0),ease(state.transferProgress));
- else if(time>=timeline.overviewStart)frame=mix(at(state.index,1),network,ease((time-timeline.overviewStart)/Math.max(.01,timeline.duration-1.1-timeline.overviewStart)));
+ else if(time>=timeline.overviewStart)frame=mix(at(state.index,1),network,ease((time-timeline.overviewStart)/Math.max(.01,timeline.duration-.55-timeline.overviewStart)));
  // Keep geographic north up, with no tilt or roll.
  const x=frame.centerLon,z=-frame.centerLat;
  return {position:[x,frame.altitude,z],target:[x,0,z],up:[0,0,-1]};

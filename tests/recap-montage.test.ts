@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {airports,chaseIndices,flights,greatCircle,mapBudget,prepareItinerary,timelineFor,overviewFrame,alignItineraryLongitudes,routeGroups,clusterAirports,airportLabelLayout,denseFixture,montageState,northUpCamera,regionalFrames,regionalCamera,flightProgress} from '../experiments/recap-3d-montage/itinerary';
 describe('fictional montage planning',()=>{
  it('keeps real endpoints and unwraps international date line paths',()=>{const p=greatCircle(airports.TPE,airports.SFO);expect(p[0][0]).toBeCloseTo(airports.TPE.lon);expect(p.at(-1)![0]).toBeCloseTo(airports.SFO.lon+360);for(let i=1;i<p.length;i++)expect(Math.abs(p[i][0]-p[i-1][0])).toBeLessThan(180)});
- it('keeps connected legs continuous and classifies all six records',()=>{const routes=prepareItinerary();expect(routes.map(x=>x.tier)).toEqual(['ontime','minorDelay','delayed','ontime','minorDelay','delayed']);for(let i=1;i<routes.length;i++){expect(routes[i].connected).toBe(true);expect(routes[i].points[0][0]).toBeCloseTo(routes[i-1].points.at(-1)![0]);expect(routes[i].points[0][1]).toBeCloseTo(routes[i-1].points.at(-1)![1])}expect(timelineFor(routes).duration).toBeGreaterThanOrEqual(15);expect(timelineFor(routes).duration).toBeLessThan(20)});
+ it('keeps connected legs continuous and classifies all six records',()=>{const routes=prepareItinerary();expect(routes.map(x=>x.tier)).toEqual(['ontime','minorDelay','delayed','ontime','minorDelay','delayed']);for(let i=1;i<routes.length;i++){expect(routes[i].connected).toBe(true);expect(routes[i].points[0][0]).toBeCloseTo(routes[i-1].points.at(-1)![0]);expect(routes[i].points[0][1]).toBeCloseTo(routes[i-1].points.at(-1)![1])}expect(timelineFor(routes).duration).toBeGreaterThanOrEqual(14);expect(timelineFor(routes).duration).toBeLessThan(18)});
  it('marks disconnected records without creating a connecting route',()=>{const routes=prepareItinerary([flights[0],flights[2]]);expect(routes[1].connected).toBe(false);expect(routes).toHaveLength(2);expect(routes[1].points[0][1]).toBeCloseTo(airports.LAX.lat)});
  it('plays every flight in order, with a minimum readable flight duration',()=>{
   expect(chaseIndices(100)).toEqual(Array.from({length:100},(_,i)=>i));
@@ -112,3 +112,5 @@ describe('north-up animated tracking camera',()=>{
   for(const edge of [.18,.82])expect(flightProgress(edge-1e-8)).toBeCloseTo(flightProgress(edge+1e-8),6);
  });
 });
+
+ it('ends the map with a short 1.8-second overview rather than a long idle tail',()=>{const plan=timelineFor(prepareItinerary());expect(plan.duration-plan.overviewStart).toBeCloseTo(1.8);expect(montageState(plan,plan.duration)?.completed).toBe(plan.segments.length)});
