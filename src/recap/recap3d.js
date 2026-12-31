@@ -99,22 +99,25 @@ function routeBadges(route){
  airportBadge(route.from,99,198);label('→',169,230,28,'#f9d0e2',800);airportBadge(route.to,275,198);
 }
 // Fixed, high-contrast metadata strip for playback and exported video.
-function flightDetails(route,transferring){
+function flightDetails(route){
  ctx.save();
- rounded(ctx,52,248,616,66,12,'#21172cf5');
+ const x=52,y=256,w=616,h=66;
+ rounded(ctx,x,y,w,h,12,'#21172cf5');
  const status=route.tier==='ontime'?tr('準時','ON TIME'):route.tier==='unknown'?tr('狀態未知','UNKNOWN'):tr(`+${route.delay} 分`,`+${route.delay} MIN`);
  const fields=[
-  [64,184,tr('日期','DATE'),route.date||'—'],
-  [267,140,tr('航班','FLIGHT'),route.number||'—'],
-  [425,230,transferring?tr('下一班 · 延誤','NEXT · DELAY'):tr('出發延誤','DEPARTURE DELAY'),status]
+  [x+14,196,tr('日期','DATE'),route.date||'—'],
+  [x+238,154,tr('航班','FLIGHT'),route.number||'—'],
+  [x+420,162,tr('延誤','DELAY'),status]
  ];
- for(const [x,w,name,value] of fields){
-  label(name,x,269,14,'#e9d6e5',700,w);
-  label(String(value),x,301,27,'#fffafc',800,w);
+ for(const [left,max,name,value] of fields){
+  label(name,left,y+20,14,'#e9d6e5',700,max);
+  label(String(value),left,y+49,26,'#fffafc',800,max);
  }
- ctx.strokeStyle='#ffffff35';ctx.lineWidth=1;
- for(const x of [254,412]){ctx.beginPath();ctx.moveTo(x,259);ctx.lineTo(x,303);ctx.stroke()}
- ctx.beginPath();ctx.arc(650,265,5,0,Math.PI*2);ctx.fillStyle=palette[route.tier];ctx.fill();
+ ctx.strokeStyle='#ffffff26';ctx.lineWidth=1;
+ for(const divider of [x+224,x+406]){
+  ctx.beginPath();ctx.moveTo(divider,y+12);ctx.lineTo(divider,y+h-12);ctx.stroke();
+ }
+ ctx.beginPath();ctx.arc(x+w-16,y+16,4.5,0,Math.PI*2);ctx.fillStyle=palette[route.tier];ctx.fill();
  ctx.restore();
 }
 // Labels stay attached to their projected geographic pin as the camera
@@ -129,7 +132,7 @@ function drawAnchoredMarkers(route,overview,top,bottom){
  }
  ctx.save();ctx.beginPath();ctx.rect(0,top,DESIGN_W,bottom-top);ctx.clip();
  ctx.globalAlpha=1-smooth(.86,.999,overview);
- for(const p of anchoredAirportLabels(points,{left:10,right:DESIGN_W-10,top:Math.max(top,layout.top+322),bottom:Math.min(bottom,DESIGN_H-280)})){
+ for(const p of anchoredAirportLabels(points,{left:10,right:DESIGN_W-10,top:Math.max(top,layout.top+334),bottom:Math.min(bottom,DESIGN_H-280)})){
   ctx.strokeStyle='#c77a9fb0';ctx.lineWidth=1.25;ctx.beginPath();ctx.moveTo(p.pinX,p.pinY);ctx.lineTo(p.x,p.y+p.h);ctx.stroke();
   rounded(ctx,p.x,p.y,p.w,p.h,7,'#fffafcf5');ctx.strokeStyle='#e99aba';ctx.lineWidth=1.5;ctx.stroke();
   ctx.font='800 15px ui-monospace, monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#53384f';ctx.fillText(p.code,p.x+p.w/2,p.y+p.h/2,p.w-12);
@@ -137,7 +140,7 @@ function drawAnchoredMarkers(route,overview,top,bottom){
  ctx.restore();
 }
 function drawOverviewMarkers(override,exploring=false){
- const top=exploring?layout.top+322:overviewBounds.bandTop,bottom=exploring?DESIGN_H-305:overviewBounds.bandBottom,projected=override??[];
+ const top=exploring?layout.top+334:overviewBounds.bandTop,bottom=exploring?DESIGN_H-305:overviewBounds.bandBottom,projected=override??[];
  if(!override)for(const marker of markers.values()){
   if(!globeVisible(marker.group.position,camera.position))continue;
   const v=marker.group.position.clone().project(camera),x=(v.x*.5+.5)*DESIGN_W,y=(-v.y*.5+.5)*DESIGN_H;
@@ -162,14 +165,13 @@ function drawOverviewMarkers(override,exploring=false){
 }
 function drawOverlay(time,segment,progress,completed,distance,overview,transferring=false){
  ctx.setTransform(layout.scale,0,0,layout.scale,0,0);
- const top=ctx.createLinearGradient(0,0,0,layout.top+330);top.addColorStop(0,'#21172deb');top.addColorStop(.65,'#5d345eaa');top.addColorStop(1,'#5d345e00');ctx.fillStyle=top;ctx.fillRect(0,0,DESIGN_W,layout.top+330);
+ const top=ctx.createLinearGradient(0,0,0,layout.top+342);top.addColorStop(0,'#21172deb');top.addColorStop(.65,'#5d345eaa');top.addColorStop(1,'#5d345e00');ctx.fillStyle=top;ctx.fillRect(0,0,DESIGN_W,layout.top+342);
  const bottom=ctx.createLinearGradient(0,DESIGN_H-340,0,DESIGN_H);bottom.addColorStop(0,'#35233e00');bottom.addColorStop(.45,'#523556c9');bottom.addColorStop(1,'#21172df5');ctx.fillStyle=bottom;ctx.fillRect(0,DESIGN_H-340,DESIGN_W,340);
  ctx.save();ctx.translate(layout.x,layout.top);
  label('DELAY QUEEN  /  '+year,52,142/1.5,28/1.5,'#efc5dc',700);label(fictional?'FICTIONAL FLIGHTS':tr('這一年的飛行足跡','YOUR YEAR IN ROUTES'),52,238/1.5,32/1.5,'#d9ccd9',700);ctx.strokeStyle='#ffffff55';ctx.lineWidth=2/1.5;ctx.beginPath();ctx.moveTo(52,275/1.5);ctx.lineTo(668,275/1.5);ctx.stroke();
  const route=segment?.route;
  if(!overview&&route){
-  routeBadges(route);flightDetails(route,transferring);
-  if(!transferring){const show=smooth(.66,.94,progress);ctx.save();ctx.globalAlpha=show;label(airports[route.to].city,350,228,20,'#fffafc',700,310);ctx.restore()}
+  routeBadges(route);flightDetails(route);
  }
  if(overview){label(tr(`${routes.length} 班航班 · ${visitedCodes.size} 座機場 · ${visitedCountries.size} 個國家／地區`,`${routes.length} FLIGHTS · ${visitedCodes.size} AIRPORTS · ${visitedCountries.size} COUNTRIES/REGIONS`),52,220,18,'#f0dce9',750);label(tr(`${pairCount} 條航線 · 重複航班已合併`,`${pairCount} ROUTES · REPEATED FLIGHTS COMBINED`),52,255,15,'#f0dce9',650);if(visitedCodes.size>8)label(tr('鄰近機場合併顯示','NEARBY AIRPORTS GROUPED FOR CLARITY'),52,283,14,'#f0dce9',600)}
  ctx.restore();ctx.save();ctx.translate(layout.x,layout.bottom);
