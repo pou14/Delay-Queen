@@ -50,3 +50,22 @@ export function sphericalCamera(pose,fit,wide=0){
  const position=target.clone().addScaledVector(normal,distance*Math.cos(tilt)).addScaledVector(north,-distance*Math.sin(tilt));
  return {position,target,up:north};
 }
+
+// Interactive camera is a separate, playback-only state. The animation and
+// file export never consult it unless a viewer explicitly moves the globe.
+const limit=(value,min,max)=>Math.max(min,Math.min(max,value));
+export function orbitFromCamera(position){
+ const n=position.clone().normalize();
+ return {lon:Math.atan2(-n.z,n.x)/RAD,lat:Math.asin(limit(n.y,-1,1))/RAD,altitude:Math.max(3,position.length()-EARTH_RADIUS)};
+}
+export function orbitGlobe(state,dx=0,dy=0,zoom=1){
+ if(![dx,dy,zoom].every(Number.isFinite)||zoom<=0)return state;
+ const sensitivity=2*state.altitude*Math.tan(39*RAD/2)/1280;
+ const latitude=limit(state.lat+dy*sensitivity,-89.5,89.5);
+ const longitude=state.lon-dx*sensitivity/Math.max(.25,Math.cos(state.lat*RAD));
+ return {lon:((longitude+180)%360+360)%360-180,lat:latitude,altitude:limit(state.altitude/zoom,3,400)};
+}
+export function globeOrbitCamera(state){
+ const position=globePoint(state.lon,state.lat,state.altitude);
+ return {position,target:new THREE.Vector3(),up:northAt(position.clone().normalize())};
+}

@@ -8,6 +8,7 @@ import {renderRecapCard} from './recapRenderer';
 import {presentRecap,recapPlaybackSize} from './recapViewport';
 import type {RecapPlayback} from './recapSound';
 import {loadRecapMontage} from './recapMontage';
+import {bindGlobeGestures} from './recapGlobeGestures';
 import type {MontageRenderer} from './recap3d.js';
 import type {Intensity} from './recapNarration';
 import './recap.css';
@@ -42,6 +43,14 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
  const exportTrigger=useRef<HTMLButtonElement>(null),exportPanel=useRef<HTMLDivElement>(null),exportClose=useRef<HTMLButtonElement>(null);
  const resumeAfterExport=useRef(startExport),resumeAfterVisibility=useRef(false);
  const transition=useRef<{canvas:HTMLCanvasElement;start:number}|null>(null),revision=useRef(0);
+ const globeSurface=useRef<HTMLDivElement>(null);
+ const globeReady=card.id==='map'&&mapState==='3d'&&!isPlaying&&!exportOpen&&position>=card.duration-1e-6;
+ const moveGlobe=(dx:number,dy:number,zoom:number)=>{montage.current?.moveGlobe(dx,dy,zoom);revision.current++};
+ const resetGlobe=()=>{montage.current?.resetGlobe();revision.current++};
+ useEffect(()=>{
+  const element=globeSurface.current;if(!globeReady||!element)return;
+  return bindGlobeGestures(element,(dx,dy,zoom)=>{montage.current?.moveGlobe(dx,dy,zoom);revision.current++});
+ },[globeReady]);
  useEffect(()=>{const previousFocus=document.activeElement as HTMLElement|null;const image=new Image();image.src='/branding/logo-mark.png';logo.current=image;closeRef.current?.focus();const old=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{controller.current?.abort();document.body.style.overflow=old;logo.current=null;previousFocus?.focus()}},[]);
  useEffect(()=>{let active=true;montagePending.current=!!data.routes.length;setMapState(data.routes.length?'loading':'none');if(data.routes.length){loadRecapMontage(data,en,1080).then(value=>{if(!active){value.dispose();return}montage.current=value;montagePending.current=false;setMapState('3d')},(error:unknown)=>{if(active){console.warn('[Delay Queen] 3D map initialization failed:',error);montagePending.current=false;setMapState('fallback')}})}return()=>{active=false;montage.current?.dispose();montage.current=null}},[data,en]);
  useEffect(()=>{
@@ -103,17 +112,17 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
   document.addEventListener('visibilitychange',visibility);
   return()=>document.removeEventListener('visibilitychange',visibility)
  },[exportOpen,scenes]);
- const seek=(v:number)=>{const current=scenes[cardRef.current];time.current=Math.max(0,Math.min(current.duration,v));playing.current=false;setPlaying(false);setPosition(time.current);revision.current++};
+ const seek=(v:number)=>{const current=scenes[cardRef.current];if(v<current.duration-1e-6)resetGlobe();time.current=Math.max(0,Math.min(current.duration,v));playing.current=false;setPlaying(false);setPosition(time.current);revision.current++};
  const go=(index:number)=>{
   if(index<0||index>=scenes.length||index===cardRef.current||controller.current||exportOpen)return;
   const old=transition.current;if(old)old.canvas.width=old.canvas.height=0;
   transition.current=null;
   const target=canvas.current;
   if(target&&!reducedMotion){const snapshot=document.createElement('canvas');snapshot.width=target.width;snapshot.height=target.height;snapshot.getContext('2d')?.drawImage(target,0,0);transition.current={canvas:snapshot,start:0}}
-  cardRef.current=index;time.current=0;playing.current=true;revision.current++;
+  resetGlobe();cardRef.current=index;time.current=0;playing.current=true;revision.current++;
   setCardIndex(index);setPosition(0);setPlaying(true);
  };
- const toggle=()=>{const current=scenes[cardRef.current];if(time.current>=current.duration){time.current=0;setPosition(0);playing.current=true}else playing.current=!playing.current;revision.current++;setPlaying(playing.current)};
+ const toggle=()=>{const current=scenes[cardRef.current];if(time.current>=current.duration){resetGlobe();time.current=0;setPosition(0);playing.current=true}else playing.current=!playing.current;revision.current++;setPlaying(playing.current)};
  const previous=()=>go(cardRef.current-1);
  const next=()=>go(cardRef.current+1);
  const openExport=()=>{audio.pause();resumeAfterExport.current=playing.current;playing.current=false;setPlaying(false);setError('');setFile(null);setExportMode(null);setExportOpen(true)};
@@ -151,7 +160,7 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
  return <div ref={overlay} className="recap-overlay" role="dialog" aria-modal="true" aria-label={tr('年度飛行回顧','Annual flight recap')} onKeyDown={e=>{
   if(e.key==='Tab'){
    const scope=exportOpen?exportPanel.current:overlay.current;
-   const nodes=Array.from(scope?.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)')??[]).filter(node=>node.getClientRects().length>0);
+   const nodes=Array.from(scope?.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled), [tabindex="0"]')??[]).filter(node=>node.getClientRects().length>0);
    const first=nodes[0],last=nodes[nodes.length-1];
    if(!first){e.preventDefault();return}
    if(!nodes.includes(document.activeElement as HTMLElement)){e.preventDefault();(e.shiftKey?last:first)?.focus()}
@@ -176,11 +185,25 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
    </div>
    <div className="recap-card-art">
     <p className="recap-sr-only">{tr(`${year} 年：${data.stats.done} 班已完成，${data.known.length} 班已知出發延誤，${data.stats.delayed} 班延誤。`,`${year}: ${data.stats.done} completed flights, ${data.known.length} with known departure delays, ${data.stats.delayed} delayed.`)}</p>
-    <canvas ref={canvas} data-map-renderer={mapState} data-recap-timeline={JSON.stringify(scenes)} data-card-index={cardIndex} data-card-id={card.id} width="720" height="1280" aria-label={tr('年度飛行回顧動畫','Annual flight recap animation')}/>
-    <div className="recap-tap-zones">
+    <canvas ref={canvas} data-map-renderer={mapState} data-globe-ready={globeReady} data-recap-timeline={JSON.stringify(scenes)} data-card-index={cardIndex} data-card-id={card.id} width="720" height="1280" aria-label={tr('年度飛行回顧動畫','Annual flight recap animation')}/>
+    {globeReady?<><div ref={globeSurface} className="recap-globe-surface" tabIndex={0} role="group" aria-label={tr('互動地球：拖曳旋轉，雙指或滾輪縮放','Interactive globe: drag to rotate, pinch or scroll to zoom')} onKeyDown={e=>{
+     const actions:Record<string,[number,number,number]>={ArrowLeft:[60,0,1],ArrowRight:[-60,0,1],ArrowUp:[0,60,1],ArrowDown:[0,-60,1],'+':[0,0,1.3],'=':[0,0,1.3],'-':[0,0,1/1.3]};
+     if(e.key==='Home'){e.preventDefault();e.stopPropagation();resetGlobe()}
+     else if(actions[e.key]){e.preventDefault();e.stopPropagation();moveGlobe(...actions[e.key])}
+    }}/>
+    <div className="recap-globe-toolbar">
+     <small>{tr('拖曳旋轉 · 雙指／滾輪縮放','Drag to rotate · Pinch / scroll to zoom')}</small>
+     <div className="recap-globe-actions">
+      <button className="recap-globe-mobile-nav" type="button" data-tap="previous" aria-label={tr('上一幕','Previous scene')} onClick={previous}>‹</button>
+      <button type="button" onClick={()=>moveGlobe(0,0,1/1.35)} aria-label={tr('縮小地球','Zoom out globe')}>−</button>
+      <button type="button" onClick={resetGlobe}>{tr('重設視角','Reset view')}</button>
+      <button type="button" onClick={()=>moveGlobe(0,0,1.35)} aria-label={tr('放大地球','Zoom in globe')}>+</button>
+      <button className="recap-globe-mobile-nav" type="button" data-tap="next" aria-label={tr('下一幕','Next scene')} onClick={next}>›</button>
+     </div>
+    </div></>:<div className="recap-tap-zones">
      <button type="button" data-tap="previous" aria-label={tr('上一幕','Previous scene')} disabled={cardIndex===0||exportOpen} onClick={previous}/>
      <button type="button" data-tap="next" aria-label={tr('下一幕','Next scene')} disabled={cardIndex===scenes.length-1||exportOpen} onClick={next}/>
-    </div>
+    </div>}
     {card.id==='map'&&mapState==='loading'&&<div className="recap-map-loading" role="status">{tr('正在載入 3D 飛行地圖…','Loading 3D flight map…')}</div>}
    </div>
    {(card.id==='map'||card.id==='final')&&<div className="recap-story-notices">
@@ -191,7 +214,7 @@ export default function RecapPlayer({flights,airports,year,english:en,onClose,st
    <div className="recap-mobile-hint">{cardIndex===scenes.length-1?tr('回顧完成 · 左側返回','Recap complete · tap left to go back'):tr('點左側返回 · 點右側繼續','Tap left to go back · right to continue')}</div>
    <div className="recap-card-controls">
     <div className="recap-card-meta"><span>{tr(`第 ${cardIndex+1} / ${scenes.length} 張`,`Card ${cardIndex+1} / ${scenes.length}`)}</span><span>{!isPlaying&&position>=card.duration&&cardIndex<scenes.length-1?tr('點下一張繼續','Tap Next to continue'):tr('依自己的步調回顧','At your own pace')}</span></div>
-    <input type="range" min="0" max={card.duration} step="0.1" value={position} onChange={e=>seek(Number(e.target.value))} aria-label={tr('播放進度','Playback position')} disabled={exportOpen}/>
+    <input type="range" min="0" max={card.duration} step="any" value={position} onChange={e=>seek(Number(e.target.value))} aria-label={tr('播放進度','Playback position')} disabled={exportOpen}/>
     <div className="recap-control-row">
      <button onClick={previous} disabled={cardIndex===0||exportOpen} aria-label={tr('上一幕','Previous scene')}>{tr('上一張','Back')}</button>
      <button onClick={toggle} disabled={exportOpen} aria-label={playLabel}>{isPlaying?tr('暫停','Pause'):position>=card.duration?tr('重播','Replay'):tr('播放','Play')}</button>

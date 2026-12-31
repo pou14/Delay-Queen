@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {applyDelayQueenLivery} from './recapLivery.js';
-import {EARTH_RADIUS,globePoint,northAt,globeVisible,overviewGlobeFit,sphericalCamera} from './recapGlobe.js';
+import {EARTH_RADIUS,globePoint,northAt,globeVisible,overviewGlobeFit,sphericalCamera,orbitFromCamera,orbitGlobe,globeOrbitCamera} from './recapGlobe.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
@@ -30,7 +30,13 @@ const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 const palette={ontime:statusColors.onTime,minorDelay:statusColors.minorDelay,delayed:statusColors.delayed,unknown:statusColors.unknown};
 let aircraftSpan=1;
 let renderer,scene,camera,aircraft,aircraftShadow,shadowTexture,ktxLoader,lines=[],markers=new Map(),disposed=false,lost=false;
-let renderW=width,renderH=width*16/9,currentCaption='';
+let renderW=width,renderH=width*16/9,currentCaption='',orbit=null;
+function moveGlobe(dx,dy,zoom){
+ if(disposed||lost)return;
+ if(!orbit){const pose=regionalCamera(timeline,timeline.duration,regionFrames,networkFrame);const settled=sphericalCamera(pose,globeFit,globeFit.local?0:1);orbit=orbitFromCamera(settled.position)}
+ orbit=orbitGlobe(orbit,dx,dy,zoom);
+}
+function resetGlobe(){orbit=null}
 const position=globePoint;
 const pathAt=(route,t)=>{const n=clamp(t,0,1)*(route.points.length-1),i=Math.min(route.points.length-2,Math.floor(n)),u=n-i,a=route.points[i],b=route.points[i+1];return position(lerp(a[0],b[0],u),lerp(a[1],b[1],u))};
 const direction=(route,t)=>{const up=pathAt(route,t).normalize(),a=pathAt(route,Math.max(0,t-.006)),b=pathAt(route,Math.min(1,t+.006)),v=b.sub(a);v.addScaledVector(up,-v.dot(up));return v.lengthSq()>1e-10?v.normalize():northAt(up)};
@@ -96,8 +102,8 @@ function drawAnchoredMarkers(route,overview,top,bottom){
  }
  ctx.restore();
 }
-function drawOverviewMarkers(override){
- const top=overviewBounds.bandTop,bottom=overviewBounds.bandBottom,projected=override??[];
+function drawOverviewMarkers(override,exploring=false){
+ const top=exploring?245:overviewBounds.bandTop,bottom=exploring?975:overviewBounds.bandBottom,projected=override??[];
  if(!override)for(const marker of markers.values()){
   if(!globeVisible(marker.group.position,camera.position))continue;
   const v=marker.group.position.clone().project(camera),x=(v.x*.5+.5)*DESIGN_W,y=(-v.y*.5+.5)*DESIGN_H;
@@ -184,7 +190,8 @@ function render(time){
  const pose=regionalCamera(timeline,time,regionFrames,networkFrame);
  const opening=1-smooth(0,timeline.segments[0].start,time);
  const wide=Math.max(opening,globeFit.local?0:overview);
- const view=sphericalCamera(pose,globeFit,wide);
+ const exploring=!!orbit&&time>=timeline.duration-1e-5;
+ const view=exploring?globeOrbitCamera(orbit):sphericalCamera(pose,globeFit,wide);
  camera.position.copy(view.position);camera.up.copy(view.up);camera.lookAt(view.target);camera.updateMatrixWorld();
  const cameraDistance=camera.position.distanceTo(point);
  const worldPerPixel=2*cameraDistance*Math.tan(39*Math.PI/360)/DESIGN_H;
@@ -200,9 +207,9 @@ function render(time){
  const bg=ctx.createLinearGradient(0,0,0,renderH);bg.addColorStop(0,'#17132e');bg.addColorStop(.57,'#5d345e');bg.addColorStop(1,'#d982a4');ctx.fillStyle=bg;ctx.fillRect(0,0,renderW,renderH);
  ctx.drawImage(renderer.domElement,0,0,renderW,renderH);
  let dualPoints;
- if(globeFit.dual&&overview>.72){ctx.save();ctx.globalAlpha=smooth(.72,.999,overview);dualPoints=drawTwoHemispheres(bg);ctx.restore()}
+ if(!exploring&&globeFit.dual&&overview>.72){ctx.save();ctx.globalAlpha=smooth(.72,.999,overview);dualPoints=drawTwoHemispheres(bg);ctx.restore()}
  ctx.setTransform(renderW/DESIGN_W,0,0,renderH/DESIGN_H,0,0);
- if(overview>=.999)drawOverviewMarkers(dualPoints);else if(!(globeFit.dual&&overview>.72))drawAnchoredMarkers(route,overview,overviewBounds.bandTop*overview,DESIGN_H-(DESIGN_H-overviewBounds.bandBottom)*overview);
+ if(overview>=.999)drawOverviewMarkers(dualPoints,exploring);else if(!(globeFit.dual&&overview>.72))drawAnchoredMarkers(route,overview,overviewBounds.bandTop*overview,DESIGN_H-(DESIGN_H-overviewBounds.bandBottom)*overview);
  drawOverlay(time,segment,progress,completed,distance,overview>.7,transferring);
 }
 
@@ -214,5 +221,5 @@ function render(time){
   shadowTexture?.dispose();ktxLoader?.dispose();renderer?.dispose();renderer?.forceContextLoss();output.width=output.height=0;
  }
  try{await init()}catch(error){dispose();throw error}
- return {canvas:output,render(time,caption=''){currentCaption=caption;render(time)},resize,dispose};
+ return {canvas:output,render(time,caption=''){currentCaption=caption;render(time)},resize,dispose,moveGlobe,resetGlobe};
 }

@@ -221,3 +221,41 @@ test('recap audio retries blocked playback and pauses for export and close',asyn
  await dialog.getByRole('button',{name:'Close',exact:true}).click();await expect(dialog).toHaveCount(0);
  expect(await page.evaluate(()=>(window as Window & {soundEvents:string[]}).soundEvents.at(-1))).toBe('pause');
 });
+
+for(const mobile of [false,true])test(`finished globe supports exploration and reset (${mobile?'mobile':'desktop'})`,async({page})=>{
+ test.setTimeout(90000);
+ await page.setViewportSize(mobile?{width:390,height:844}:{width:1100,height:900});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await setup(page,true);
+ await page.getByRole('button',{name:'Play Annual Recap'}).click();
+ const dialog=page.getByRole('dialog',{name:'Annual flight recap'}),canvas=dialog.locator('canvas');
+ await expect(canvas).toHaveAttribute('data-map-renderer','3d',{timeout:30000});
+ const scenes:{id:string;duration:number}[]=JSON.parse((await canvas.getAttribute('data-recap-timeline'))!);
+ const index=scenes.findIndex(s=>s.id==='map');
+ await dialog.locator(`[data-card-target="${index}"]`).click();
+ await expect(canvas).toHaveAttribute('data-globe-ready','true',{timeout:30000});
+ const surface=dialog.locator('.recap-globe-surface');
+ await expect(surface).toBeVisible();
+ await page.waitForTimeout(400);
+ const snapshot=()=>canvas.evaluate((el:HTMLCanvasElement)=>el.toDataURL());
+ const original=await snapshot(),bounds=(await surface.boundingBox())!;
+ if(mobile){
+  // Two touch pointers drive the same handler as a native pinch.
+  await surface.evaluate(el=>{
+   const send=(type:string,id:number,x:number,y:number)=>el.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:'touch',clientX:x,clientY:y,bubbles:true,cancelable:true}));
+   send('pointerdown',1,120,400);send('pointerdown',2,220,400);send('pointermove',1,80,400);send('pointermove',2,260,400);send('pointerup',1,80,400);send('pointerup',2,260,400);
+  });
+ }else{
+  await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height*.45);await page.mouse.down();await page.mouse.move(bounds.x+bounds.width*.8,bounds.y+bounds.height*.45,{steps:8});await page.mouse.up();
+ }
+ await expect.poll(snapshot).not.toBe(original);
+ await expect(canvas).toHaveAttribute('data-card-id','map');
+ const moved=await snapshot();
+ await dialog.getByRole('button',{name:'Zoom in globe'}).click();
+ await expect.poll(snapshot).not.toBe(moved);
+ await dialog.getByRole('button',{name:'Reset view'}).click();
+ await expect.poll(snapshot).toBe(original);
+ await dialog.getByRole('button',{name:'Next scene'}).click();
+ await expect(canvas).not.toHaveAttribute('data-card-id','map');
+ await expect(surface).toHaveCount(0);
+});
