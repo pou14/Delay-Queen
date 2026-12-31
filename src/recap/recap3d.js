@@ -7,7 +7,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {Line2} from 'three/addons/lines/Line2.js';
 import {LineGeometry} from 'three/addons/lines/LineGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
-import globalLand from './natural-earth-land.json';
+import {addGlobeGeography} from './recapGlobeGeography.js';
 import {statusColors} from '../status-colors';
 import {routeGroups,clusterAirports,airportLabelLayout,montageState,flightProgress,anchoredAirportLabels} from '../../experiments/recap-3d-montage/itinerary.js';
 
@@ -30,26 +30,10 @@ let renderer,scene,camera,aircraft,aircraftShadow,shadowTexture,ktxLoader,lines=
 let renderW=width,renderH=width*16/9,currentCaption='';
 const position=(lon,lat,height=0)=>new THREE.Vector3(...globeUnit(lon,lat)).multiplyScalar(R+height);
 const pathAt=(route,t)=>new THREE.Vector3(...globeRoutePoint(route,t));
-const mapPaint={ocean:'#e6d9ef',land:'#faf9f6',coast:'#c7becb',border:'#d5ced6'};
-// An equirectangular texture projected on a real spherical mesh. Existing
-// Natural Earth data is bundled; no map tiles, token or external requests.
+// Detailed global geography is vector geometry on the actual sphere.
+// The coastlines and borders stay sharp at any zoom level.
 function globeMesh(){
- const canvas=document.createElement('canvas');canvas.width=4096;canvas.height=2048;
- const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
- const x=lon=>(lon+180)*w/360,y=lat=>(90-lat)*h/180;
- c.fillStyle=mapPaint.ocean;c.fillRect(0,0,w,h);
- c.fillStyle=mapPaint.land;c.strokeStyle=mapPaint.coast;c.lineWidth=1.4;c.lineJoin='round';
- for(const ring of globalLand){
-  if(ring.length<3)continue;
-  const points=[];let prev=ring[0][0];
-  for(const [raw,lat] of ring){let lon=raw;while(lon-prev>180)lon-=360;while(lon-prev< -180)lon+=360;points.push([lon,lat]);prev=lon}
-  const west=Math.min(...points.map(p=>p[0])),east=Math.max(...points.map(p=>p[0]));
-  for(let shift=Math.ceil((-180-east)/360)*360;shift<=180-west;shift+=360){
-   c.beginPath();points.forEach(([lon,lat],i)=>i?c.lineTo(x(lon+shift),y(lat)):c.moveTo(x(lon+shift),y(lat)));c.closePath();c.fill();c.stroke();
-  }
- }
- const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
- const mesh=new THREE.Mesh(new THREE.SphereGeometry(R,160,96),new THREE.MeshBasicMaterial({map:texture,toneMapped:false}));scene.add(mesh);
+ addGlobeGeography(scene);
  // A subtle rim is applied as a separate back-face shader, preserving map colors.
  const atmosphere=new THREE.Mesh(new THREE.SphereGeometry(R*1.012,96,64),new THREE.ShaderMaterial({
   uniforms:{tint:{value:new THREE.Color('#e8bfdc')}},
