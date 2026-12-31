@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {applyDelayQueenLivery} from './recapLivery.js';
 import {globeViewport} from './recapGlobeViewport.js';
+import {drawRecapHeader} from './recapHeader';
 import {EARTH_RADIUS,globePoint,northAt,globeVisible,overviewGlobeFit,sphericalCamera,orbitFromCamera,orbitGlobe,globeOrbitCamera} from './recapGlobe.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
@@ -170,7 +171,7 @@ function drawOverlay(time,segment,progress,completed,distance,overview,transferr
  const top=ctx.createLinearGradient(0,0,0,layout.top+342);top.addColorStop(0,'#21172deb');top.addColorStop(.65,'#5d345eaa');top.addColorStop(1,'#5d345e00');ctx.fillStyle=top;ctx.fillRect(0,0,DESIGN_W,layout.top+342);
  const bottom=ctx.createLinearGradient(0,DESIGN_H-340,0,DESIGN_H);bottom.addColorStop(0,'#35233e00');bottom.addColorStop(.45,'#523556c9');bottom.addColorStop(1,'#21172df5');ctx.fillStyle=bottom;ctx.fillRect(0,DESIGN_H-340,DESIGN_W,340);
  ctx.save();ctx.translate(layout.x,layout.top);
- label('DELAY QUEEN  /  '+year,52,142/1.5,28/1.5,'#efc5dc',700);label(fictional?'FICTIONAL FLIGHTS':tr('這一年的飛行足跡','YOUR YEAR IN ROUTES'),52,238/1.5,32/1.5,'#d9ccd9',700);ctx.strokeStyle='#ffffff55';ctx.lineWidth=2/1.5;ctx.beginPath();ctx.moveTo(52,275/1.5);ctx.lineTo(668,275/1.5);ctx.stroke();
+ ctx.save();ctx.scale(2/3,2/3);drawRecapHeader(ctx,year,fictional?'FICTIONAL FLIGHTS':tr('這一年的飛行足跡','YOUR YEAR IN ROUTES'));ctx.restore();
  const route=segment?.route;
  if(!overview&&route){
   routeBadges(route);flightDetails(route);
