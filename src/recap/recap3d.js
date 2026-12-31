@@ -102,7 +102,9 @@ function routeBadges(route){
 function flightDetails(route){
  ctx.save();
  const x=52,y=256,w=616,h=66;
- rounded(ctx,x,y,w,h,12,'#21172cf5');
+ const panel=ctx.createLinearGradient(x,y,x,y+h);
+ panel.addColorStop(0,'#765d79');panel.addColorStop(1,'#66516d');
+ rounded(ctx,x,y,w,h,12,panel);ctx.strokeStyle='#f1d9e54d';ctx.lineWidth=1;ctx.stroke();
  const status=route.tier==='ontime'?tr('準時','ON TIME'):route.tier==='unknown'?tr('狀態未知','UNKNOWN'):tr(`+${route.delay} 分`,`+${route.delay} MIN`);
  const fields=[
   [x+14,196,tr('日期','DATE'),route.date||'—'],
