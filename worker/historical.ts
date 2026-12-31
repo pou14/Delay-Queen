@@ -32,6 +32,26 @@ export async function reserveHistorical(db:D1Database,user:string,now:number,req
  const month=new Date(now).toISOString().slice(0,7);
  return !!await db.prepare(historicalAccounting+` INSERT INTO aerodatabox_reservations SELECT ?,?,?,2,? FROM accounting WHERE requests<? AND units+2<=? AND (?=0 OR EXISTS (SELECT 1 FROM latest WHERE valid=1 AND reset_at>? AND observed_at+request_reset*1000>? AND observed_at+unit_reset*1000>? AND observed_at+hard_reset*1000>?)) AND (SELECT COUNT(*) FROM aerodatabox_reservations WHERE attempted_at>? AND attempted_at<=?)=0 AND NOT EXISTS (SELECT 1 FROM provider_controls WHERE provider='aerodatabox' AND disabled=1) ${manualRateGuard} RETURNING id`).bind(p.start,p.end,now,externalRequests,externalUnits,crypto.randomUUID(),user,month,now,Math.min(190,requestLimit),Math.min(380,unitLimit),requireQuota?1:0,now,now,now,now,now-1000,now,...manualRateBindings(user,now,true)).first()
 }
+// Stored raw verification is intentionally used here, not latestQuota's
+// computed validity. All reset times must have elapsed with clock-skew margin.
+// A newer invalid observation or a used renewal lock blocks another attempt.
+export async function claimHistoricalRenewal(db:D1Database,now:number){
+ const eligible=`SELECT 1 FROM provider_quota_headers q
+ WHERE q.id=(SELECT id FROM provider_quota_headers WHERE observed_at<=? ORDER BY observed_at DESC,rowid DESC LIMIT 1)
+ AND q.valid=1 AND q.unit_limit=400 AND q.request_limit>=190 AND q.hard_limit>=190
+ AND q.reset_at IS NOT NULL AND q.reset_at<=?
+ AND q.observed_at+q.request_reset*1000<=?
+ AND q.observed_at+q.unit_reset*1000<=?
+ AND q.observed_at+q.hard_reset*1000<=?
+ AND q.observed_at>(SELECT COALESCE(MAX(attempted_at),0) FROM provider_bootstrap_lock WHERE provider='aerodatabox')-1
+ AND NOT EXISTS (SELECT 1 FROM provider_controls WHERE provider='aerodatabox' AND disabled=1)`;
+ const cutoff=now-300000;
+ return !!await db.prepare(`INSERT INTO provider_bootstrap_lock SELECT 'aerodatabox',? WHERE EXISTS (${eligible})
+ ON CONFLICT(provider) DO UPDATE SET attempted_at=excluded.attempted_at
+ WHERE provider_bootstrap_lock.attempted_at<(
+ SELECT reset_at FROM provider_quota_headers WHERE observed_at<=? ORDER BY observed_at DESC,rowid DESC LIMIT 1)
+ RETURNING provider`).bind(now,now,cutoff,cutoff,cutoff,cutoff,now).first();
+}
 export async function historicalLookup(env:Env,user:Pick<User,'id'|'role'>,number:string,date:string,now=Date.now()){
  if(!['admin','member'].includes(user.role??''))throw Error('Historical search requires membership.');
  const control=await env.DB.prepare("SELECT disabled FROM provider_controls WHERE provider='aerodatabox'").first<{disabled:number}>();if(control?.disabled)throw Error('Historical provider requests are disabled by the emergency switch.');const units=bounded(env.AERODATABOX_MONTHLY_UNIT_LIMIT,380),limit=bounded(env.AERODATABOX_MONTHLY_REQUEST_LIMIT,190);
@@ -40,7 +60,19 @@ export async function historicalLookup(env:Env,user:Pick<User,'id'|'role'>,numbe
  if(!historicalWindow(date,now))return {matches:[],source:'aerodatabox' as const,checked_at:now,message:'This date is outside the supported historical window. Enter the flight manually.'};
  const key=`aerodatabox:${number}:${date}`;const cache=await env.DB.prepare('SELECT payload,received_at FROM provider_cache WHERE cache_key=? AND owner_id=? AND expires_at>?').bind(key,'shared',now).first<{payload:string;received_at:number}>();if(cache){await env.DB.prepare("INSERT INTO provider_cache_events VALUES ('aerodatabox',?,?)").bind(user.id,now).run();return {matches:JSON.parse(cache.payload) as FlightMatch[],source:'aerodatabox' as const,checked_at:cache.received_at,message:(JSON.parse(cache.payload) as FlightMatch[]).length?'Cached AeroDataBox results; confirm the correct flight.':'No historical match found. Enter the flight manually.'}}
  const claim=crypto.randomUUID(),lock=await env.DB.prepare('INSERT INTO provider_locks VALUES (?,?,?) ON CONFLICT(cache_key) DO UPDATE SET claim=excluded.claim,expires_at=excluded.expires_at WHERE provider_locks.expires_at<? RETURNING claim').bind(key,claim,now+30000,now).first();if(!lock)throw Error('A lookup for this flight is already in progress. Try again shortly.');
- try{const cached=await env.DB.prepare('SELECT payload,received_at FROM provider_cache WHERE cache_key=? AND owner_id=? AND expires_at>?').bind(key,'shared',now).first<{payload:string;received_at:number}>();if(cached){await env.DB.prepare("INSERT INTO provider_cache_events VALUES ('aerodatabox',?,?)").bind(user.id,now).run();return {matches:JSON.parse(cached.payload) as FlightMatch[],source:'aerodatabox' as const,checked_at:cached.received_at,message:(JSON.parse(cached.payload) as FlightMatch[]).length?'Cached AeroDataBox results.':'No historical match found. Enter the flight manually.'}}const quota=await latestQuota(env.DB,now),p=quota?.valid&&quota.reset_at&&quota.reset_at>now?{start:now-32*day,end:quota.reset_at}:null,er=historicalExternal(env.AERODATABOX_EXTERNAL_REQUESTS),eu=historicalExternal(env.AERODATABOX_EXTERNAL_UNITS);if(!p||er===null||eu===null)throw Error('AeroDataBox quota headers are unavailable or expired. Manual entry is available.');if(!await reserveHistorical(env.DB,user.id,now,limit,units,p,er,eu,true)){const retry=await manualRetryAfter(env.DB,user.id,now);if(retry)throw new ManualRateLimitError(retry);throw Error('AeroDataBox allowance or rate limit reached. Manual entry is available.')};const matches=await new AeroDataBoxProvider(env.AERODATABOX_API_KEY,fetch,async(response,durationMs)=>{await recordQuotaHeaders(env.DB,response.headers,Date.now(),{status:response.status,duration_ms:durationMs})}).search(number,date),received=Date.now();await env.DB.prepare('INSERT INTO provider_cache VALUES (?,?,?,?,?) ON CONFLICT(cache_key) DO UPDATE SET payload=excluded.payload,received_at=excluded.received_at,expires_at=excluded.expires_at').bind(key,'shared',JSON.stringify(matches),received,received+hour).run();return {matches,source:'aerodatabox' as const,checked_at:received,message:matches.length?'AeroDataBox results. Confirm the correct flight.':'No historical match found. Enter the flight manually.'}}finally{await env.DB.prepare('DELETE FROM provider_locks WHERE cache_key=? AND claim=?').bind(key,claim).run()}
+ try{const cached=await env.DB.prepare('SELECT payload,received_at FROM provider_cache WHERE cache_key=? AND owner_id=? AND expires_at>?').bind(key,'shared',now).first<{payload:string;received_at:number}>();if(cached){await env.DB.prepare("INSERT INTO provider_cache_events VALUES ('aerodatabox',?,?)").bind(user.id,now).run();return {matches:JSON.parse(cached.payload) as FlightMatch[],source:'aerodatabox' as const,checked_at:cached.received_at,message:(JSON.parse(cached.payload) as FlightMatch[]).length?'Cached AeroDataBox results.':'No historical match found. Enter the flight manually.'}}const quota=await latestQuota(env.DB,now),p=quota?.valid&&quota.reset_at&&quota.reset_at>now?{start:now-32*day,end:quota.reset_at}:null,er=historicalExternal(env.AERODATABOX_EXTERNAL_REQUESTS),eu=historicalExternal(env.AERODATABOX_EXTERNAL_UNITS);if(er===null||eu===null)throw Error('AeroDataBox quota headers are unavailable or expired. Manual entry is available.');if(!p){
+  if(env.AERODATABOX_AUTO_RENEWAL_ENABLED==='false')throw Error('AeroDataBox quota headers are unavailable or expired. Manual entry is available.');
+  // Reuse the user's actual lookup as the renewal request; never make an extra quota probe.
+  // Only renew after every dimension of the latest verified quota has reset.
+  // The shared bootstrap lock prevents repeats after a failed renewal.
+  const renewed=await claimHistoricalRenewal(env.DB,now);
+  if(!renewed)throw Error('AeroDataBox quota headers are unavailable or expired. Manual entry is available.');
+  const window={start:now-32*day,end:now+32*day};
+  if(!await reserveHistorical(env.DB,user.id,now,limit,units,window,er,eu)){
+   const retry=await manualRetryAfter(env.DB,user.id,now);if(retry)throw new ManualRateLimitError(retry);
+   throw Error('AeroDataBox allowance or rate limit reached. Manual entry is available.');
+  }
+ }else if(!await reserveHistorical(env.DB,user.id,now,limit,units,p,er,eu,true)){const retry=await manualRetryAfter(env.DB,user.id,now);if(retry)throw new ManualRateLimitError(retry);throw Error('AeroDataBox allowance or rate limit reached. Manual entry is available.')};const matches=await new AeroDataBoxProvider(env.AERODATABOX_API_KEY,fetch,async(response,durationMs)=>{await recordQuotaHeaders(env.DB,response.headers,Date.now(),{status:response.status,duration_ms:durationMs})}).search(number,date),received=Date.now();await env.DB.prepare('INSERT INTO provider_cache VALUES (?,?,?,?,?) ON CONFLICT(cache_key) DO UPDATE SET payload=excluded.payload,received_at=excluded.received_at,expires_at=excluded.expires_at').bind(key,'shared',JSON.stringify(matches),received,received+hour).run();return {matches,source:'aerodatabox' as const,checked_at:received,message:matches.length?'AeroDataBox results. Confirm the correct flight.':'No historical match found. Enter the flight manually.'}}finally{await env.DB.prepare('DELETE FROM provider_locks WHERE cache_key=? AND claim=?').bind(key,claim).run()}
 }
 // A separate administrator-confirmed action; the lock consumes approval before any outbound work.
 export async function bootstrapHistorical(env:Env,user:Pick<User,'id'|'role'>,number:string,date:string,confirmedRequests:number,confirmedUnits:number,now=Date.now()){
