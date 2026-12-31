@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {globePoint} from './recapGlobe.js';
+import {EARTH_RADIUS,globePoint} from './recapGlobe.js';
 import land from './globe-land50.json';
 import boundaries from './globe-borders50.json';
 
@@ -46,12 +46,21 @@ export function globeVectorBuffers(){
  cached={land:new Float32Array(triangles),coasts:new Float32Array(coasts),borders:new Float32Array(borders)};
  return cached;
 }
+// Use actual camera distance so pinch zoom restores close-up detail.
+export function globeCoastOpacity(cameraDistance){
+ const t=Math.max(0,Math.min(1,(cameraDistance/EARTH_RADIUS-1.35)/(2.6-1.35)));
+ return .58*(1-t*t*(3-2*t));
+}
+// Improve distant depth precision between elevated land and the ocean.
+export function globeNearPlane(cameraDistance){
+ return Math.max(.05,(cameraDistance-EARTH_RADIUS)*.08);
+}
 export function createGlobeGeography(palette){
  const group=new THREE.Group(),buffers=globeVectorBuffers();
  function geometry(values){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(values,3));return g}
  const landMesh=new THREE.Mesh(geometry(buffers.land),new THREE.MeshBasicMaterial({color:palette.land,side:THREE.DoubleSide,toneMapped:false}));landMesh.renderOrder=-19;group.add(landMesh);
- for(const [values,color,opacity] of [[buffers.coasts,palette.coast,.95],[buffers.borders,palette.border,.72]]){
-  const line=new THREE.LineSegments(geometry(values),new THREE.LineBasicMaterial({color,transparent:true,opacity,toneMapped:false,depthWrite:false}));line.renderOrder=-18;group.add(line);
- }
- return group;
+ // No country-border strokes: the flight paths are the visual priority.
+ const coastLines=new THREE.LineSegments(geometry(buffers.coasts),new THREE.LineBasicMaterial({color:palette.coast,transparent:true,opacity:.58,toneMapped:false,depthWrite:false}));
+ coastLines.renderOrder=-18;group.add(coastLines);
+ return {group,coastLines};
 }

@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {EARTH_RADIUS,globePoint} from '../src/recap/recapGlobe.js';
-import {sphericalTriangle,globeVectorBuffers} from '../src/recap/recapGlobeGeography.js';
+import {sphericalTriangle,globeVectorBuffers,globeCoastOpacity,globeNearPlane,createGlobeGeography} from '../src/recap/recapGlobeGeography.js';
 
 describe('high-detail spherical vector geography',()=>{
  it('subdivides long land triangles into short edges without losing planar area',()=>{
@@ -26,5 +26,31 @@ describe('high-detail spherical vector geography',()=>{
    }
   }
   expect(globeVectorBuffers()).toBe(b);
+ });
+});
+
+describe('clean globe level of detail',()=>{
+ it('smoothly fades coastline strokes for global views and restores them on close zoom',()=>{
+  expect(globeCoastOpacity(EARTH_RADIUS*1.1)).toBeCloseTo(.58);
+  expect(globeCoastOpacity(EARTH_RADIUS*2)).toBeGreaterThan(0);
+  expect(globeCoastOpacity(EARTH_RADIUS*2)).toBeLessThan(.58);
+  expect(globeCoastOpacity(EARTH_RADIUS*2.6)).toBeCloseTo(0);
+  expect(globeCoastOpacity(EARTH_RADIUS*5)).toBe(0);
+  expect(globeCoastOpacity(EARTH_RADIUS*1.1)).toBeCloseTo(.58);
+ });
+ it('keeps land and coastlines without rendering country-border strokes',()=>{
+  const {group,coastLines}=createGlobeGeography({land:'#faf9f6',coast:'#c7becb',border:'#d5ced6'});
+  expect(group.children).toHaveLength(2);
+  expect(group.children[0].isMesh).toBe(true);
+  expect(group.children[1]).toBe(coastLines);
+  group.traverse((object:any)=>{object.geometry?.dispose();object.material?.dispose()});
+ });
+ it('improves distant depth precision while keeping the surface inside the near plane',()=>{
+  for(const altitude of [3,12,50,150,400]){
+   const near=globeNearPlane(EARTH_RADIUS+altitude);
+   expect(near).toBeGreaterThanOrEqual(.05);
+   expect(near).toBeLessThan(altitude);
+  }
+  expect(globeNearPlane(EARTH_RADIUS*5)).toBeGreaterThan(10);
  });
 });

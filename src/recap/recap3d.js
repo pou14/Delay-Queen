@@ -8,7 +8,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {Line2} from 'three/addons/lines/Line2.js';
 import {LineGeometry} from 'three/addons/lines/LineGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
-import {createGlobeGeography} from './recapGlobeGeography.js';
+import {createGlobeGeography,globeCoastOpacity,globeNearPlane} from './recapGlobeGeography.js';
 import {statusColors} from '../status-colors';
 import {overviewFrame,routeGroups,clusterAirports,airportLabelLayout,montageState,regionalFrames,regionalCamera,flightProgress,anchoredAirportLabels} from '../../experiments/recap-3d-montage/itinerary.js';
 
@@ -35,7 +35,7 @@ const clamp=THREE.MathUtils.clamp,lerp=THREE.MathUtils.lerp;
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 const palette={ontime:statusColors.onTime,minorDelay:statusColors.minorDelay,delayed:statusColors.delayed,unknown:statusColors.unknown};
 let aircraftSpan=1;
-let renderer,scene,camera,aircraft,aircraftShadow,shadowTexture,ktxLoader,lines=[],markers=new Map(),disposed=false,lost=false;
+let renderer,scene,camera,geography,aircraft,aircraftShadow,shadowTexture,ktxLoader,lines=[],markers=new Map(),disposed=false,lost=false;
 let renderW=width,renderH=width*16/9,currentCaption='',orbit=null;
 function moveGlobe(dx,dy,zoom){
  if(disposed||lost)return;
@@ -52,7 +52,7 @@ function createGlobe(){
  // Geometry remains crisp on close zooms and in 1080p exports.
  const geometry=new THREE.SphereGeometry(EARTH_RADIUS,256,128);
  const globe=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:mapPaint.ocean,toneMapped:false}));globe.renderOrder=-20;scene.add(globe);
- scene.add(createGlobeGeography(mapPaint));
+ geography=createGlobeGeography(mapPaint);scene.add(geography.group);
  const rim=new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS*1.012,128,64),new THREE.MeshBasicMaterial({color:'#e5c9ed',side:THREE.BackSide,transparent:true,opacity:.45,depthWrite:false,toneMapped:false}));rim.renderOrder=-17;scene.add(rim);
 }
 function lineFor(group){
@@ -166,6 +166,8 @@ function drawTwoHemispheres(bg){
  const side=Math.min(renderW,renderH),halfX=half*renderW/side,halfY=half*renderH/side;
  const view=new THREE.OrthographicCamera(-halfX,halfX,halfY,-halfY,.05,EARTH_RADIUS*6);
  const projected=[],visibility=[...markers.values()].map(m=>m.group.visible);
+  const coastVisible=geography.coastLines.visible;
+  geography.coastLines.visible=false;
  const centers=[globeFit.center,globeFit.center.clone().negate()];
  const scale=renderW/DESIGN_W;
  ctx.fillStyle=bg;ctx.fillRect(0,0,renderW,renderH);
@@ -183,6 +185,7 @@ function drawTwoHemispheres(bg){
   }
  });
  [...markers.values()].forEach((m,i)=>m.group.visible=visibility[i]);
+  geography.coastLines.visible=coastVisible;
  return projected;
 }
 function render(time){
@@ -215,7 +218,13 @@ function render(time){
  const exploring=!!orbit&&time>=timeline.duration-1e-5;
  const view=exploring?globeOrbitCamera(orbit):sphericalCamera(pose,globeFit,wide);
  camera.position.copy(view.position);camera.up.copy(view.up);camera.lookAt(view.target);camera.updateMatrixWorld();
- const cameraDistance=camera.position.distanceTo(point);
+ const radialDistance=camera.position.length();
+  const near=globeNearPlane(radialDistance);
+  if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
+  const coastOpacity=globeCoastOpacity(radialDistance);
+  geography.coastLines.material.opacity=coastOpacity;
+  geography.coastLines.visible=coastOpacity>0;
+  const cameraDistance=camera.position.distanceTo(point);
  const worldPerPixel=2*cameraDistance*Math.tan(39*Math.PI/360)/DESIGN_H;
  aircraft.scale.setScalar(92*worldPerPixel/aircraftSpan);
  aircraft.position.copy(point).addScaledVector(up,.28+aircraft.scale.x*6+.18*Math.sin(Math.PI*progress));
