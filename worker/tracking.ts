@@ -117,7 +117,7 @@ export async function lookup(env:Env,u:Pick<User,'id'|'role'|'email'>,number:str
   const cached=await env.DB.prepare('SELECT payload,received_at FROM provider_cache WHERE cache_key=? AND owner_id=? AND expires_at>?').bind(key,cacheOwner,now).first<{payload:string;received_at:number}>();if(cached){await env.DB.prepare("INSERT INTO provider_cache_events VALUES ('flightaware',?,?)").bind(u.id,now).run();return {matches:JSON.parse(cached.payload) as FlightMatch[],source:'flightaware',cached:true,checked_at:cached.received_at,cache_key:key,message:(JSON.parse(cached.payload) as FlightMatch[]).length?'FlightAware cached results.':'No matching flight found on the first page. Try manual entry.'}};
   const p=flightAwarePeriod(env,now),lookback=usageLookback(env),extRequests=flightExternal(env.FLIGHTAWARE_EXTERNAL_REQUESTS),extMicros=flightExternal(env.FLIGHTAWARE_EXTERNAL_MICROUSD);if(!p||!Number.isFinite(lookback)||extRequests===null||extMicros===null||env.FLIGHTAWARE_PRICE_VERIFIED!=='true'||env.FLIGHTAWARE_RECONCILIATION_ENABLED!=='true')throw Error('FlightAware budget period or verified price is not configured. Manual entry is available.');
   if (
-    env.FLIGHTAWARE_ON_DEMAND_RECONCILIATION_ENABLED === 'true'
+    (env.FLIGHTAWARE_ON_DEMAND_RECONCILIATION_ENABLED === undefined || env.FLIGHTAWARE_ON_DEMAND_RECONCILIATION_ENABLED === 'true')
     && (kind === 'search' || kind === 'refresh')
     && clamp(env.FLIGHTAWARE_MONTHLY_REQUEST_LIMIT,800) > 0
     && clamp(env.FLIGHTAWARE_FLIGHT_REQUEST_LIMIT,800) > 0
