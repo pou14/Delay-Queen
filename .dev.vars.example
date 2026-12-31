@@ -37,8 +37,13 @@ AERODATABOX_EXTERNAL_UNITS=0
 
 # Disabled until a separately approved live usage check; UTC requires account-specific verification.
 FLIGHTAWARE_RECONCILIATION_ENABLED=false
+# Manual lookups refresh shared usage automatically; conservative rolling budget if dates expire.
+FLIGHTAWARE_ON_DEMAND_RECONCILIATION_ENABLED=true
+FLIGHTAWARE_ROLLING_BUDGET_ENABLED=true
 FLIGHTAWARE_SCHEDULED_RECONCILIATION_ENABLED=false
 FLIGHTAWARE_BILLING_TIMEZONE=
 FLIGHTAWARE_AUTO_PERIOD_VERIFIED=false
 # Allows an administrator to explicitly approve one historical bootstrap request.
 AERODATABOX_BOOTSTRAP_ALLOWED=false
+# Renew only after a previously verified quota fully resets; no initial blind requests.
+AERODATABOX_AUTO_RENEWAL_ENABLED=true
