@@ -2,7 +2,7 @@ import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import type {Miniflare as MiniflareType} from 'miniflare';
 import type {Env} from '../worker/auth';
-import {approveQuotaRevalidation,flightAwarePeriod,observed,paidUsageCalls,parseAccountUsage,parseQuotaHeaders,reconcileFlightAware,recordQuotaHeaders,revalidateLatestQuotaObservation} from '../worker/reconcile';
+import {approveQuotaRevalidation,flightAwarePeriod,observed,paidUsageCalls,usageBreakdown,parseAccountUsage,parseQuotaHeaders,reconcileFlightAware,recordQuotaHeaders,revalidateLatestQuotaObservation} from '../worker/reconcile';
 import {reserveRequest,usage} from '../worker/tracking';
 import {bootstrapHistorical,claimHistoricalRenewal,historicalUsage,reserveHistorical} from '../worker/historical';
 const minute=60000,day=86400000;
@@ -171,6 +171,11 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')('provider reconciliation on isolat
   expect(initial.requests).toBe(38);expect(initial.remaining).toBe(762);expect(initial.reserved_dollars).toBe(.19);expect(initial.usage_checks).toBe(60);
   expect(await reserveRequest(db,'friend',at+2,800,400,period,0,0,'search',true)).toBe(true);
   expect((await usage(db,configured,at+3)).requests).toBe(39);
+ });
+
+ it('does not subtract free calls from an incomplete provider breakdown',()=>{
+  const r=parseAccountUsage({total_calls:98,total_cost:.19,resource_details:[{operation:'GET /account/usage',total_resource_calls:60,resource_cost:0}]});
+  expect(usageBreakdown(r)).toEqual({complete:false,paid:98,free:null});
  });
 
 });
