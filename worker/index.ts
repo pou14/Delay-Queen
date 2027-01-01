@@ -80,7 +80,7 @@ async function handleRequest(request:Request,env:Env):Promise<Response>{
   if(url.pathname==='/api/admin/monitoring'&&request.method==='GET'){
    if(user.role!=='admin')return json({error:'Administrator access required.'},403);
    const id=url.searchParams.get('flight_id');
-   return json(id?await monitoringTimeline(env.DB,id):await monitoringFlights(env.DB));
+   return json(id?await monitoringTimeline(env.DB,id):await monitoringFlights(env.DB,Date.now(),sharedAllowed(env)));
   }
   if(url.pathname==='/api/admin/usage'&&request.method==='GET'){if(user.role!=='admin')return json({error:'Administrator access required.'},403);const data=await usage(env.DB,env);const historical=await historicalUsage(env);const active=await env.DB.prepare("SELECT COUNT(*) n FROM tracking_jobs WHERE monitoring_state='active' AND next_check_at IS NOT NULL").first<{n:number}>();return json({...data,config_enabled:env.FLIGHTAWARE_ENABLED==='true',provider_selected:env.FLIGHT_PROVIDER==='flightaware',manual_authorized:liveAllowed(env,user),automatic_enabled:env.AUTOMATIC_MONITORING_ENABLED==='true',active_jobs:active?.n??0,aerodatabox:{...historical,config_enabled:env.AERODATABOX_ENABLED==='true'}})}
   const member=await membership(request,env,user);if(member)return member;
