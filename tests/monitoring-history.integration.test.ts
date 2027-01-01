@@ -39,7 +39,11 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')(
     next_check_at INTEGER,
     monitoring_state TEXT,
     failures INTEGER,
-    last_attempt_at INTEGER
+    last_attempt_at INTEGER,
+    owner_id TEXT,
+    provider TEXT,
+    instance_id TEXT,
+    instance_expires_at INTEGER
    )`
   ];
 
@@ -61,7 +65,7 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')(
    fictional?'test':null).run();
 
   await db.prepare(
-   'INSERT INTO tracking_jobs VALUES (?,?,?,?,?)'
+   'INSERT INTO tracking_jobs (flight_id,next_check_at,monitoring_state,failures,last_attempt_at) VALUES (?,?,?,?,?)'
   ).bind(id,now+3600000,'active',0,now).run();
  }
 
@@ -201,4 +205,23 @@ describe.skipIf(process.env.DQ_D1_TEST!=='1')(
   expect(await monitoringTimeline(db,'limit',now))
    .toHaveLength(100);
  },30000);
+ it('groups only approved, unexpired confirmed shared instances, preserving member IDs',async()=>{
+  for(const id of ['group-a','group-b','group-other','group-expired','group-unconfirmed'])await seed(id);
+  for(const [id,owner,instance,expiry] of [
+   ['group-a','member-a','same-instance',now+day],
+   ['group-b','member-b','same-instance',now+day],
+   ['group-other','member-c','different-instance',now+day],
+   ['group-expired','member-d','same-instance',now-1],
+   ['group-unconfirmed','member-e',null,null]
+  ])await db.prepare("UPDATE tracking_jobs SET owner_id=?,provider='flightaware',instance_id=?,instance_expires_at=? WHERE flight_id=?").bind(owner,instance,expiry,id).run();
+  const rows=await monitoringFlights(db,now,true);
+  const get=(id:string)=>rows.find(row=>row.flight_id===id);
+  expect(get('group-a')?.group_id).toBe('group-a');
+  expect(get('group-b')?.group_id).toBe('group-a');
+  expect(get('group-b')?.owner_id).toBe('member-b');
+  for(const id of ['group-other','group-expired','group-unconfirmed'])expect(get(id)?.group_id).toBe(id);
+  expect(get('group-a')).not.toHaveProperty('shared_instance');
+  expect((await monitoringFlights(db,now,false)).find(row=>row.flight_id==='group-b')?.group_id).toBe('group-b');
+ });
+
 });
